@@ -25,7 +25,7 @@ Use this when a session holds something that should not be kept, such as a paste
    Check the list, then delete those files and folders. Gemini CLI shortens the id in its file names, so search there
    for the first 8 characters of the id.
 
-4. Backups still hold the session until 7 newer ones exist. Delete the older files, and files you exported yourself, in
+4. Backups still hold the session until 7 newer ones exist, or the number in `XM_BACKUP_KEEP`. Delete the older files, and files you exported yourself, in
    `~/.extra-memory/backups/` if it must be gone sooner.
 
 If the session held a password or a token, change that password or token too.

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
 
 const REPO = resolve(import.meta.dir, "..");
@@ -60,8 +61,10 @@ export function withHooks(settings: Settings, set: HookSet, bun: string, repo: s
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const readText = (file: string): Promise<string | null> => Bun.file(file).text().catch((error) => { if (error.code === "ENOENT") return null; throw error; });
+
 async function readJson(file: string): Promise<{ text: string | null; settings: Settings }> {
-	const text = await Bun.file(file).text().catch((error) => { if (error.code === "ENOENT") return null; throw error; });
+	const text = await readText(file);
 	if (text === null || !text.trim()) return { text, settings: {} };
 	let settings: unknown;
 	try { settings = JSON.parse(text); } catch { throw new Error(`${file} is not valid JSON (comments are not supported). Nothing in it was changed`); }
@@ -180,17 +183,24 @@ const codexConfig = (dryRun: boolean) => editFile(join(codexDir(), "config.toml"
 	return { text: existsSync(file) ? text : null, next };
 });
 
+/** A file of our own: opencode loads every file in that folder. */
+const opencodeLoader = () => `// Written by ${NAME} install. It loads the plugin from your copy of the repository.
+import { ExtraMemory as plugin } from ${JSON.stringify(join(REPO, "client", "opencode.ts"))};
+export const ExtraMemory = (input) => plugin(input, { bun: ${JSON.stringify(BUN)} });
+`;
+
 interface Client {
 	label: string;
 	found: () => boolean;
 	hooks?: HookSet & { file: () => string };
+	/** For a tool that loads a plugin instead of hooks. */
+	plugin?: () => Promise<boolean>;
 	install: (dryRun: boolean) => Promise<string[]>;
 }
 
 const inHome = (...parts: string[]) => join(homedir(), ...parts);
 const claudeDir = () => process.env.CLAUDE_CONFIG_DIR || inHome(".claude");
 const codexDir = () => process.env.CODEX_HOME || inHome(".codex");
-const opencodeDir = () => join(process.env.XDG_CONFIG_HOME || inHome(".config"), "opencode");
 const zedSettings = () => join((process.platform === "linux" && process.env.XDG_CONFIG_HOME) || inHome(".config"), "zed", "settings.json");
 const claudeDesktopDir = () => (process.platform === "darwin" ? inHome("Library", "Application Support", "Claude") : join(process.env.XDG_CONFIG_HOME || inHome(".config"), "Claude"));
 const has = (program: string) => Bun.which(program) !== null;
@@ -247,11 +257,14 @@ export const CLIENTS: Record<string, Client> = {
 	opencode: {
 		label: "opencode",
 		found: () => has("opencode") || existsSync(opencodeDir()),
+		plugin: async () => (await readText(opencodePlugin()))?.includes("/client/opencode.ts") ?? false,
 		install: async (dryRun) => {
+			const plugin = await editFile(opencodePlugin(), dryRun, async (file) => ({ text: await readText(file), next: opencodeLoader() }));
+			const note = "The next start of opencode can take a minute or two: it downloads its own plugin package once";
 			const commented = join(opencodeDir(), "opencode.jsonc");
 			const entry = { type: "local", command: [BUN, SERVER], enabled: true };
-			if (!existsSync(commented)) return editJson(join(opencodeDir(), "opencode.json"), dryRun, (s) => withServer(s, "mcp", entry));
-			return editCommented(commented, dryRun, "mcp", entry);
+			if (!existsSync(commented)) return [...plugin, ...await editJson(join(opencodeDir(), "opencode.json"), dryRun, (s) => withServer(s, "mcp", entry)), note];
+			return [...plugin, ...await editCommented(commented, dryRun, "mcp", entry), note];
 		},
 	},
 	copilot: {
@@ -279,7 +292,8 @@ export const CLIENTS: Record<string, Client> = {
 export async function missingHooks(): Promise<{ found: string[]; problems: string[] }> {
 	const found = Object.entries(CLIENTS).filter(([, c]) => c.found());
 	const problems: string[] = [];
-	for (const [name, { label, hooks }] of found) {
+	for (const [name, { label, hooks, plugin }] of found) {
+		if (plugin && !await plugin()) problems.push(`${label} does not store or recall by itself yet. Add its plugin with: ${NAME} install ${name}`);
 		if (!hooks) continue;
 		try {
 			const { settings } = await readJson(hooks.file());

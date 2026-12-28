@@ -3,6 +3,21 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.4.0
+
+**Upgrade note:** run `extra-memory install` once, so that opencode gets its plugin.
+
+### Added
+
+- opencode: sessions are stored with their tool calls, and past work is recalled. It used to depend on the AI storing its
+  results.
+- `XM_BACKUP_KEEP` sets how many daily backups are kept, with and without Docker. The default stays 7.
+
+### Fixed
+
+- `setup` and `update` keep the backup folder that was chosen before. Without `XM_BACKUP_DIR` in the shell they used to go
+  back to the default folder.
+
 ## 2.3.0
 
 ### Added

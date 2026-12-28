@@ -25,7 +25,7 @@ Everyone who has the API token, or access to the host's database or backups. See
 
 ## How long it is kept
 
-Until you delete it. Nothing expires on its own. The newest 7 backups are kept.
+Until you delete it. Nothing expires on its own. The newest 7 backups are kept, unless you choose another number.
 
 ## How to delete it
 

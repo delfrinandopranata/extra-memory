@@ -11,6 +11,9 @@ export function stateDir(home = homedir()): string {
 	const [current, old] = [join(home, ".extra-memory"), join(home, ".claude-extra-mem")];
 	return !existsSync(join(current, "client.json")) && existsSync(join(old, "client.json")) ? old : current;
 }
+/** Where `install` puts the plugin of opencode. */
+export const opencodeDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode");
+export const opencodePlugin = () => join(opencodeDir(), "plugins", "extra-memory.js");
 export const STATE_DIR = stateDir();
 export const MACHINE = hostname().replace(/\.local$/, "");
 

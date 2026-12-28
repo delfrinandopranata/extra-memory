@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { databases } from "../test/databases";
 import { openBuiltIn, type Db } from "./db";
-import { dailyBackup, exportPage, readExport, writeExport } from "./transfer";
+import { backupsToKeep, dailyBackup, exportPage, readExport, writeExport } from "./transfer";
 import { handleXm, migrateXm } from "./xm";
 
 let dir: string;
@@ -74,9 +74,15 @@ describe.each(databases)("export and import on %s", (name, open) => {
 		const names = (await readdir(folder)).sort();
 		expect(names).toHaveLength(8);
 		expect(names[0]).toBe("extra-memory-20260103T000000Z.jsonl.gz");
+		await dailyBackup(sql, folder, day + 9 * 86_400_000, 2);
+		expect((await readdir(folder)).sort()).toEqual(["extra-memory-20260109T000000Z.jsonl.gz", "extra-memory-20260110T000000Z.jsonl.gz", "mine.txt"]);
 	}, 20_000);
 });
 
+test("a wrong number of backups to keep is refused", () => {
+	expect([backupsToKeep(undefined), backupsToKeep(""), backupsToKeep("3")]).toEqual([7, 7, 3]);
+	for (const wrong of ["0", "-1", "2.5", "all"]) expect(() => backupsToKeep(wrong)).toThrow("XM_BACKUP_KEEP");
+});
 test("the folders that hold projects come first", async () => {
 	const file = join(dir, "folders.gz");
 	await writeExport(file, async () => ({ rows: [], next: null }), ["a/b"]);

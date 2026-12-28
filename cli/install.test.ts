@@ -90,6 +90,9 @@ test("without names, every tool that is found is connected, and other settings s
 	expect(gemini.hooks.AfterAgent[0].hooks[0]).toMatchObject({ timeout: 5000, command: expect.stringContaining("stop --client gemini") });
 	expect((await file(".codex/hooks.json").json()).hooks.Stop[0].hooks[0]).toMatchObject({ timeout: 5, command: expect.stringContaining("stop --client codex") });
 	expect((await file(".cursor/mcp.json").json()).mcpServers["extra-memory"].args[0]).toEndWith("mcp/server.ts");
+	const loader = file(".config/opencode/plugins/extra-memory.js");
+	expect(Object.keys(await import(loader.name!))).toEqual(["ExtraMemory"]);
+	expect(await loader.text()).toContain(JSON.stringify(process.execPath));
 	expect((await file(".config/opencode/opencode.json").json()).mcp["extra-memory"]).toMatchObject({ type: "local", enabled: true });
 	expect(await file("calls").text()).toContain('code --add-mcp {"name":"extra-memory","type":"stdio"');
 });

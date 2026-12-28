@@ -98,16 +98,23 @@ export async function importRows(sql: Db, part: "deleted" | "lists", rows: unkno
 	return added.length;
 }
 
-const KEEP = 7;
+export const KEEP = 7;
+
+/** How many daily backups to keep, from XM_BACKUP_KEEP. A wrong value is an error: it must never delete backups by mistake. */
+export function backupsToKeep(value: string | undefined): number {
+	if (!value) return KEEP;
+	if (!/^[1-9]\d{0,3}$/.test(value)) throw new Error(`XM_BACKUP_KEEP must be a whole number from 1 to 9999, not "${value}"`);
+	return Number(value);
+}
 const NAME = /^extra-memory-\d{8}T\d{6}Z\.jsonl\.gz$/;
 const DAY = 86_400_000;
 const backupName = (time: number) => `extra-memory-${new Date(time).toISOString().replace(/[-:]|\.\d+/g, "")}.jsonl.gz`;
 
 /**
- * Makes a backup unless the newest one is under a day old, and keeps the newest 7. Null when none was due
+ * Makes a backup unless the newest one is under a day old, and keeps the newest ones. Null when none was due
  * or the memory is empty.
  */
-export async function dailyBackup(sql: Db, dir: string, now = Date.now()): Promise<string | null> {
+export async function dailyBackup(sql: Db, dir: string, now = Date.now(), keep = KEEP): Promise<string | null> {
 	await mkdir(dir, { recursive: true, mode: 0o700 });
 	const old = (await readdir(dir)).filter((name) => NAME.test(name)).sort();
 	if (old.length > 0 && old[old.length - 1] > backupName(now - DAY)) return null;
@@ -117,6 +124,6 @@ export async function dailyBackup(sql: Db, dir: string, now = Date.now()): Promi
 	const file = join(dir, backupName(now));
 	const [folders] = await sql`SELECT value FROM xm.settings WHERE key = 'project_folders'`;
 	await writeExport(file, (part, after) => exportPage(sql, part, after), folders?.value);
-	for (const name of old.slice(0, Math.max(0, old.length + 1 - KEEP))) await unlink(join(dir, name));
+	for (const name of old.slice(0, Math.max(0, old.length + 1 - keep))) await unlink(join(dir, name));
 	return file;
 }
