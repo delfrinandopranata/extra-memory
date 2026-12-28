@@ -10,6 +10,7 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
 - The host can be a Linux machine: `./box-connect.sh` connects other machines to it, and `./backup.sh --schedule` backs
   up its Docker database every day. Both use systemd there. On a Mac nothing changes.
 - `./status.sh` shows the tunnels of a Linux host.
+- Every release is checked on macOS: setup, search, export, the scheduled backup and the tunnel service.
 
 ## 2.7.0
 
