@@ -3,7 +3,7 @@
 What may come next for extra-memory, in the style of [GitHub's public roadmap](https://github.com/github/roadmap).
 It is not a promise: items can change or go away. Released work is in the [changelog](CHANGELOG.md).
 
-Each item has a phase and an area.
+Each item has a phase, an area and a time.
 
 | Phase | Meaning |
 |---|---|
@@ -12,14 +12,36 @@ Each item has a phase and an area.
 | In progress | Being built |
 | Shipped | Released |
 
-## Exploring
+## 2027: every tool
 
-| Item | Area |
-|---|---|
-| Connect other machines from a Linux host | Setup |
-| Store tool calls of Gemini CLI, and sessions from before the install | AI tools |
-| Store sessions of Cursor, VS Code and opencode without asking the AI | AI tools |
-| Encrypted backups | Security |
+| Item | Phase | Area | Time |
+|---|---|---|---|
+| Tested support for Cursor, VS Code and opencode, next to Claude Code, Codex and Gemini CLI | In progress | Clients | Q1 2027 |
+| Sessions of tools without hooks are stored without asking the AI | Exploring | Clients | Q2 2027 |
+| The MCP release planned for 30 March 2027 | Exploring | MCP | Q2 2027 |
+| Connect other machines from a Linux host | Exploring | Setup | Q3 2027 |
+| Draft of a public memory file format, starting from the export file | Exploring | Data | Q4 2027 |
+
+## 2028 to 2036
+
+| Year | Theme | Goal | Phase |
+|---|---|---|---|
+| 2028 | Portable memory | Export, import and export again gives the same file | Exploring |
+| 2029 | No single host | Any one machine can be lost without losing memory | Exploring |
+| 2030 | Shared memory | People share one project and keep the others private | Exploring |
+| 2031 | Proof | An outside security review has no open serious finding | Exploring |
+| 2032 | Ten times the size | 10 million events are searched in under 200 ms on a laptop | Exploring |
+| 2033 | Beyond code | Three AI tools that are not for coding are supported | Exploring |
+| 2034 | Stable format | A second, independent program reads and writes the format | Exploring |
+| 2035 | Bigger than one person | Someone other than the owner ships a release alone | Exploring |
+| 2036 | The next ten years | A session from 2026 is found on a 2036 install | Exploring |
+
+## What does not change
+
+- Your data stays on your machines.
+- Capture, recall and search never require an AI model.
+- Everything stored can be exported and deleted.
+- Every release upgrades the data of every earlier release.
 
 ## Suggest something
 

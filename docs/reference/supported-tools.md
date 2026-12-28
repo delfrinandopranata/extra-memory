@@ -5,11 +5,11 @@
 | Name | Tool | What it changes |
 |---|---|---|
 | `claude-code` | Claude Code | Hooks in `~/.claude/settings.json`, and `claude mcp add` |
-| `codex` | Codex CLI | Hooks in `~/.codex/hooks.json`, and `codex mcp add` |
+| `codex` | Codex CLI | Hooks in `~/.codex/hooks.json`, and `codex mcp add`, or `~/.codex/config.toml` where that command is missing |
 | `gemini` | Gemini CLI | Hooks and MCP server in `~/.gemini/settings.json` |
 | `cursor` | Cursor | MCP server in `~/.cursor/mcp.json` |
 | `vscode` | VS Code | `code --add-mcp` |
-| `opencode` | opencode | MCP server in `~/.config/opencode/opencode.json` |
+| `opencode` | opencode | MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.

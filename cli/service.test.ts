@@ -41,7 +41,7 @@ exit 0
 		expect((await cli("setup", "--dry-run")).out).toContain("would create");
 		expect(await Bun.file(config).exists()).toBe(false);
 		const first = await cli("setup");
-		expect(first).toMatchObject({ code: 0, err: "" });
+		expect(first).toMatchObject({ code: 0, err: "Connecting Cursor ...\n" });
 		expect(first.out).toContain(`The memory runs at http://127.0.0.1:${port}`);
 		expect(first.out).toContain("Cursor\n  changed");
 		expect((await stat(config)).mode & 0o777).toBe(0o600);

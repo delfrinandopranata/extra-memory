@@ -36,7 +36,7 @@ Any tool that can run a local (stdio) MCP server works. Most read a JSON file wi
 }
 ```
 
-opencode uses another form, for example in an `opencode.jsonc` that `install` leaves alone:
+opencode uses another form:
 
 ```json
 {

@@ -71,21 +71,62 @@ async function readJson(file: string): Promise<{ text: string | null; settings: 
 	return { text, settings: settings as Settings };
 }
 
-/** Rewrites a JSON file, with a backup, only when `change` changes something. A linked file stays a link. */
-async function editJson(link: string, dryRun: boolean, change: (settings: Settings) => Settings): Promise<string[]> {
-	const file = await realpath(link).catch(() => link);
+/** Rewrites a JSON file only when `change` changes something. */
+const editJson = (link: string, dryRun: boolean, change: (settings: Settings) => Settings) => editFile(link, dryRun, async (file) => {
 	const { text, settings } = await readJson(file);
 	const next = change(settings);
-	if (Bun.deepEquals(next, settings)) return [`${file} is already right`];
+	return { text, next: Bun.deepEquals(next, settings) ? text : `${JSON.stringify(next, null, 2)}\n` };
+});
+
+/** Replaces a file in one step, with a backup of the old one. A linked file stays a link. */
+async function editFile(link: string, dryRun: boolean, change: (file: string) => Promise<{ text: string | null; next: string | null }>): Promise<string[]> {
+	const file = await realpath(link).catch(() => link);
+	const { text, next } = await change(file);
+	if (next === null || next === text) return [`${file} is already right`];
 	if (dryRun) return [`would change ${file}`];
 	await mkdir(dirname(file), { recursive: true });
 	const mode = text === null ? 0o600 : (await stat(file)).mode & 0o777;
 	const backup = `${file}.bak-${NAME}`;
 	if (text !== null) await writeFile(backup, text, { mode });
 	const tmp = `${file}.${process.pid}.tmp`;
-	await writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode });
+	await writeFile(tmp, next, { mode });
 	await rename(tmp, file);
 	return [`changed ${file}${text === null ? "" : ` (the old file is ${backup})`}`];
+}
+
+/** Where a line of JSON with comments can be put as the first entry of the object at `path`, or null. */
+function insideObject(text: string, path: string[]): number | null {
+	const stack: string[] = [];
+	let key = "", expectKey = false;
+	for (const m of text.matchAll(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\.)*"|[{}[\],:]/g)) {
+		const token = m[0];
+		if (token === "{" || token === "[") {
+			stack.push(key);
+			key = "";
+			expectKey = token === "{";
+			if (token === "{" && stack.slice(1).join("\0") === path.join("\0") && stack.length === path.length + 1) return m.index + 1;
+		} else if (token === "}" || token === "]") { stack.pop(); expectKey = false; }
+		else if (token === ",") { key = ""; expectKey = true; }
+		else if (token === ":") expectKey = false;
+		else if (token.startsWith('"') && expectKey) key = JSON.parse(token) as string;
+	}
+	return null;
+}
+
+/** A JSON file with comments, with the server added under `key` as text, so that every comment stays. */
+export function addToCommented(text: string, key: string, entry: Record<string, unknown>): string {
+	const before = Bun.JSONC.parse(text) as Settings;
+	const wanted = withServer(before, key, entry);
+	if (Bun.deepEquals(before, wanted)) return text;
+	const inKey = isObject(before[key]);
+	const at = insideObject(text, inKey ? [key] : []);
+	const value = inKey ? `${JSON.stringify(NAME)}: ${JSON.stringify(entry)}` : `${JSON.stringify(key)}: ${JSON.stringify({ [NAME]: entry })}`;
+	const empty = Object.keys(inKey ? before[key] as object : before).length === 0;
+	const next = at === null ? text : `${text.slice(0, at)}\n${inKey ? "    " : "  "}${value}${empty ? "" : ","}${text.slice(at)}`;
+	// Reading it back proves that nothing else changed. An older entry of ours would now be there twice.
+	const same = at !== null && Bun.deepEquals(Bun.JSONC.parse(next), wanted);
+	if (!same) throw new Error(`"${key}" already has an older ${NAME} or ${OLD_NAME}. Remove it by hand, then run this again. Nothing was changed`);
+	return next;
 }
 
 /** Sets this MCP server under `key`, and removes the one with the old name. */
@@ -96,10 +137,22 @@ function withServer(settings: Settings, key: string, entry: Record<string, unkno
 	return { ...settings, [key]: { ...rest, [NAME]: { ...(isObject(rest[NAME]) ? rest[NAME] : {}), ...entry } } };
 }
 
-async function run(command: string[]): Promise<{ code: number; error: string }> {
-	const proc = Bun.spawn(command, { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
-	const error = (await new Response(proc.stderr).text()).trim();
-	return { code: await proc.exited, error };
+const TIMEOUT_MS = Number(process.env.XM_INSTALL_TIMEOUT_MS) || 30_000;
+
+export async function run(command: string[]): Promise<{ code: number; error: string }> {
+	const proc = Bun.spawn(command, { stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: TIMEOUT_MS, killSignal: "SIGKILL" });
+	// A helper that the command left running can hold stderr open for ever, so only read on for a moment after its end.
+	const reader = proc.stderr.getReader();
+	let error = "";
+	const reading = (async () => {
+		const decoder = new TextDecoder();
+		for (let part = await reader.read(); !part.done; part = await reader.read()) error += decoder.decode(part.value, { stream: true });
+	})().catch(() => {});
+	const code = await proc.exited;
+	await Promise.race([reading, Bun.sleep(300)]);
+	await reader.cancel().catch(() => {});
+	if (proc.signalCode === "SIGKILL") return { code: 1, error: `it did not finish in ${TIMEOUT_MS / 1000} seconds` };
+	return { code, error: error.trim() };
 }
 
 /** Registers the MCP server with a tool's own command. `remove` commands may fail: there was nothing to remove. */
@@ -111,6 +164,20 @@ async function byCommand(dryRun: boolean, program: string, remove: string[][], a
 	if (code !== 0) throw new Error(`"${program} ${add.slice(0, 2).join(" ")}" failed: ${error}`);
 	return ["registered the MCP server"];
 }
+
+/** Codex reads its MCP servers from config.toml, also where only its app or editor extension is installed. */
+const codexConfig = (dryRun: boolean) => editFile(join(codexDir(), "config.toml"), dryRun, async (file) => {
+	const text = await Bun.file(file).text().catch((error) => { if (error.code === "ENOENT") return ""; throw error; });
+	const servers = (Bun.TOML.parse(text) as { mcp_servers?: Record<string, unknown> }).mcp_servers ?? {};
+	if (servers[OLD_NAME]) throw new Error(`${file} still has [mcp_servers.${OLD_NAME}]. Remove it by hand, then run this again`);
+	if (servers[NAME]) {
+		if (Bun.deepEquals(servers[NAME], STDIO)) return { text, next: text };
+		throw new Error(`${file} has another [mcp_servers.${NAME}]. Remove it by hand, then run this again`);
+	}
+	// A new table can always go at the end of a TOML file. JSON strings and lists are valid TOML.
+	const next = `${text}${text && !text.endsWith("\n") ? "\n" : ""}${text ? "\n" : ""}[mcp_servers.${NAME}]\ncommand = ${JSON.stringify(BUN)}\nargs = ${JSON.stringify([SERVER])}\n`;
+	return { text: existsSync(file) ? text : null, next };
+});
 
 interface Client {
 	label: string;
@@ -147,7 +214,7 @@ export const CLIENTS: Record<string, Client> = {
 		found: () => has("codex") || existsSync(codexDir()),
 		hooks: codexHooks,
 		install: async (dryRun) => [...await installHooks(codexHooks, dryRun),
-			...await byCommand(dryRun, "codex", [["mcp", "remove", OLD_NAME]], ["mcp", "add", NAME, "--", BUN, SERVER]),
+			...has("codex") ? await byCommand(dryRun, "codex", [["mcp", "remove", OLD_NAME]], ["mcp", "add", NAME, "--", BUN, SERVER]) : await codexConfig(dryRun),
 			"Codex runs new hooks only after you trust them: start codex and type /hooks"],
 	},
 	gemini: {
@@ -171,8 +238,12 @@ export const CLIENTS: Record<string, Client> = {
 		found: () => has("opencode") || existsSync(opencodeDir()),
 		install: async (dryRun) => {
 			const commented = join(opencodeDir(), "opencode.jsonc");
-			if (existsSync(commented)) throw new Error(`${commented} may hold comments, so it was not changed. Add the server by hand: see docs/how-to/connect-an-ai-tool.md`);
-			return editJson(join(opencodeDir(), "opencode.json"), dryRun, (s) => withServer(s, "mcp", { type: "local", command: [BUN, SERVER], enabled: true }));
+			const entry = { type: "local", command: [BUN, SERVER], enabled: true };
+			if (!existsSync(commented)) return editJson(join(opencodeDir(), "opencode.json"), dryRun, (s) => withServer(s, "mcp", entry));
+			return editFile(commented, dryRun, async (file) => {
+				const text = await Bun.file(file).text();
+				return { text, next: addToCommented(text.trim() ? text : "{}\n", "mcp", entry) };
+			});
 		},
 	},
 };
@@ -202,6 +273,8 @@ export async function install(names: string[], dryRun: boolean): Promise<{ data:
 	if (chosen.length === 0) throw new Error(`No supported AI tool was found. Name one to connect it anyway: ${Object.keys(CLIENTS).join(", ")}`);
 	const results = [];
 	for (const name of chosen) {
+		// Some of these commands take seconds: say what is going on, apart from the result.
+		if (!dryRun) console.error(`Connecting ${CLIENTS[name].label} ...`);
 		try { results.push({ client: name, ok: true, steps: await CLIENTS[name].install(dryRun) }); }
 		catch (error) { results.push({ client: name, ok: false, steps: [(error as Error).message] }); }
 	}
