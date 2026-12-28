@@ -71,6 +71,10 @@ if [ -f "$agents/com.del.claude-extra-mem-backup.plist" ]; then ./backup.sh --sc
 for plist in "$agents"/com.del.claude-extra-mem-tunnel.*.plist; do
   [ -e "$plist" ] || continue
   host=$(basename "$plist" .plist); host=${host#com.del.claude-extra-mem-tunnel.}
+  if ! launchctl print "gui/$(id -u)/com.del.claude-extra-mem-tunnel.$host" >/dev/null 2>&1; then
+    echo "The tunnel to the box $host is not running, so it was left alone. To connect that box: ./box-connect.sh $host"
+    continue
+  fi
   echo "The box $host still works as before. To move it: clone extra-memory there at the same place, then run ./box-connect.sh $host"
 done
 echo "connecting the AI tools on this machine"

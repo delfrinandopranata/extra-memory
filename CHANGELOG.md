@@ -12,6 +12,7 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
 - `install` gives up on a tool's command after 30 seconds, and goes on with the next tool.
 - `install` connects opencode when its settings are in `opencode.jsonc`, and keeps the comments.
 - `install` connects Codex when only its app or editor extension is installed, by adding the MCP server to `config.toml`.
+- The upgrade from claude-extra-mem no longer says that a box works when its tunnel is switched off.
 
 ## 2.1.0
 
