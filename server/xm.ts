@@ -409,6 +409,34 @@ async function stats(sql: Db, url: URL): Promise<Response> {
 	return json(200, { since, project, ...row });
 }
 
+const RECAP_LIMIT = 1000;
+
+/** What was done on each day: one row per day and session, with the first prompt and the last reply of that day. */
+async function recap(sql: Db, url: URL): Promise<Response> {
+	const param = (name: string) => optional(url.searchParams.get(name), name);
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
+	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until");
+	const zone = param("timezone") ?? "UTC";
+	// Only names: Postgres and JavaScript read the sign of an offset such as +08 in opposite ways.
+	let known = /^[A-Za-z][\w+/-]*$/.test(zone);
+	try { new Intl.DateTimeFormat("en", { timeZone: zone }); } catch { known = false; }
+	if (!known) throw new BadRequest("timezone must be a name such as Asia/Jakarta or UTC");
+	// The sessions narrow it down first: events have no index on time alone.
+	const rows = await sql`SELECT to_char(e.ts AT TIME ZONE ${zone}, 'YYYY-MM-DD') AS day, e.project, e.session_id, s.machine, s.client,
+			min(e.ts) AS first_ts, max(e.ts) AS last_ts, count(*)::int AS events, (count(*) FILTER (WHERE e.kind = 'prompt'))::int AS prompts,
+			(array_agg(left(e.text, 240) ORDER BY e.ts, length(e.uuid), e.uuid) FILTER (WHERE e.kind = 'prompt'))[1] AS first_prompt,
+			(array_agg(left(e.text, 400) ORDER BY e.ts DESC, length(e.uuid) DESC, e.uuid DESC) FILTER (WHERE e.kind = 'reply'))[1] AS last_reply
+		FROM xm.sessions s JOIN xm.events e USING (session_id)
+		WHERE s.last_ts >= ${since}::timestamptz AND e.ts >= ${since}::timestamptz
+		  AND (${until}::timestamptz IS NULL OR (s.first_ts < ${until}::timestamptz AND e.ts < ${until}::timestamptz))
+		  AND (${project}::text IS NULL OR e.project = ${project})
+		  AND (${machine}::text IS NULL OR s.machine = ${machine})
+		  AND (${client}::text IS NULL OR lower(s.client) = lower(${client}))
+		GROUP BY 1, 2, 3, 4, 5 HAVING count(*) FILTER (WHERE e.kind = 'prompt') > 0
+		ORDER BY 1 DESC, 2, 6, 3 LIMIT ${RECAP_LIMIT + 1}`;
+	return json(200, { since, until, timezone: zone, truncated: rows.length > RECAP_LIMIT, entries: rows.slice(0, RECAP_LIMIT) });
+}
+
 async function context(sql: Db, url: URL): Promise<Response> {
 	const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd"));
 	if (!project) return json(400, { error: "project is required" });
@@ -543,6 +571,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/redact" && request.method === "POST") return redactStored(sql, await objectBody(request));
 	if (pathname === "/x/sessions" && request.method === "GET") return sessions(sql, url);
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
+	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
 	if (pathname === "/x/work-state" && (request.method === "GET" || request.method === "POST")) return workState(sql, request, url);
 	if (pathname === "/x/projects" && (request.method === "GET" || request.method === "POST")) return projects(sql, request);

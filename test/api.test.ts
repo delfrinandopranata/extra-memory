@@ -51,6 +51,19 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call(`/x/stats?project=${mine}`)).body.clients).toEqual([{ client: "codex", sessions: 1, events: 1 }, { client: "cursor", sessions: 1, events: 1 }]);
 	});
 
+	test("recap gives one entry per day and session, with days of the given time zone", async () => {
+		const mine = `${project}-recap`, at = (n: number, ts: string, over = {}) => event(n, { project: mine, session_id: `recap-${run}`, ts, ...over });
+		await call("/x/ingest", { events: [at(201, "2026-03-01T10:00:00Z", { text: "one" }), at(202, "2026-03-01T16:00:00Z", { kind: "reply", text: "early" }),
+			at(203, "2026-03-01T18:00:00Z", { text: "two" }), at(204, "2026-03-01T18:05:00Z", { kind: "reply", text: "late" })] });
+		const recap = async (query: string) => (await call(`/x/recap?project=${mine}&since=2026-03-01&${query}`));
+		expect((await recap("")).body).toMatchObject({ truncated: false, entries: [{ day: "2026-03-01", events: 4, prompts: 2, first_prompt: "one", last_reply: "late" }] });
+		// Midnight in Jakarta is 17:00 UTC.
+		expect((await recap("timezone=Asia/Jakarta")).body.entries).toMatchObject([{ day: "2026-03-02", prompts: 1, first_prompt: "two", last_reply: "late" },
+			{ day: "2026-03-01", prompts: 1, first_prompt: "one", last_reply: "early" }]);
+		expect((await recap("until=2026-03-01T17:00:00Z")).body.entries).toMatchObject([{ events: 2, last_reply: "early" }]);
+		for (const wrong of ["%2B08", "Mars/Base"]) expect((await recap(`timezone=${wrong}`)).status).toBe(400);
+	});
+
 	test("work_state: latest value wins, null clears, closing the last item closes the list", async () => {
 		const write = (fields: Record<string, unknown>) => call("/x/work-state", { project, list: "todo", fields });
 		await write({ task: "a", status: "todo" });

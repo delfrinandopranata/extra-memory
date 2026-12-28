@@ -49,6 +49,15 @@ const TOOLS = [
 		inputSchema: { type: "object", properties: { project: { ...str, description: "Defaults to every project" }, since: SINCE } },
 	},
 	{
+		name: "recap",
+		description: "What was done on each day, per project and session: times, number of prompts, first prompt and last reply of that day. Use it for a summary of a day or week.",
+		inputSchema: { type: "object", properties: {
+			project: { ...str, description: "Defaults to every project" }, machine: MACHINE_ARG, client: CLIENT_ARG,
+			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL,
+			timezone: { ...str, description: "Where a day starts, such as Asia/Jakarta. Defaults to the zone of this machine" },
+		} },
+	},
+	{
 		name: "context",
 		description: "Recent sessions and open work_state lists for a project (what the SessionStart hook shows).",
 		inputSchema: { type: "object", properties: { project: str, limit: { type: "number" } } },
@@ -120,6 +129,11 @@ async function callTool(config: ClientConfig, name: string, args: Args): Promise
 		}
 		case "stats":
 			return api(config, `/x/stats?${queryOf({ project: args.project === "*" ? undefined : args.project, since: args.since })}`);
+		case "recap": {
+			const { machine, client, since, until } = args;
+			const timezone = args.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+			return api(config, `/x/recap?${queryOf({ project: args.project === "*" ? undefined : args.project, machine, client, since, until, timezone })}`);
+		}
 		case "context":
 			return api(config, `/x/context?${queryOf({ ...projectArg(args), limit: Number(args.limit ?? 8) })}`);
 		case "remember": {

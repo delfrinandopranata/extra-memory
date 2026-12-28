@@ -3,6 +3,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.9.0
+
+**Upgrade note:** update the memory itself too, with `extra-memory update` on the host. An older one does not know `recap`.
+
+### Added
+
+- `extra-memory recap` shows what was done on each day, per project and session, as Markdown. AI tools have it as the MCP
+  tool `recap`, and the HTTP API as `GET /x/recap`.
+
 ## 2.8.0
 
 ### Added

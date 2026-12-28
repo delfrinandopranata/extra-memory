@@ -1,0 +1,43 @@
+/** What was done on each day, as Markdown. Put together from stored text, without AI. */
+import { api, type ClientConfig } from "../client/common";
+
+export interface Entry {
+	day: string; project: string; session_id: string; machine: string; client: string | null;
+	first_ts: string; last_ts: string; events: number; prompts: number; first_prompt: string; last_reply: string | null;
+}
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** One line of plain text: stored text must not turn into headings or lists of this document. */
+const line = (text: string, max: number) => {
+	const flat = text.replace(/\s+/g, " ").trim();
+	return (flat.length > max ? `${flat.slice(0, max)}…` : flat).replace(/[\\`*_<>[\]#|]/g, "\\$&");
+};
+
+export function render(entries: Entry[], timeZone: string): string {
+	const clock = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
+	const out: string[] = [];
+	for (const [day, ofDay] of Map.groupBy(entries, (e) => e.day)) {
+		const name = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "long" }).format(new Date(`${day}T00:00:00Z`));
+		out.push(`## ${name} ${day}`, "", `${count(ofDay.length, "session")}, ${count(ofDay.reduce((n, e) => n + e.prompts, 0), "prompt")}`, "");
+		for (const [project, sessions] of Map.groupBy(ofDay, (e) => e.project)) {
+			out.push(`### ${line(project, 100)}`, "");
+			for (const e of sessions) {
+				const [from, to] = [clock.format(new Date(e.first_ts)), clock.format(new Date(e.last_ts))];
+				out.push(`- ${from === to ? from : `${from} to ${to}`}: ${line(e.first_prompt, 160)} (${e.client ? `${e.client} on ` : ""}${line(e.machine, 60)}, ${count(e.prompts, "prompt")})`);
+				if (e.last_reply?.trim()) out.push(`  - Last reply: ${line(e.last_reply, 200)}`);
+			}
+			out.push("");
+		}
+	}
+	return out.join("\n").trimEnd();
+}
+
+export async function recap(config: ClientConfig, { since, ...filter }: Record<"project" | "machine" | "client" | "since" | "until", string | undefined>) {
+	const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const start = new Date();
+	start.setHours(0, 0, 0, 0);
+	start.setDate(start.getDate() - 6);
+	const query = new URLSearchParams(Object.entries({ ...filter, since: since ?? start.toISOString(), timezone }).filter((e): e is [string, string] => e[1] !== undefined));
+	const data = await api<{ entries: Entry[]; truncated: boolean }>(config, `/x/recap?${query}`, { timeoutMs: 60_000 });
+	const text = data.entries.length === 0 ? "No sessions match." : `# Recap\n\n${render(data.entries, timezone)}`;
+	return { data, text: data.truncated ? `${text}\n\nThere is more. Use --since, --until or --project to see less at once.` : text };
+}

@@ -64,6 +64,19 @@ match. `"a phrase"` and `OR` work too. To leave a word out, put `--` first: `sea
 | `--since <time>`, `--until <time>` | A time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
 | `-n`, `--limit <n>` | 1 to 100 sessions, default 20 |
 
+## recap
+
+`extra-memory recap` shows what was done on each day, newest day first: per project, each session with its times, its AI
+tool, its first prompt and its last reply of that day. The output is Markdown, and days start at midnight of this machine.
+It is put together without AI. At most 1,000 sessions are shown.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Only this project. Default: every project |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | A time ago (`1d`, `2w`) or a UTC date. Default: today and the 6 days before |
+
 ## stats
 
 `extra-memory stats` counts sessions and events per project, machine and AI tool, and the most used tool calls.
