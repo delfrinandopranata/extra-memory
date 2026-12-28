@@ -1,18 +1,20 @@
 # Connect a Linux box
 
-Use this to let the AI tools on a Linux machine read and write the memory on your Mac. The memory can run there with or without Docker.
+Use this to let the AI tools on a Linux machine read and write the memory on another machine, the host. The
+host is a Mac or a Linux machine with systemd. The memory can run there with or without Docker.
 
 ## Before you start
 
 The box needs:
 
-- the repository at the same place inside the home folder as on the Mac;
+- the repository at the same place inside the home folder as on the host;
 - Bun at `~/.bun/bin/bun`, `jq`, `curl` and at least one [supported AI tool](../reference/supported-tools.md);
-- an entry in the Mac's `~/.ssh/config` that connects without a password prompt.
+- an entry in the host's `~/.ssh/config` that connects without a password prompt. On a Linux host the key must also work
+  without an SSH agent that only your desktop session has.
 
 ## Connect it
 
-On the Mac, in the repository:
+On the host, in the repository:
 
 ```bash
 ./box-connect.sh <ssh-host>
@@ -20,6 +22,8 @@ On the Mac, in the repository:
 
 The script keeps an SSH tunnel to the box open, writes the box's `client.json` and connects the AI tools it
 finds there. It ends with `tunnel up`.
+
+On a Linux host the tunnel stops when you log out, unless you run `loginctl enable-linger` once.
 
 If Codex CLI is among them, start `codex` on the box once and trust the hooks with `/hooks`.
 

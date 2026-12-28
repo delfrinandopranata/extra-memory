@@ -4,10 +4,10 @@
 
 One machine, the host, runs the memory: a database, and the memory API in front of it. Normally both are one process, with
 Postgres built in. With Docker they are two containers. Every machine, the host included, runs the same small client: the
-hooks and the MCP server. Other machines are called boxes, and connecting them needs a Mac as the host.
+hooks and the MCP server. Other machines are called boxes, and the host is a Mac or a Linux machine.
 
 ```text
- Mac (host)                                     Linux box (any number)
+  Host                                            Linux box (any number)
  +------------------------------------+         +---------------------------+
  | AI tools                           |         | AI tools                  |
  |   hooks, MCP server                |         |   hooks, MCP server       |

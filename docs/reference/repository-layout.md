@@ -22,5 +22,6 @@
 | `compose.yml` | Postgres and memory API containers, for the Docker setup |
 | `box-connect.sh`, `backup.sh`, `status.sh` | Scripts for the host |
 | `scripts/` | Checks that run on every pull request, the release, and the upgrade from claude-extra-mem |
+| `scripts/user-service.sh` | Starts and removes services of launchd and systemd, for the scripts of the host |
 | `test/` | API tests and a test of the whole chain |
 | `policies/` | Privacy, security and accessibility policies |

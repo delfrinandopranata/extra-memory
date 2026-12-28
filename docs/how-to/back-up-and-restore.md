@@ -67,7 +67,7 @@ To use another folder, set `XM_BACKUP_DIR` to its full path in `.secrets.env`. T
 
 ### Back up every day
 
-On the host (macOS), this backs up at 03:17 each day. It replaces an earlier schedule:
+On the host, this backs up at 03:17 each day. It replaces an earlier schedule:
 
 ```bash
 ./backup.sh --schedule
@@ -76,7 +76,8 @@ On the host (macOS), this backs up at 03:17 each day. It replaces an earlier sch
 Check it, or stop it with `./backup.sh --unschedule`:
 
 ```bash
-launchctl print "gui/$(id -u)/com.extra-memory-backup"
+launchctl print "gui/$(id -u)/com.extra-memory-backup"   # macOS
+systemctl --user list-timers extra-memory-backup         # Linux
 ls -lt ~/.extra-memory/backups/
 ```
 
