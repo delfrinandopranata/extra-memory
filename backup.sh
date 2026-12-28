@@ -17,7 +17,7 @@ remove_old_schedule() {
 
 usage() {
   cat <<EOF
-Back up the extra-memory database and keep the newest 7 backups.
+Back up the extra-memory database of the Docker setup and keep the newest 7 backups.
 
 Usage:
   ./backup.sh               Back up now
@@ -74,7 +74,7 @@ case "${1:-}" in
   --unschedule) unschedule; exit 0 ;;
   *) echo "unknown argument: $1 (see --help)" >&2; exit 2 ;;
 esac
-: "${PG_PASSWORD:?is missing: create .secrets.env first}"
+: "${PG_PASSWORD:?is missing. This script is for the Docker setup. The built-in database backs itself up every day}"
 mkdir -p "$DIR"; chmod 700 "$DIR"
 out="$DIR/extra-memory-$(date +%Y%m%d-%H%M%S).dump"
 trap 'rm -f "$out.partial"' EXIT   # a failed dump leaves nothing behind

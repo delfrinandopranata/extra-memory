@@ -7,7 +7,9 @@
 import { parseArgs } from "node:util";
 import { version } from "../package.json";
 import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "../client/common";
+import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
+import { removeSetup, serve, setup } from "./service";
 
 export class UsageError extends Error {}
 
@@ -30,6 +32,7 @@ const OPTIONS = {
 	offset: { type: "string" },
 	"dry-run": { type: "boolean" },
 	force: { type: "boolean", short: "f" },
+	remove: { type: "boolean" },
 } as const;
 type Flag = keyof typeof OPTIONS;
 type Values = { [K in Flag]?: (typeof OPTIONS)[K]["type"] extends "boolean" ? boolean : string };
@@ -239,6 +242,40 @@ export const COMMANDS: Record<string, Command> = {
 			return { data: { ...done, dry_run: false }, text: `Removed secrets from ${counts(done)}. Transcripts and existing backups still hold them, so change those passwords and tokens.` };
 		},
 	},
+	setup: {
+		summary: "Start a memory on this machine, without Docker, and connect its AI tools",
+		usage: "setup",
+		examples: ["setup --dry-run", "setup", "setup --remove"],
+		flags: { "dry-run": "Say what would change, and change nothing", remove: "Stop the memory and do not start it at login. Keeps the data" },
+		args: [0, 0],
+		local: true,
+		run: (_config, _args, values) => (values.remove ? removeSetup : setup)(values["dry-run"] === true),
+	},
+	serve: {
+		summary: "Run the memory in this terminal, instead of in the background",
+		usage: "serve",
+		examples: ["serve"],
+		flags: {},
+		args: [0, 0],
+		local: true,
+		run: async () => { await serve(); return { data: { ok: true }, text: "Stopped." }; },
+	},
+	export: {
+		summary: "Save the whole memory to one file",
+		usage: "export [file]",
+		examples: ["export", "export ~/memory.jsonl.gz"],
+		flags: { force: "Replace the file if it exists" },
+		args: [0, 1],
+		run: (config, [file = exportName()], values) => exportTo(config, file, values.force === true),
+	},
+	import: {
+		summary: "Add the content of an exported file to the memory",
+		usage: "import <file>",
+		examples: ["import extra-memory-20261228T100000Z.jsonl.gz"],
+		flags: {},
+		args: [1, 1],
+		run: (config, [file]) => importFrom(config, file),
+	},
 	install: {
 		summary: "Connect the AI tools on this machine to the memory",
 		usage: "install [tool...]",
@@ -269,7 +306,7 @@ export const COMMANDS: Record<string, Command> = {
 				if (last === null) problems.push(`No session from this machine (${MACHINE}) is stored yet. Store past ones with: bun client/ingest.ts --all`);
 			} catch (error) {
 				if (!/ 404: /.test(String(error))) throw error;
-				problems.push("The memory API is older than this command. On the host, run: docker compose --env-file .secrets.env up -d --build api");
+				problems.push("The memory API is older than this command. On the host, get the newest version, then run extra-memory setup, or with Docker: docker compose --env-file .secrets.env up -d --build api");
 			}
 			const lines = [`OK: memory API at ${config.url} answers and accepts this machine's token.`];
 			if (found.length > 0) lines.push(`AI tools found here: ${found.map((name) => CLIENTS[name].label).join(", ")}.`);
@@ -323,9 +360,10 @@ function explain(error: unknown, config?: ClientConfig): string {
 	if (/ 401: /.test(message)) return `The memory API refused the token.\nCheck that "token" in ${STATE_DIR}/client.json equals XM_TOKEN on the host.`;
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
+	if (error instanceof FileError) return message;
 	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;
-	if (/^\/\S* \d{3}: /.test(message)) return `The memory API answered with an error: ${message}\nOn the host, see: docker logs extra-memory-api`;
-	return `Cannot reach the memory API at ${config.url} (${message}).\nOn the host, run ./status.sh. On a box, check that the host is awake and its tunnel is up.`;
+	if (/^\/\S* \d{3}: /.test(message)) return `The memory API answered with an error: ${message}\nSee its log on the host: docs/how-to/fix-problems.md`;
+	return `Cannot reach the memory API at ${config.url} (${message}).\nIs the memory running? See docs/how-to/fix-problems.md. On a box, check that the host is awake and its tunnel is up.`;
 }
 
 export async function main(argv: string[]): Promise<number> {

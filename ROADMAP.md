@@ -16,8 +16,7 @@ Each item has a phase and an area.
 
 | Item | Area |
 |---|---|
-| Run without Docker, with one install command | Setup |
-| Run the memory on Linux | Setup |
+| Connect other machines from a Linux host | Setup |
 | Store tool calls of Gemini CLI, and sessions from before the install | AI tools |
 | Store sessions of Cursor, VS Code and opencode without asking the AI | AI tools |
 | Encrypted backups | Security |

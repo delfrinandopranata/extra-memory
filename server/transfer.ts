@@ -1,0 +1,119 @@
+/**
+ * Export and import of the whole memory. The file is gzipped JSON lines: a head, deleted session ids, list entries,
+ * events, and an end line with the counts. Sessions are not in it: the API builds them from the events.
+ */
+import { createReadStream, createWriteStream } from "node:fs";
+import { chmod, mkdir, readdir, rename, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { createGunzip, createGzip } from "node:zlib";
+import type { Db } from "./db";
+
+const PAGE = 1000;
+export const PARTS = ["deleted", "lists", "events"] as const;
+export type Part = (typeof PARTS)[number];
+export interface Page { rows: Record<string, unknown>[]; next: string | null }
+export type Counts = Record<Part, number>;
+
+export async function exportPage(sql: Db, part: Part, after: string | null): Promise<Page> {
+	const rows = part === "deleted"
+		? await sql`SELECT session_id, deleted_at FROM xm.deleted_sessions WHERE ${after}::text IS NULL OR session_id > ${after} ORDER BY session_id LIMIT ${PAGE}`
+		: part === "lists"
+			? await sql`SELECT id::text, project, list_name, fields, machine, account, created_at FROM xm.work_state WHERE id > ${after ?? "0"}::text::bigint ORDER BY id LIMIT ${PAGE}`
+			: await sql`SELECT uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client FROM xm.events
+				WHERE ${after}::text IS NULL OR uuid > ${after} ORDER BY uuid LIMIT ${PAGE}`;
+	const key = { deleted: "session_id", lists: "id", events: "uuid" }[part];
+	return { rows, next: rows.length === PAGE ? rows[PAGE - 1][key] : null };
+}
+
+/** Writes a complete file or none: it appears under its name only when it is finished. */
+export async function writeExport(file: string, page: (part: Part, after: string | null) => Promise<Page>): Promise<Counts> {
+	const counts: Counts = { deleted: 0, lists: 0, events: 0 };
+	async function* lines() {
+		yield `${JSON.stringify({ format: "extra-memory", version: 1, created: new Date().toISOString() })}\n`;
+		for (const part of PARTS) {
+			for (let after: string | null = null, more = true; more;) {
+				const { rows, next }: Page = await page(part, after);
+				if (rows.length > 0) yield rows.map((row) => `${JSON.stringify({ part, ...row })}\n`).join("");
+				counts[part] += rows.length;
+				after = next;
+				more = next !== null;
+			}
+		}
+		yield `${JSON.stringify({ end: counts })}\n`;
+	}
+	const partial = `${file}.partial`;
+	try {
+		await pipeline(Readable.from(lines()), createGzip(), createWriteStream(partial, { mode: 0o600 }));
+		await chmod(partial, 0o600);
+		await rename(partial, file);
+	} catch (error) { await unlink(partial).catch(() => {}); throw error; }
+	return counts;
+}
+
+/** Reads a file of writeExport in batches of one part. Throws when the file is something else or was cut short. */
+export async function* readExport(file: string): AsyncGenerator<{ part: Part; rows: Record<string, unknown>[] }> {
+	const source = createReadStream(file), gunzip = createGunzip();
+	const reading = pipeline(source, gunzip);
+	reading.catch(() => {}); // reported below, after the lines that could still be read
+	let first = true, ended = false, part: Part | null = null, rows: Record<string, unknown>[] = [], size = 0;
+	for await (const line of createInterface({ input: gunzip, crlfDelay: Number.POSITIVE_INFINITY })) {
+		const value = JSON.parse(line) as Record<string, unknown>;
+		if (first) {
+			if (value.format !== "extra-memory" || value.version !== 1) throw new Error("not an extra-memory export, or one from a newer version");
+			first = false;
+			continue;
+		}
+		if (value.end) { ended = true; continue; }
+		const { part: p, ...row } = value;
+		if (part !== null && (p !== part || rows.length >= PAGE || size > 8_000_000)) { yield { part, rows }; rows = []; size = 0; }
+		part = p as Part;
+		rows.push(row);
+		size += line.length;
+	}
+	await reading;
+	if (part !== null && rows.length > 0) yield { part, rows };
+	if (!ended) throw new Error("the file is not complete. What it held was imported");
+}
+
+/** Deleted ids and list entries of an export. Repeating it changes nothing. Events go through /x/ingest. */
+export async function importRows(sql: Db, part: "deleted" | "lists", rows: unknown[]): Promise<number> {
+	const data = JSON.stringify(rows);
+	const added = part === "deleted"
+		// A session that is in this memory now was not deleted here: it stays.
+		? await sql`INSERT INTO xm.deleted_sessions (session_id, deleted_at)
+			SELECT session_id, deleted_at FROM jsonb_to_recordset(${data}::text::jsonb) AS r(session_id text, deleted_at timestamptz)
+			WHERE NOT EXISTS (SELECT 1 FROM xm.sessions s WHERE s.session_id = r.session_id) ON CONFLICT DO NOTHING RETURNING session_id`
+		: await sql`INSERT INTO xm.work_state (project, list_name, fields, machine, account, created_at)
+			SELECT project, list_name, fields, machine, account, created_at
+			FROM ROWS FROM (jsonb_to_recordset(${data}::text::jsonb) AS (project text, list_name text, fields jsonb, machine text, account text, created_at timestamptz))
+				WITH ORDINALITY AS r(project, list_name, fields, machine, account, created_at, n)
+			WHERE NOT EXISTS (SELECT 1 FROM xm.work_state w WHERE w.project = r.project AND w.list_name = r.list_name
+				AND w.fields = r.fields AND date_trunc('milliseconds', w.created_at) = date_trunc('milliseconds', r.created_at))
+			ORDER BY n RETURNING id`;
+	return added.length;
+}
+
+const KEEP = 7;
+const NAME = /^extra-memory-\d{8}T\d{6}Z\.jsonl\.gz$/;
+const DAY = 86_400_000;
+const backupName = (time: number) => `extra-memory-${new Date(time).toISOString().replace(/[-:]|\.\d+/g, "")}.jsonl.gz`;
+
+/**
+ * Makes a backup unless the newest one is under a day old, and keeps the newest 7. Null when none was due
+ * or the memory is empty.
+ */
+export async function dailyBackup(sql: Db, dir: string, now = Date.now()): Promise<string | null> {
+	await mkdir(dir, { recursive: true, mode: 0o700 });
+	const old = (await readdir(dir)).filter((name) => NAME.test(name)).sort();
+	if (old.length > 0 && old[old.length - 1] > backupName(now - DAY)) return null;
+	// An empty memory is a new one, or one that lost its data: its backups must not push out the good ones.
+	const [{ filled }] = await sql`SELECT EXISTS (SELECT 1 FROM xm.events) OR EXISTS (SELECT 1 FROM xm.work_state) AS filled`;
+	if (!filled) return null;
+	const file = join(dir, backupName(now));
+	await writeExport(file, (part, after) => exportPage(sql, part, after));
+	for (const name of old.slice(0, Math.max(0, old.length + 1 - KEEP))) await unlink(join(dir, name));
+	return file;
+}

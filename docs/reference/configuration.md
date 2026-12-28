@@ -1,6 +1,6 @@
 # Configuration and files reference
 
-## Host secrets: `.secrets.env`
+## Docker setup: `.secrets.env`
 
 In the repository on the host only. Mode `600`, ignored by git.
 
@@ -17,6 +17,8 @@ In the repository on the host only. Mode `600`, ignored by git.
 |---|---|
 | `client.json` | `url` and `token` of the memory API. Mode `600` |
 | `ingest-state.json` | How far each transcript has been read, in bytes |
+| `db/` | The built-in database, on the machine that runs it. Only one process can use it |
+| `backups/` | Daily backups of the built-in database |
 | `outbox/` | Turns of Gemini CLI that still have to be sent |
 | `recent.ok` | Start of the last catch-up pass without failures |
 | `recent.stamp` | Start of the last catch-up pass |
@@ -28,7 +30,8 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | Variable | Effect |
 |---|---|
 | `XM_URL` and `XM_TOKEN` | Used instead of `client.json` when both are set. Codex CLI and Gemini CLI do not pass them on to the MCP server |
-| `XM_BACKUP_DIR` | Where `backup.sh` keeps backups. Can also be set in `.secrets.env`. Default `~/.extra-memory/backups` |
+| `XM_BACKUP_DIR` | Where backups go. Read by `setup`, `serve` and `backup.sh`. For `backup.sh` it can also be set in `.secrets.env`. Default `~/.extra-memory/backups` |
+| `XM_PORT` | The port of a memory that `setup` creates. Default 37791. The first run writes it to `client.json` |
 | `CLAUDE_CONFIG_DIR` | Where the account label is read from (`.claude.json` in that folder), and which Claude Code `install` connects |
 | `CODEX_HOME` | Where Codex CLI keeps its hooks and sessions. Default `~/.codex` |
 
@@ -39,7 +42,7 @@ All of them are open on `127.0.0.1` only.
 | Port | Service |
 |---|---|
 | 37791 | Memory API |
-| 5442 | Postgres |
+| 5442 | Postgres, only with Docker |
 
 ## Limits on stored text
 

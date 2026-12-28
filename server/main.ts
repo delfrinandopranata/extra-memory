@@ -1,35 +1,62 @@
-/** The memory API server, for hooks, the ingester, the MCP server and the command line. GET /health needs no token. */
-import { SQL } from "bun";
+/**
+ * The memory API server, for hooks, the ingester, the MCP server and the command line. GET /health needs no token.
+ *   In Docker:  DATABASE_URL and XM_TOKEN are set, and the port is published on 127.0.0.1 only.
+ *   Without it: `extra-memory serve` uses the built-in database, and the address and token of client.json.
+ */
 import { createHash, timingSafeEqual } from "node:crypto";
+import { connect, openBuiltIn, type Db } from "./db";
+import { dailyBackup } from "./transfer";
 import { handleXm, migrateXm } from "./xm";
 
-const env = (key: string): string => {
-	const value = (process.env[key] ?? "").trim();
-	if (!value) throw new Error(`${key} is required`);
-	return value;
-};
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
 const json = (status: number, body: unknown) => Response.json(body, { status });
 
-const AUTHORIZATION = sha256(`Bearer ${env("XM_TOKEN")}`);
-const sql = new SQL(env("DATABASE_URL"));
-await migrateXm(sql);
+export function listen(sql: Db, token: string, hostname: string, port: number) {
+	const authorization = sha256(`Bearer ${token}`);
+	return Bun.serve({
+		hostname, port,
+		maxRequestBodySize: 32 * 1024 * 1024,
+		async fetch(request) {
+			const { pathname } = new URL(request.url);
+			if (pathname === "/health") return json(200, { ok: true });
+			if (!timingSafeEqual(sha256(request.headers.get("Authorization") ?? ""), authorization)) return json(401, { error: "unauthorized" });
+			try {
+				return await handleXm(sql, request, pathname);
+			} catch (error) {
+				if (error instanceof SyntaxError) return json(400, { error: "invalid json" });
+				console.error(`${pathname} failed:`, error);
+				return json(503, { error: "unavailable" });
+			}
+		},
+	});
+}
 
-Bun.serve({
-	hostname: "0.0.0.0",
-	port: Number(process.env.XM_PORT ?? 8082),
-	maxRequestBodySize: 32 * 1024 * 1024,
-	async fetch(request) {
-		const { pathname } = new URL(request.url);
-		if (pathname === "/health") return json(200, { ok: true });
-		if (!timingSafeEqual(sha256(request.headers.get("Authorization") ?? ""), AUTHORIZATION)) return json(401, { error: "unauthorized" });
-		try {
-			return await handleXm(sql, request, pathname);
-		} catch (error) {
-			if (error instanceof SyntaxError) return json(400, { error: "invalid json" });
-			console.error(`${pathname} failed:`, error);
-			return json(503, { error: "unavailable" });
-		}
-	},
-});
-console.log("extra-memory API listening");
+/** Runs until it is stopped. */
+export async function serveBuiltIn({ dir, backups, token, port }: { dir: string; backups: string; token: string; port: number }): Promise<void> {
+	const sql = await openBuiltIn(dir);
+	await migrateXm(sql);
+	const server = listen(sql, token, "127.0.0.1", port);
+	console.log(`extra-memory listens on http://127.0.0.1:${port}, with its data in ${dir}`);
+	const backup = () => dailyBackup(sql, backups).then((file) => file && console.log(`backup: ${file}`), (error) => console.error("backup failed:", error));
+	let running = backup();
+	const timer = setInterval(() => { running = backup(); }, 3_600_000);
+	const { promise, resolve } = Promise.withResolvers<void>();
+	for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => resolve());
+	await promise;
+	clearInterval(timer);
+	await server.stop();
+	await running;
+	await sql.close();
+}
+
+if (import.meta.main) {
+	const env = (key: string): string => {
+		const value = (process.env[key] ?? "").trim();
+		if (!value) throw new Error(`${key} is required`);
+		return value;
+	};
+	const sql = connect(env("DATABASE_URL"));
+	await migrateXm(sql);
+	listen(sql, env("XM_TOKEN"), "0.0.0.0", Number(process.env.XM_PORT ?? 8082));
+	console.log("extra-memory API listening");
+}

@@ -1,6 +1,6 @@
 # Connect a Linux box
 
-Use this to let the AI tools on a Linux machine read and write the memory on your Mac.
+Use this to let the AI tools on a Linux machine read and write the memory on your Mac. The memory can run there with or without Docker.
 
 ## Before you start
 

@@ -53,8 +53,13 @@ if $remove; then
   exit 0
 fi
 
-# shellcheck disable=SC1091
-set -a; . ./.secrets.env; set +a
+if [ -f .secrets.env ]; then   # Docker
+  # shellcheck disable=SC1091
+  set -a; . ./.secrets.env; set +a
+else                           # built-in database
+  XM_TOKEN=$(sed -n 's/.*"token": *"\([^"]*\)".*/\1/p' "$HOME/.extra-memory/client.json")
+fi
+[ -n "${XM_TOKEN:-}" ] || { echo "no token found: run extra-memory setup first" >&2; exit 1; }
 
 mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 cat > "$PLIST" <<EOF

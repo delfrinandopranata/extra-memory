@@ -1,16 +1,13 @@
 /**
- * Memory API tests against a real Postgres. Set TEST_DATABASE_URL to an empty, disposable database:
- *   TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/xm_test bun test
- * Without it these tests are skipped.
+ * Memory API tests that do not need an empty database. See databases.ts.
  */
-import { SQL } from "bun";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
+import { databases } from "./databases";
 
-const url = process.env.TEST_DATABASE_URL;
-
-describe.skipIf(!url)("memory API", () => {
-	let sql: SQL;
+describe.each(databases)("memory API on %s", (_name, open) => {
+	let sql: Db;
 	const run = crypto.randomUUID().slice(0, 8); // own project per run, so a reused database cannot disturb a test
 	const project = `test-${run}`;
 
@@ -25,7 +22,7 @@ describe.skipIf(!url)("memory API", () => {
 	});
 
 	beforeAll(async () => {
-		sql = new SQL(url!);
+		sql = await open();
 		await migrateXm(sql);
 	});
 	afterAll(async () => { await sql?.close(); });

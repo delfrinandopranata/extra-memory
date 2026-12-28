@@ -1,13 +1,14 @@
 # Fix common problems
 
-Start with `bun cli/main.ts doctor` on the machine that has the problem. On the host, `./status.sh` shows everything on
-one screen.
+Start with `bun cli/main.ts doctor` on the machine that has the problem. With Docker, `./status.sh` on the host shows
+everything on one screen.
 
 | Problem | What to do |
 |---|---|
-| `doctor` cannot reach the API on the host | Start the containers: `docker compose --env-file .secrets.env up -d`. Then read `docker logs extra-memory-api`. |
-| `doctor` cannot reach the API on a box | Check that the Mac is awake. Run `./status.sh` there and read its tunnels section. |
-| `doctor` says the token is refused | Copy `XM_TOKEN` from the host's `.secrets.env` to `token` in `~/.extra-memory/client.json`. For a box, run `./box-connect.sh <ssh-host>` again. |
+| `doctor` cannot reach the API on the host | Run `bun cli/main.ts setup` again. Then read the log: `~/Library/Logs/com.extra-memory.server.log` on a Mac, `journalctl --user -u extra-memory` on Linux. |
+| The same, with Docker | Start the containers: `docker compose --env-file .secrets.env up -d`. Then read `docker logs extra-memory-api`. |
+| `doctor` cannot reach the API on a box | Check that the Mac is awake. Run `./box-connect.sh <ssh-host>` there again. |
+| `doctor` says the token is refused | With Docker, copy `XM_TOKEN` from the host's `.secrets.env` to `token` in `~/.extra-memory/client.json`. For a box, run `./box-connect.sh <ssh-host>` again. |
 | A new session shows no context | Run `bun cli/main.ts context` in that folder. If it lists sessions, check the [hooks](../reference/hooks.md). |
 | Prompts bring up no past work | Run `doctor`: it names missing hooks. Tools [without hooks](../reference/supported-tools.md) only search when asked. Prompts with fewer than two distinctive words never bring anything up. |
 | Codex recalls nothing, and its sessions are missing | Start `codex`, type `/hooks` and trust the extra-memory hooks. |
@@ -17,7 +18,7 @@ one screen.
 
 ## Apply a change to the memory API
 
-After a change in `server/`, rebuild that container:
+After a change in `server/`, run `bun cli/main.ts setup` again. With Docker, rebuild that container:
 
 ```bash
 docker compose --env-file .secrets.env up -d --build api

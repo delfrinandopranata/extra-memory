@@ -4,7 +4,8 @@ Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Set up
 
-You need [Bun](https://bun.sh) 1.4 or later. The API tests also need an empty Postgres database that may be thrown away.
+You need [Bun](https://bun.sh) 1.4 or later. The API tests run on the built-in database. To run them on
+a Postgres server too, give them an empty database that may be thrown away.
 
 ```bash
 bun install
@@ -13,7 +14,7 @@ bun run check:docs
 TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/xm_test bun test
 ```
 
-Without `TEST_DATABASE_URL`, the API tests are skipped.
+The name of that database must end in `_test`. Pull requests are checked with both.
 
 ## Standards
 

@@ -1,0 +1,151 @@
+/** Runs the memory with the built-in database: in the foreground, or in the background from login on. */
+import { existsSync } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { api, loadConfig, STATE_DIR, type ClientConfig } from "../client/common";
+import { CLIENTS, install } from "./install";
+
+const REPO = resolve(import.meta.dir, "..");
+/** Where a new memory listens. An existing one keeps the address in client.json. */
+const URL_DEFAULT = `http://127.0.0.1:${process.env.XM_PORT || 37791}`;
+export const DATABASE = join(STATE_DIR, "db");
+export const BACKUPS = process.env.XM_BACKUP_DIR || join(STATE_DIR, "backups");
+const LABEL = "com.extra-memory.server";
+const COMMAND = [process.execPath, join(REPO, "cli", "main.ts"), "serve"];
+
+const xml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+/** One word of a systemd command line: % and $ would be expanded there. */
+const unitWord = (s: string) => `"${s.replace(/["\\]/g, "\\$&").replaceAll("%", "%%").replaceAll("$", "$$$$")}"`;
+
+export const launchdPlist = (command: string[], log: string, backups?: string) => `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>${LABEL}</string>
+  <key>ProgramArguments</key><array>${command.map((word) => `<string>${xml(word)}</string>`).join("")}</array>
+${backups ? `  <key>EnvironmentVariables</key><dict><key>XM_BACKUP_DIR</key><string>${xml(backups)}</string></dict>\n` : ""}  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>${xml(log)}</string>
+  <key>StandardErrorPath</key><string>${xml(log)}</string>
+</dict></plist>
+`;
+export const systemdUnit = (command: string[], backups?: string) => `[Unit]
+Description=extra-memory: shared memory for AI coding tools
+
+[Service]
+ExecStart=${command.map(unitWord).join(" ")}
+${backups ? `Environment=${unitWord(`XM_BACKUP_DIR=${backups}`).replaceAll("$$", "$")}\n` : ""}Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+`;
+
+async function run(command: string[]): Promise<{ code: number; error: string }> {
+	const proc = Bun.spawn(command, { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+	const error = (await new Response(proc.stderr).text()).trim();
+	return { code: await proc.exited, error };
+}
+
+interface Service { file: string; content: string; log: string; start: () => Promise<{ code: number; error: string }>; stop: () => Promise<unknown> }
+
+/** launchd on macOS, systemd on Linux. Null when this machine has neither. */
+async function service(): Promise<Service | null> {
+	const backups = process.env.XM_BACKUP_DIR;
+	if (process.platform === "darwin") {
+		const target = `gui/${process.getuid!()}`;
+		const file = join(homedir(), "Library", "LaunchAgents", `${LABEL}.plist`);
+		const log = join(homedir(), "Library", "Logs", `${LABEL}.log`);
+		const stop = async () => {
+			await run(["launchctl", "bootout", `${target}/${LABEL}`]);
+			// bootout returns before the job is gone; bootstrapping too early fails.
+			for (let i = 0; i < 20 && (await run(["launchctl", "print", `${target}/${LABEL}`])).code === 0; i++) await Bun.sleep(500);
+		};
+		return { file, content: launchdPlist(COMMAND, log, backups), log, stop, start: async () => { await stop(); return run(["launchctl", "bootstrap", target, file]); } };
+	}
+	if (Bun.which("systemctl") === null || (await run(["systemctl", "--user", "show-environment"])).code !== 0) return null;
+	const systemctl = (...args: string[]) => run(["systemctl", "--user", ...args]);
+	return { file: join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "systemd", "user", "extra-memory.service"),
+		content: systemdUnit(COMMAND, backups), log: "journalctl --user -u extra-memory",
+		stop: () => systemctl("disable", "--now", "extra-memory"),
+		start: async () => {
+			await systemctl("daemon-reload");
+			const enabled = await systemctl("enable", "extra-memory");
+			return enabled.code === 0 ? systemctl("restart", "extra-memory") : enabled;
+		} };
+}
+
+const answers = (config: ClientConfig) => api(config, "/x/stats?since=1m", { timeoutMs: 3000 }).then(() => true, () => false);
+const isRunning = (url: string) => fetch(`${url}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
+
+/** The database is an npm package, which only a machine that runs the memory needs. */
+async function installPackages(): Promise<void> {
+	if (existsSync(join(REPO, "node_modules", "@electric-sql", "pglite"))) return;
+	const proc = Bun.spawn([process.execPath, "install", "--production", "--frozen-lockfile"], { cwd: REPO, stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+	const error = await new Response(proc.stderr).text();
+	if (await proc.exited !== 0) throw new Error(`Installing the database failed:\n${error.trim()}`);
+}
+
+export async function serve(): Promise<void> {
+	const config = await loadConfig();
+	const { hostname, port, protocol } = new URL(config.url);
+	if (protocol !== "http:" || !["127.0.0.1", "localhost"].includes(hostname) || !port) throw new Error(`"url" in client.json must be like ${URL_DEFAULT} to run the memory here, not ${config.url}`);
+	await installPackages();
+	const { serveBuiltIn } = await import("../server/main");
+	await serveBuiltIn({ dir: DATABASE, backups: BACKUPS, token: config.token, port: Number(port) });
+}
+
+type Result = { data: { ok: boolean; [key: string]: unknown }; text: string };
+
+export async function setup(dryRun: boolean): Promise<Result> {
+	const file = join(STATE_DIR, "client.json");
+	const before = existsSync(file) ? await loadConfig() : null;
+	const connect = async (lines: string[]): Promise<Result> => {
+		if (!Object.values(CLIENTS).some((client) => client.found())) {
+			return { data: { ok: true, dry_run: dryRun }, text: [...lines, "No supported AI tool was found. When there is one, run: extra-memory install"].join("\n") };
+		}
+		const tools = await install([], dryRun);
+		return { data: { ...tools.data }, text: [...lines, tools.text].join("\n") };
+	};
+	if (before && !existsSync(DATABASE)) {
+		if (await answers(before)) return connect([`The memory at ${before.url} already runs. Nothing new was set up.`]);
+		throw new Error(`${file} points to a memory at ${before.url} that does not answer, so nothing was set up.\nIs it in Docker, or on another machine? Then start that. To begin a new memory here, move ${file} away first.`);
+	}
+	if (!before && await isRunning(URL_DEFAULT)) {
+		throw new Error(`Something already answers at ${URL_DEFAULT}, but ${file} is missing. If it is your memory, put its "url" and "token" there.`);
+	}
+	const background = await service();
+	if (dryRun) {
+		return connect([before ? `would keep ${file} and the memory in ${DATABASE}` : `would create ${file} and a memory in ${DATABASE}`,
+			background ? `would write ${background.file} and start the memory, now and at every login` : "would not start the memory: this machine has neither launchd nor systemd for users"]);
+	}
+	await installPackages();
+	const config = before ?? { url: URL_DEFAULT, token: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex") };
+	if (!before) {
+		await mkdir(STATE_DIR, { recursive: true, mode: 0o700 });
+		await writeFile(file, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+	}
+	await mkdir(DATABASE, { recursive: true, mode: 0o700 }); // marks that this machine runs the memory
+	if (!background) {
+		return connect([`The memory is ready, but this machine has neither launchd nor systemd for users to start it.`,
+			`Keep this running: ${COMMAND.map((word) => (/[^\w./-]/.test(word) ? `'${word}'` : word)).join(" ")}`]);
+	}
+	await mkdir(dirname(background.file), { recursive: true });
+	await writeFile(background.file, background.content, { mode: 0o600 });
+	const started = await background.start();
+	if (started.code !== 0) throw new Error(`The memory could not be started: ${started.error}`);
+	for (let i = 0; !await answers(config); i++) {
+		if (i === 60) throw new Error(`The memory does not answer after a minute. See its log: ${background.log}`);
+		await Bun.sleep(1000);
+	}
+	return connect([`The memory runs at ${config.url}, now and after every login. Its data is in ${DATABASE}`, `A backup is made every day in ${BACKUPS}`]);
+}
+
+/** Stops the background memory for good. Its data stays. */
+export async function removeSetup(dryRun: boolean): Promise<Result> {
+	const background = await service();
+	if (!background || !existsSync(background.file)) return { data: { ok: true, removed: false }, text: "The memory is not set up to run in the background here." };
+	if (!dryRun) { await background.stop(); await rm(background.file); }
+	return { data: { ok: true, removed: !dryRun }, text: `${dryRun ? "would stop" : "Stopped"} the memory. Its data stays in ${DATABASE}` };
+}

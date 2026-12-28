@@ -1,10 +1,11 @@
 /**
- * Memory API tests. The database tests drop and recreate the xm schema, so they run only when TEST_DATABASE_URL is
- * set and names a database ending in _test:
+ * Memory API tests, on the built-in database and, when TEST_DATABASE_URL is set, on a Postgres server. They drop and
+ * recreate the xm schema, so the name of that database must end in _test:
  *   TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/xm_test bun test server/xm.test.ts
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { SQL } from "bun";
+import { databases } from "../test/databases";
+import type { Db } from "./db";
 import { handleXm, migrateXm, parseTime, snippet, toWebQuery } from "./xm";
 
 describe("toWebQuery", () => {
@@ -55,11 +56,8 @@ describe("snippet", () => {
 	});
 });
 
-const url = process.env.TEST_DATABASE_URL;
-if (url && !new URL(url).pathname.endsWith("_test")) throw new Error("TEST_DATABASE_URL must name a database ending in _test");
-
-describe.skipIf(!url)("memory API", () => {
-	let sql: SQL;
+describe.each(databases)("memory API on %s", (_name, open) => {
+	let sql: Db;
 	const call = async (path: string, body?: unknown) => {
 		const request = new Request(`http://x${path}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
 		const response = await handleXm(sql, request, new URL(request.url).pathname);
@@ -71,7 +69,7 @@ describe.skipIf(!url)("memory API", () => {
 		(await call("/x/search", body)).body.results.map((r: { uuid: string }) => r.uuid);
 
 	beforeAll(async () => {
-		sql = new SQL(url as string);
+		sql = await open();
 		await sql.unsafe("DROP SCHEMA IF EXISTS xm CASCADE");
 		// The schema as 1.0.0 created it, with one row: migrateXm must upgrade it and keep the row.
 		await sql.unsafe(`CREATE SCHEMA xm; CREATE TABLE xm.events (uuid TEXT PRIMARY KEY, session_id TEXT NOT NULL,
@@ -90,7 +88,7 @@ describe.skipIf(!url)("memory API", () => {
 		] });
 		expect(status).toBe(200);
 	});
-	afterAll(async () => { await sql?.end(); });
+	afterAll(async () => { await sql?.close(); });
 
 	test("migration keeps old rows, makes them searchable by path part, and runs once", async () => {
 		expect(await search({ query: "legacy.ts" })).toEqual(["old"]);

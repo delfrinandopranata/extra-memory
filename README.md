@@ -2,7 +2,7 @@
 
 One memory for all your AI coding tools, on your own machine.
 
-extra-memory stores your AI sessions in one Postgres database that you run. A later session can search them, in any
+extra-memory stores your AI sessions in one database that you run. A later session can search them, in any
 connected tool and on any connected machine. What you worked out in Codex yesterday, Claude Code knows today. It never
 calls a model, so it costs no tokens to store or search, and it sends nothing to third-party services.
 
@@ -26,12 +26,18 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 
 ## Start here
 
-The memory runs on a Mac with Docker Desktop and [Bun](https://bun.sh) 1.4 or later. Follow
-[Set up your first machine](docs/tutorials/first-machine.md). Linux machines can then
-[connect to it](docs/how-to/connect-a-box.md).
+You need macOS or Linux, and [Bun](https://bun.sh) 1.4 or later. This starts the memory and connects your AI tools:
 
 ```bash
-bun cli/main.ts install                # connect the AI tools on this machine
+git clone https://github.com/delfrinandopranata/extra-memory ~/extra-memory
+cd ~/extra-memory
+bun cli/main.ts setup
+```
+
+[Set up your first machine](docs/tutorials/first-machine.md) goes through it step by step. Other machines can then
+[connect to it](docs/how-to/connect-a-box.md) from a Mac.
+
+```bash
 bun cli/main.ts doctor                 # is memory reachable?
 bun cli/main.ts search tunnel timeout  # search past work
 ```

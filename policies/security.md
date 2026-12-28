@@ -22,6 +22,7 @@ Only the latest version on the `main` branch.
 
 ## If a token leaks
 
-1. Put a new `XM_TOKEN` in the host's `.secrets.env`.
-2. Restart the API: `docker compose --env-file .secrets.env up -d api`.
-3. Put the token in the host's `~/.extra-memory/client.json`, and run `./box-connect.sh <ssh-host>` for every box.
+1. Make a new token: `openssl rand -hex 32`.
+2. Put it in `token` in the host's `~/.extra-memory/client.json`. With Docker, also put it in `XM_TOKEN` in `.secrets.env`.
+3. Restart the memory: `bun cli/main.ts setup`, or `docker compose --env-file .secrets.env up -d api`.
+4. Run `./box-connect.sh <ssh-host>` for every box.

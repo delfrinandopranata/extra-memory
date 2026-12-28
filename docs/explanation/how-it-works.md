@@ -2,8 +2,9 @@
 
 ## The parts
 
-One Mac, the host, runs two Docker containers: Postgres, which holds the memory, and the memory API in front
-of it. Every machine, the host included, runs the same small client: the hooks and the MCP server.
+One machine, the host, runs the memory: a database, and the memory API in front of it. Normally both are one process, with
+Postgres built in. With Docker they are two containers. Every machine, the host included, runs the same small client: the
+hooks and the MCP server. Other machines are called boxes, and connecting them needs a Mac as the host.
 
 ```text
  Mac (host)                                     Linux box (any number)
@@ -14,7 +15,7 @@ of it. Every machine, the host included, runs the same small client: the hooks a
  |        v 127.0.0.1:37791           |  ssh -R |        v 127.0.0.1:37791  |
  | memory API  <--------------------------------------- |                  |
  |        |                           |         +---------------------------+
- |        v 127.0.0.1:5442            |
+ |        v                           |
  | Postgres                           |
  +------------------------------------+
 ```

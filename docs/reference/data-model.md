@@ -1,6 +1,7 @@
 # Data model reference
 
-Postgres 17, database `claude_mem`, user `cm`.
+Without Docker, the tables are in a built-in Postgres 19 ([PGlite](https://pglite.dev)) that only the memory itself can
+open. It used about 400 MB of memory with 60,000 events, and up to 1 GB while they were read in. With Docker, they are in Postgres 17, database `claude_mem`, user `cm`.
 
 | Table | Content |
 |---|---|
@@ -19,7 +20,7 @@ The column's comment is its version. When the code has a newer one, the next sta
 
 ## Example query
 
-Connect with `docker exec -it extra-memory-pg psql -U cm -d claude_mem`.
+With Docker, connect with `docker exec -it extra-memory-pg psql -U cm -d claude_mem`.
 
 ```sql
 SELECT ts, machine, kind, left(text, 120)
@@ -27,3 +28,15 @@ FROM xm.events
 WHERE fts @@ websearch_to_tsquery('simple', 'tunnel')
 ORDER BY ts DESC LIMIT 20;
 ```
+
+## Export file
+
+`extra-memory export` writes gzipped JSON lines, in this order:
+
+| Line | Content |
+|---|---|
+| First | `format` (`extra-memory`), `version` (1) and `created` |
+| `part: "deleted"` | `session_id` and `deleted_at` of a deleted session |
+| `part: "lists"` | One list entry: `project`, `list_name`, `fields`, `machine`, `account`, `created_at` |
+| `part: "events"` | One event, with the fields of the [HTTP API](http-api.md#events) |
+| Last | `end`, with the number of lines of each part. A file without it is not complete |
