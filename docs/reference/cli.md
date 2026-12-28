@@ -132,6 +132,12 @@ New text is cleaned when it arrives. It counts first, then asks.
 | `--dry-run` | Count what would change, and change nothing |
 | `-f`, `--force` | Do not ask first. Needed when there is no terminal |
 
+## demo
+
+`extra-memory demo` saves a made-up session, restarts the database, finds the session and removes it. It uses a new
+temporary folder and removes that at the end, also after Control+C. It opens no port, uses no network, and does not read
+or change your memory, settings or AI tools. [Try the demo](../tutorials/try-the-demo.md) goes through it.
+
 ## setup
 
 `extra-memory setup` starts a memory on this machine with the built-in database, now and at every login, and then runs

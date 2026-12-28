@@ -6,6 +6,7 @@ The documentation follows [Diátaxis](https://diataxis.fr/): each page does one 
 
 Lessons to follow from start to end.
 
+- [Try the demo](tutorials/try-the-demo.md), without setting anything up
 - [Set up your first machine](tutorials/first-machine.md)
 
 ## How-to guides

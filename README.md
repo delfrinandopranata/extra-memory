@@ -29,6 +29,8 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 
 ## Start here
 
+To look first, [try the demo](docs/tutorials/try-the-demo.md): it uses made-up text, sets nothing up and cleans up after itself.
+
 You need macOS or Linux, and [Bun](https://bun.sh) 1.4 or later. This starts the memory and connects your AI tools:
 
 ```bash
