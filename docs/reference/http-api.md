@@ -13,6 +13,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `POST /x/redact` | `dry_run` (default true), `after` | `scanned`, `events` and `list_entries` with secrets, and `next`: pass it as `after` until it is null |
 | `GET /x/sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100, default 20) | `sessions`, newest first |
 | `GET /x/stats` | `project`, `since` (default `7d`) | `totals`, `projects`, `machines`, `clients` and `tools` |
+| `GET /x/recap` | `project`, `machine`, `client`, `since` (default `7d`), `until`, `timezone` (default `UTC`) | `entries`, one per day and session, newest day first, at most 1,000. `truncated` says if there were more |
 | `GET /x/export` | `part` (`deleted`, `lists` or `events`), `after` | `rows`, and `next`: pass it as `after` until it is null |
 | `POST /x/import` | `part` (`deleted` or `lists`), `rows` | `inserted`. Events go to `/x/ingest` |
 | `GET /x/projects` | None | `folders` that hold projects, and `projects` |

@@ -11,6 +11,7 @@ import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
 import { UsageError } from "./usage";
 import { projects } from "./projects";
+import { recap } from "./recap";
 import { removeSetup, serve, setup } from "./service";
 import { update } from "./update";
 
@@ -150,6 +151,15 @@ export const COMMANDS: Record<string, Command> = {
 			return { data, text: data.sessions.length === 0 ? "No sessions match."
 				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`).join("\n") };
 		},
+	},
+	recap: {
+		summary: "Show what was done on each day, as Markdown",
+		usage: "recap",
+		examples: ["recap", "recap --since 1d", "recap --project shop --since 2026-12-01 --until 2027-01-01 > december.md"],
+		flags: { project: "Only this project (default: every project)", ...RANGE_FLAGS, since: `${SINCE_HELP} (default: today and the 6 days before)` },
+		args: [0, 0],
+		run: (config, _args, values) => recap(config, { project: values.project === "*" ? undefined : values.project, machine: values.machine,
+			client: values.client, since: values.since, until: values.until }),
 	},
 	stats: {
 		summary: "Count stored sessions and events",

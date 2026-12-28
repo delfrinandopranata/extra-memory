@@ -9,12 +9,13 @@ that the server was started in. Tools with a window, such as Cursor, may start i
 | `session` | `id`, `limit` (up to 1000), `offset`, `kind` | One session's events in order. If `next_offset` is not null, pass it as `offset` to read on |
 | `sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first |
 | `stats` | `project` (default: every project), `since` (default `7d`) | Sessions and events per project, machine and AI tool, and the most used tool calls |
+| `recap` | `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `timezone` | What was done on each day, per project and session |
 | `context` | `project`, `limit` | Recent sessions and open lists |
 | `remember` | `text`, `request`, `project` | Stores a note as a session of its own, labelled with the AI tool. For tools without hooks |
 | `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
 | `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open |
 
-In `search`, `sessions` and `stats`, `project: "*"` means every project.
+In `search`, `sessions`, `recap` and `stats`, `project: "*"` means every project.
 
 ## Times
 
