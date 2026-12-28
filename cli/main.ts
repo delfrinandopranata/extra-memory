@@ -27,6 +27,7 @@ const OPTIONS = {
 	list: { type: "string" },
 	all: { type: "boolean", short: "a" },
 	machine: { type: "string" },
+	client: { type: "string" },
 	since: { type: "string" },
 	until: { type: "string" },
 	relevance: { type: "boolean" },
@@ -56,13 +57,15 @@ interface Session { session_id: string; project: string; machine: string; client
 interface Stats {
 	since: string; totals: { events: number; sessions: number; prompts: number };
 	projects: { project: string; sessions: number; events: number }[];
-	machines: { machine: string; sessions: number; events: number }[]; tools: { tool: string; calls: number }[];
+	machines: { machine: string; sessions: number; events: number }[];
+	/** Missing from an API before 2.6.0. */
+	clients?: { client: string; sessions: number; events: number }[]; tools: { tool: string; calls: number }[];
 }
 interface List { list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }
 
 const PROJECT_HELP = "Project name (default: the project of the current folder)";
 const SINCE_HELP = "From this time: 12h, 7d or 2w ago, or a UTC date such as 2026-12-01";
-const RANGE_FLAGS = { machine: "Only this machine", since: SINCE_HELP, until: "Before this time, written like --since" };
+const RANGE_FLAGS = { machine: "Only this machine", client: "Only this AI tool, such as claude-code or codex", since: SINCE_HELP, until: "Before this time, written like --since" };
 /** The project named, or else the current folder, whose project the API knows. */
 const projectIn = (values: Values): { project: string; cwd?: string } => (values.project === undefined ? projectAt(process.cwd()) : { project: values.project });
 /** Every project ("*") is the API's default, so it is left out. */
@@ -96,7 +99,7 @@ export const COMMANDS: Record<string, Command> = {
 	search: {
 		summary: "Search past prompts, replies and tool calls, newest first",
 		usage: "search <words...>",
-		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search deploy --kind prompt --json", "search -- tunnel -docker   (leaves out docker)"],
+		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search deploy --kind prompt --client codex", "search -- tunnel -docker   (leaves out docker)"],
 		flags: { project: `${PROJECT_HELP}; '*' searches every project`, kind: "Only prompt, reply or tool", ...RANGE_FLAGS, relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
 		args: [1, Infinity],
 		async run(config, args, values) {
@@ -106,7 +109,7 @@ export const COMMANDS: Record<string, Command> = {
 			const limit = limitOf(values, 20, 50);
 			const data = await api<{ project?: string | null; results: Hit[] }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
 				body: { query: args.join(" "), ...projectFilter(values), kind: values.kind, limit,
-					machine: values.machine, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined } });
+					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined } });
 			const text = data.results.length === 0
 				? `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
 				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}`).join("\n");
@@ -138,7 +141,7 @@ export const COMMANDS: Record<string, Command> = {
 		flags: { project: `${PROJECT_HELP}; '*' lists every project`, ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
 		args: [0, 0],
 		async run(config, _args, values) {
-			const query = queryOf({ ...projectFilter(values), machine: values.machine, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
+			const query = queryOf({ ...projectFilter(values), machine: values.machine, client: values.client, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
 			const data = await api<{ sessions: Session[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
 			return { data, text: data.sessions.length === 0 ? "No sessions match."
 				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`).join("\n") };
@@ -157,6 +160,7 @@ export const COMMANDS: Record<string, Command> = {
 			return { data, text: [`Since ${time(data.since)} UTC: ${data.totals.sessions} sessions, ${data.totals.prompts} prompts, ${data.totals.events} events`,
 				...rows("Projects", data.projects.map((p) => `${p.project}: ${p.sessions} sessions, ${p.events} events`)),
 				...rows("Machines", data.machines.map((m) => `${m.machine}: ${m.sessions} sessions, ${m.events} events`)),
+				...rows("AI tools", (data.clients ?? []).map((c) => `${c.client}: ${c.sessions} sessions, ${c.events} events`)),
 				...rows("Most used tools", data.tools.map((t) => `${t.tool}: ${t.calls}`))].join("\n") };
 		},
 	},

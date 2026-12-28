@@ -270,7 +270,7 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 	if (!query) return json(400, { error: "query is required" });
 	const limit = clampLimit(body.limit, 20, 50);
 	const project = await projectParam(sql, body.project, body.cwd);
-	const machine = optional(body.machine, "machine");
+	const machine = optional(body.machine, "machine"), client = optional(body.client, "client");
 	const kind = kindOf(body.kind);
 	const since = parseTime(body.since, "since");
 	const until = parseTime(body.until, "until");
@@ -285,6 +285,7 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 			WHERE fts @@ q.query
 			  AND (${project}::text IS NULL OR project = ${project})
 			  AND (${machine}::text IS NULL OR machine = ${machine})
+			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
 			  AND (${kind}::text IS NULL OR kind = ${kind})
 			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 			  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
@@ -371,7 +372,7 @@ async function redactStored(sql: Db, body: Record<string, unknown>): Promise<Res
 /** Sessions active in a time range, newest first: "what was done yesterday". */
 async function sessions(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
-	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine");
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
 	const limit = clampLimit(url.searchParams.get("limit"), 20, 100);
 	const rows = await sql`SELECT session_id, project, machine, account, client, first_ts, last_ts, events,
@@ -380,18 +381,19 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 		WHERE first_prompt IS NOT NULL
 		  AND (${project}::text IS NULL OR project = ${project})
 		  AND (${machine}::text IS NULL OR machine = ${machine})
+		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
 		  AND (${since}::timestamptz IS NULL OR last_ts >= ${since}::timestamptz)
 		  AND (${until}::timestamptz IS NULL OR first_ts < ${until}::timestamptz)
 		ORDER BY last_ts DESC, session_id LIMIT ${limit}`;
 	return json(200, { sessions: rows });
 }
 
-/** Counts per project, machine and tool since a time (default 7 days), for one project or all. */
+/** Counts per project, machine, AI tool and tool call since a time (default 7 days), for one project or all. */
 async function stats(sql: Db, url: URL): Promise<Response> {
 	const project = optional(url.searchParams.get("project"), "project");
 	const since = parseTime(url.searchParams.get("since") ?? "7d", "since");
 	const [row] = await sql`WITH e AS MATERIALIZED (
-			SELECT session_id, kind, tool, project, machine, ts FROM xm.events
+			SELECT session_id, kind, tool, project, machine, client, ts FROM xm.events
 			WHERE ts >= ${since}::timestamptz AND (${project}::text IS NULL OR project = ${project}))
 		SELECT
 			(SELECT json_build_object('events', count(*), 'sessions', count(DISTINCT session_id),
@@ -400,6 +402,8 @@ async function stats(sql: Db, url: URL): Promise<Response> {
 				FROM e GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 20) p) AS projects,
 			(SELECT coalesce(json_agg(m), '[]') FROM (SELECT machine, count(DISTINCT session_id) AS sessions, count(*) AS events
 				FROM e GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 20) m) AS machines,
+			(SELECT coalesce(json_agg(c), '[]') FROM (SELECT lower(client) AS client, count(DISTINCT session_id) AS sessions, count(*) AS events
+				FROM e WHERE client IS NOT NULL GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 20) c) AS clients,
 			(SELECT coalesce(json_agg(t), '[]') FROM (SELECT tool, count(*) AS calls
 				FROM e WHERE tool IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20) t) AS tools`;
 	return json(200, { since, project, ...row });

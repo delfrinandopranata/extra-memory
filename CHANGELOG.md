@@ -3,6 +3,16 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.6.0
+
+**Upgrade note:** update the memory itself too, with `extra-memory update` on the host. An older one ignores the new filter.
+
+### Added
+
+- `--client codex` in `search` and `sessions` shows only what one AI tool did. The MCP tools and the HTTP API take
+  `client` for the same.
+- `stats` counts sessions and events per AI tool.
+
 ## 2.5.1
 
 ### Fixed

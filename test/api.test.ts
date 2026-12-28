@@ -41,6 +41,16 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/search", { query: "prompt", project: `${project}-other` })).body.results).toHaveLength(0);
 	});
 
+	test("one AI tool's work can be searched, listed and counted, whatever the case of its name", async () => {
+		const mine = `${project}-tools`, of = (n: number, client: string | null) => event(n, { project: mine, session_id: `${client}-${run}`, client, text: "same words", ts: new Date().toISOString() });
+		await call("/x/ingest", { events: [of(91, "codex"), of(92, "Cursor"), of(93, null)] });
+		const found = async (client?: string) => (await call("/x/search", { query: "same", project: mine, client })).body.results.map((r: any) => r.client).sort();
+		expect(await found()).toHaveLength(3);
+		expect(await found("cursor")).toEqual(["Cursor"]);
+		expect((await call(`/x/sessions?project=${mine}&client=CODEX`)).body.sessions).toMatchObject([{ client: "codex" }]);
+		expect((await call(`/x/stats?project=${mine}`)).body.clients).toEqual([{ client: "codex", sessions: 1, events: 1 }, { client: "cursor", sessions: 1, events: 1 }]);
+	});
+
 	test("work_state: latest value wins, null clears, closing the last item closes the list", async () => {
 		const write = (fields: Record<string, unknown>) => call("/x/work-state", { project, list: "todo", fields });
 		await write({ task: "a", status: "todo" });
