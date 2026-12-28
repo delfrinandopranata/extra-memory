@@ -4,7 +4,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { api, loadConfig, STATE_DIR, type ClientConfig } from "../client/common";
-import { CLIENTS, install } from "./install";
+import { CLIENTS, install, run } from "./install";
 
 const REPO = resolve(import.meta.dir, "..");
 /** Where a new memory listens. An existing one keeps the address in client.json. */
@@ -41,12 +41,6 @@ RestartSec=10
 [Install]
 WantedBy=default.target
 `;
-
-async function run(command: string[]): Promise<{ code: number; error: string }> {
-	const proc = Bun.spawn(command, { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
-	const error = (await new Response(proc.stderr).text()).trim();
-	return { code: await proc.exited, error };
-}
 
 interface Service { file: string; content: string; log: string; start: () => Promise<{ code: number; error: string }>; stop: () => Promise<unknown> }
 

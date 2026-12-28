@@ -3,6 +3,16 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.1.1
+
+### Fixed
+
+- `install`, `setup` and the upgrade from claude-extra-mem say which AI tool they are connecting. They used to be silent
+  while a tool's own command took its time.
+- `install` gives up on a tool's command after 30 seconds, and goes on with the next tool.
+- `install` connects opencode when its settings are in `opencode.jsonc`, and keeps the comments.
+- `install` connects Codex when only its app or editor extension is installed, by adding the MCP server to `config.toml`.
+
 ## 2.1.0
 
 ### Added

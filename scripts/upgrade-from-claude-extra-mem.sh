@@ -68,11 +68,12 @@ for _ in $(seq 60); do curl -sf http://127.0.0.1:37791/health >/dev/null && brea
 
 agents="$HOME/Library/LaunchAgents"
 if [ -f "$agents/com.del.claude-extra-mem-backup.plist" ]; then ./backup.sh --schedule; fi
-bun cli/main.ts install
-bun cli/main.ts doctor
 for plist in "$agents"/com.del.claude-extra-mem-tunnel.*.plist; do
   [ -e "$plist" ] || continue
   host=$(basename "$plist" .plist); host=${host#com.del.claude-extra-mem-tunnel.}
   echo "The box $host still works as before. To move it: clone extra-memory there at the same place, then run ./box-connect.sh $host"
 done
+echo "connecting the AI tools on this machine"
+bun cli/main.ts install
+bun cli/main.ts doctor
 echo "Done. The old folder is no longer used: $OLD"

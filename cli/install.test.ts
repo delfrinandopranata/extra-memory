@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmod, lstat, mkdtemp, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { shellPath, withHooks } from "./install";
+import { addToCommented, shellPath, withHooks } from "./install";
 
 const SET = { hooks: { SessionStart: "session-start", UserPromptSubmit: "prompt", Stop: "stop" }, timeout: 5 } as const;
 const command = (event: string, s: any) => s.hooks[event].flatMap((g: any) => g.hooks.map((h: any) => h.command));
@@ -56,7 +56,7 @@ test("Claude Code: installs through a linked settings.json, with a backup, and w
 	await symlink(real, join(config, "settings.json"));
 	expect((await run(["claude-code", "--dry-run"], env)).out).toContain("would change");
 	expect(await Bun.file(real).text()).toBe(before);
-	expect(await run(["claude-code"], env)).toMatchObject({ code: 0, err: "" });
+	expect(await run(["claude-code"], env)).toMatchObject({ code: 0, err: "Connecting Claude Code ...\n" });
 	expect((await lstat(join(config, "settings.json"))).isSymbolicLink()).toBe(true);
 	expect((await stat(real)).mode & 0o777).toBe(0o600);
 	expect(Object.keys((await Bun.file(real).json()).hooks)).toEqual(["SessionStart", "UserPromptSubmit", "Stop"]);
@@ -70,7 +70,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".gemini/settings.json"), '{"theme":"x","mcpServers":{"other":{"command":"o"},"claude-extra-mem":{"command":"old"}}}');
 	await Bun.write(file(".cursor/keep"), "");
 	await Bun.write(file(".config/opencode/keep"), "");
-	expect(await run([])).toMatchObject({ code: 0, err: "" });
+	expect(await run([])).toMatchObject({ code: 0, err: expect.stringContaining("Connecting VS Code ...") });
 	const gemini = await file(".gemini/settings.json").json();
 	expect(gemini.theme).toBe("x");
 	expect(Object.keys(gemini.mcpServers)).toEqual(["other", "extra-memory"]);
@@ -80,6 +80,38 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((await file(".config/opencode/opencode.json").json()).mcp["extra-memory"]).toMatchObject({ type: "local", enabled: true });
 	expect(await file("calls").text()).toContain('code --add-mcp {"name":"extra-memory","type":"stdio"');
 });
+test("a file with comments keeps them", () => {
+	const entry = { type: "local", enabled: true };
+	const added = (text: string) => addToCommented(text, "mcp", entry);
+	expect(added('{\n  // mine {\n  "a": "}", /* , */\n}')).toBe('{\n  "mcp": {"extra-memory":{"type":"local","enabled":true}},\n  // mine {\n  "a": "}", /* , */\n}');
+	expect(added('{"x": {"mcp": {}}, "mcp": { // servers\n "o": {} } }')).toBe('{"x": {"mcp": {}}, "mcp": {\n    "extra-memory": {"type":"local","enabled":true}, // servers\n "o": {} } }');
+	for (const text of ["{}", '{"mcp": {}}', "// top\n{ /* none */ }", '{"list": [{"mcp": {}}], "mcp": {"o": {"command": ["a"]}},}']) {
+		const once = added(text);
+		expect((Bun.JSONC.parse(once) as any).mcp["extra-memory"]).toEqual(entry);
+		expect(added(once)).toBe(once);
+	}
+	expect(() => added('{"mcp": {"claude-extra-mem": {}}} // x')).toThrow("Remove it by hand");
+});
+test("Codex without its command is connected through config.toml", async () => {
+	const home = join(dir, "codex-app");
+	const env = { CODEX_HOME: home, PATH: "/usr/bin:/bin" };
+	await Bun.write(join(home, "config.toml"), 'model = "x"\n[mcp_servers.other]\ncommand = "o"');
+	expect((await run(["codex"], env)).code).toBe(0);
+	const text = await Bun.file(join(home, "config.toml")).text();
+	expect(text).toStartWith('model = "x"\n[mcp_servers.other]\ncommand = "o"\n\n[mcp_servers.extra-memory]\n');
+	expect((Bun.TOML.parse(text) as any).mcp_servers["extra-memory"].args[0]).toEndWith("mcp/server.ts");
+	expect((await run(["codex"], env)).out).toContain("config.toml is already right");
+});
+test("a command that hangs is given up", async () => {
+	const bin = join(dir, "slow");
+	await Bun.write(join(bin, "claude"), "#!/bin/sh\nsleep 20 &\nsleep 20\n");
+	await chmod(join(bin, "claude"), 0o755);
+	const { code, out } = await run(["claude-code"], { CLAUDE_CONFIG_DIR: join(dir, "c"), PATH: `${bin}:/usr/bin:/bin`, XM_INSTALL_TIMEOUT_MS: "300" });
+	expect(code).toBe(1);
+	expect(out).toContain('"claude mcp add" failed: it did not finish in 0.3 seconds');
+	await Bun.write(join(bin, "claude"), "#!/bin/sh\nsleep 20 &\necho no >&2\nexit 3\n"); // leaves a helper behind
+	expect((await run(["claude-code"], { CLAUDE_CONFIG_DIR: join(dir, "c"), PATH: `${bin}:/usr/bin:/bin` })).out).toContain('"claude mcp add" failed: no');
+}, 15_000);
 test("a broken file is left alone, the other tools are still connected, and the exit code is 1", async () => {
 	await Bun.write(file("b/settings.json"), "{ not json");
 	const { code, out } = await run(["claude-code", "cursor"], { CLAUDE_CONFIG_DIR: join(dir, "b") });
