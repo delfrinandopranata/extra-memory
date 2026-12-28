@@ -3,6 +3,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.11.0
+
+### Added
+
+- `doctor` shows the newest backup on the machine that runs the memory, and reports a problem when there is none or it is
+  2 days old or more. Until now a backup that failed every day could only be seen in a log.
+
 ## 2.10.1
 
 **Upgrade note:** update the memory itself, with `extra-memory update` on the host. Its first start adds an index.
