@@ -87,4 +87,20 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		expect((await hook("stop", "codex", {})).out).toBe("{}\n");
 		expect((await hook("session-start", "codex", { cwd: "/home/u/empty" })).out).toBe("");
 	}, 20_000);
+
+	test("a folder can be named as one that holds projects, from any machine", async () => {
+		const line = JSON.stringify({ type: "user", uuid: `n${word}`, sessionId: `n-${word}`, timestamp: new Date().toISOString(),
+			cwd: "/home/other/Code/me/shop", message: { content: `nested ${word}` } });
+		await Bun.write(join(home, ".claude/projects/n/n.jsonl"), `${line}\n`);
+		await run(["client/ingest.ts", "--since-days", "1"]);
+		const cli = (...args: string[]) => run(["cli/main.ts", ...args]);
+		expect((await cli("search", `nested ${word}`, "--project", "Code")).out).toContain("  Code  ");
+		expect(await cli("projects", "add", "/srv/x")).toMatchObject({ code: 2, err: expect.stringContaining("not a folder inside your home folder") });
+		expect((await cli("projects", "add", "/home/u/Code/me")).out).toContain("Moved 1 stored sessions (1 events)");
+		expect((await cli("search", `nested ${word}`, "--project", "shop")).out).toContain("  shop  ");
+		expect((await cli("projects")).out).toContain("  ~/Code/me\n");
+		expect((await cli("projects", "remove", "/home/u/Code/me")).code).toBe(0);
+		expect(await cli("projects", "remove", "/home/u/Code/me")).toMatchObject({ code: 2 });
+		expect((await cli("projects")).out).toMatch(/ {2}Code: 1 sessions/);
+	}, 20_000);
 });

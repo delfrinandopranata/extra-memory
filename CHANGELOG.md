@@ -3,6 +3,18 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.2.0
+
+**Upgrade note:** update the memory itself too, not only the command: run `extra-memory setup` again, or with Docker
+`docker compose --env-file .secrets.env up -d --build api`.
+
+### Added
+
+- `extra-memory projects add <folder>`: each folder inside it becomes a project of its own, on every machine. Work that is
+  already stored is moved to the right project. Without this, everything in `~/Code` is one project named `Code`.
+- `extra-memory projects` lists the projects. `/x/projects` and `/x/projects/sort` do the same over HTTP.
+- `cwd` in the HTTP API: ask for the project of a folder without knowing its name.
+
 ## 2.1.1
 
 ### Fixed

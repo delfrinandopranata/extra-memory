@@ -56,6 +56,7 @@ This stores every Claude Code and Codex CLI session that is still on this machin
 
 ## Next steps
 
+- [Say which folders hold your projects](../how-to/name-project-folders.md), if they are not directly in your home folder.
 - [Connect another AI tool](../how-to/connect-an-ai-tool.md).
 - [Connect a Linux box](../how-to/connect-a-box.md) to the same memory.
 - [Back up and restore](../how-to/back-up-and-restore.md).

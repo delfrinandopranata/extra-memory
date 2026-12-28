@@ -12,7 +12,8 @@ ln -s "$PWD/cli/main.ts" ~/.bun/bin/extra-memory
 
 - Results go to standard output, and messages and errors to standard error.
 - Output is plain text without color or animation. `--json` prints JSON instead.
-- The project defaults to that of the current folder: the first folder under your home folder.
+- The project defaults to that of the current folder: the first folder under your home folder, unless
+  [`projects`](#projects) says otherwise.
 - Times are UTC.
 
 | Exit code | Meaning |
@@ -69,6 +70,14 @@ match. `"a phrase"` and `OR` work too. To leave a word out, put `--` first: `sea
 |---|---|
 | `-p`, `--project <name>` | Only this project |
 | `--since <time>` | As for `sessions`, default `7d` |
+
+## projects
+
+`extra-memory projects` lists the projects, and the folders that hold projects.
+
+`extra-memory projects add <folder>` says that each folder inside `<folder>` is a project of its own. It counts for every
+machine, whatever the name of the home folder there. Sessions that are already stored move to their new project.
+To-do lists do not: they stay with the project they were written for. `projects remove <folder>` undoes it.
 
 ## delete
 

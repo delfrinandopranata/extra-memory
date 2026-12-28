@@ -8,6 +8,7 @@ open. It used about 400 MB of memory with 60,000 events, and up to 1 GB while th
 | `xm.events` | One row per prompt, reply or tool call: session, time, project, machine, account, AI tool, text and a generated full-text vector |
 | `xm.sessions` | One row per session: first prompt, last reply, time range and event count |
 | `xm.work_state` | List entries. Rows are only added, and combined when read |
+| `xm.settings` | `project_folders`: the folders that hold projects |
 | `xm.deleted_sessions` | Ids of deleted sessions, so that they are not stored again |
 
 A database that comes from claude-extra-mem can also hold the schemas `cm` and `cm_raw` and tables named `public.sync_*`.
@@ -35,7 +36,7 @@ ORDER BY ts DESC LIMIT 20;
 
 | Line | Content |
 |---|---|
-| First | `format` (`extra-memory`), `version` (1) and `created` |
+| First | `format` (`extra-memory`), `version` (1), `created` and `project_folders` |
 | `part: "deleted"` | `session_id` and `deleted_at` of a deleted session |
 | `part: "lists"` | One list entry: `project`, `list_name`, `fields`, `machine`, `account`, `created_at` |
 | `part: "events"` | One event, with the fields of the [HTTP API](http-api.md#events) |

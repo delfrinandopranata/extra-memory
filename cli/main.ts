@@ -6,12 +6,12 @@
  */
 import { parseArgs } from "node:util";
 import { version } from "../package.json";
-import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "../client/common";
+import { api, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
+import { UsageError } from "./usage";
+import { projects } from "./projects";
 import { removeSetup, serve, setup } from "./service";
-
-export class UsageError extends Error {}
 
 const DOCS = "https://github.com/delfrinandopranata/extra-memory/blob/main/docs/reference/cli.md";
 const TIMEOUT_MS = 10_000;
@@ -62,11 +62,10 @@ interface List { list: string; state: Record<string, unknown>; items: Record<str
 const PROJECT_HELP = "Project name (default: the project of the current folder)";
 const SINCE_HELP = "From this time: 12h, 7d or 2w ago, or a UTC date such as 2026-12-01";
 const RANGE_FLAGS = { machine: "Only this machine", since: SINCE_HELP, until: "Before this time, written like --since" };
+/** The project named, or else the current folder, whose project the API knows. */
+const projectIn = (values: Values): { project: string; cwd?: string } => (values.project === undefined ? projectAt(process.cwd()) : { project: values.project });
 /** Every project ("*") is the API's default, so it is left out. */
-const projectFilter = (values: Values) => {
-	const project = values.project ?? projectOf(process.cwd());
-	return project === "*" ? undefined : project;
-};
+const projectFilter = (values: Values) => (values.project === "*" ? {} : projectIn(values));
 const queryOf = (args: Record<string, string | number | undefined>) => new URLSearchParams(Object.entries(args)
 	.filter(([, v]) => v !== undefined).map(([k, v]): [string, string] => [k, String(v)]));
 const time = (ts: string) => ts.slice(0, 16).replace("T", " ");
@@ -104,12 +103,11 @@ export const COMMANDS: Record<string, Command> = {
 				throw new UsageError(`--kind must be prompt, reply or tool, not "${values.kind}"`);
 			}
 			const limit = limitOf(values, 20, 50);
-			const project = values.project ?? projectOf(process.cwd());
-			const data = await api<{ results: Hit[] }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
-				body: { query: args.join(" "), project: project === "*" ? undefined : project, kind: values.kind, limit,
+			const data = await api<{ project?: string | null; results: Hit[] }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
+				body: { query: args.join(" "), ...projectFilter(values), kind: values.kind, limit,
 					machine: values.machine, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined } });
 			const text = data.results.length === 0
-				? `No matches in ${project === "*" ? "any project" : `project ${project}. Search every project with --project '*'`}.`
+				? `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
 				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}`).join("\n");
 			return { data, text };
 		},
@@ -139,7 +137,7 @@ export const COMMANDS: Record<string, Command> = {
 		flags: { project: `${PROJECT_HELP}; '*' lists every project`, ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
 		args: [0, 0],
 		async run(config, _args, values) {
-			const query = queryOf({ project: projectFilter(values), machine: values.machine, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
+			const query = queryOf({ ...projectFilter(values), machine: values.machine, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
 			const data = await api<{ sessions: Session[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
 			return { data, text: data.sessions.length === 0 ? "No sessions match."
 				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`).join("\n") };
@@ -160,6 +158,14 @@ export const COMMANDS: Record<string, Command> = {
 				...rows("Machines", data.machines.map((m) => `${m.machine}: ${m.sessions} sessions, ${m.events} events`)),
 				...rows("Most used tools", data.tools.map((t) => `${t.tool}: ${t.calls}`))].join("\n") };
 		},
+	},
+	projects: {
+		summary: "List projects, and say which folders hold them",
+		usage: "projects [add|remove <folder>]",
+		examples: ["projects", "projects add ~/work/clients", "projects remove ~/work/clients"],
+		flags: {},
+		args: [0, 2],
+		run: (config, args) => projects(config, args),
 	},
 	delete: {
 		summary: "Delete one session from memory for good",
@@ -187,8 +193,8 @@ export const COMMANDS: Record<string, Command> = {
 		args: [0, 0],
 		async run(config, _args, values) {
 			const limit = limitOf(values, 8, 30);
-			const project = values.project ?? projectOf(process.cwd());
-			const data = await api<{ sessions: Session[]; work_state: List[] }>(config, `/x/context?project=${encodeURIComponent(project)}&limit=${limit}`, { timeoutMs: TIMEOUT_MS });
+			const data = await api<{ project: string; sessions: Session[]; work_state: List[] }>(config, `/x/context?${queryOf({ ...projectIn(values), limit })}`, { timeoutMs: TIMEOUT_MS });
+			const { project } = data;
 			if (data.sessions.length === 0 && data.work_state.length === 0) return { data, text: `Nothing stored for project ${project} yet.` };
 			const lines = [`Recent sessions in ${project} (UTC)`,
 				...data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`)];
@@ -203,12 +209,11 @@ export const COMMANDS: Record<string, Command> = {
 		flags: { project: PROJECT_HELP, list: "Only this list", all: "Include finished lists and items" },
 		args: [0, 0],
 		async run(config, _args, values) {
-			const project = values.project ?? projectOf(process.cwd());
-			const query = new URLSearchParams({ project });
+			const query = new URLSearchParams(projectIn(values));
 			if (values.list) query.set("list", values.list);
 			if (values.all) query.set("include_closed", "true");
-			const data = await api<{ lists: List[] }>(config, `/x/work-state?${query}`, { timeoutMs: TIMEOUT_MS });
-			return { data, text: data.lists.length === 0 ? `No ${values.all ? "" : "open "}lists in project ${project}.` : renderLists(data.lists).join("\n") };
+			const data = await api<{ project: string; lists: List[] }>(config, `/x/work-state?${query}`, { timeoutMs: TIMEOUT_MS });
+			return { data, text: data.lists.length === 0 ? `No ${values.all ? "" : "open "}lists in project ${data.project}.` : renderLists(data.lists).join("\n") };
 		},
 	},
 	redact: {
@@ -359,6 +364,7 @@ function explain(error: unknown, config?: ClientConfig): string {
 	if (!config) return `Cannot read the client config (${message}).\nCreate ${STATE_DIR}/client.json with "url" and "token", or set XM_URL and XM_TOKEN.`;
 	if (/ 401: /.test(message)) return `The memory API refused the token.\nCheck that "token" in ${STATE_DIR}/client.json equals XM_TOKEN on the host.`;
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
+	if (message.includes('404: {"error":"not found"}')) return "The memory is older than this command. On the host, get the newest version, then run extra-memory setup, or with Docker: docker compose --env-file .secrets.env up -d --build api";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
 	if (error instanceof FileError) return message;
 	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;

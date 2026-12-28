@@ -39,6 +39,7 @@ describe.each(databases)("export and import on %s", (name, open) => {
 		for (const added of [{ deleted: 1, lists: 3, events: 1498 }, { deleted: 0, lists: 0, events: 0 }]) {
 			const sum = { deleted: 0, lists: 0, events: 0 };
 			for await (const { part, rows } of readExport(file)) {
+				if (part === "project_folders") continue;
 				const { status, body } = part === "events" ? await call(other, "/x/ingest", { events: rows }) : await call(other, "/x/import", { part, rows });
 				expect(status).toBe(200);
 				sum[part] += body.inserted;
@@ -76,6 +77,11 @@ describe.each(databases)("export and import on %s", (name, open) => {
 	}, 20_000);
 });
 
+test("the folders that hold projects come first", async () => {
+	const file = join(dir, "folders.gz");
+	await writeExport(file, async () => ({ rows: [], next: null }), ["a/b"]);
+	expect(await Array.fromAsync(readExport(file))).toEqual([{ part: "project_folders", rows: ["a/b"] }]);
+});
 test("a cut or foreign file is an error", async () => {
 	const file = join(dir, "whole.gz"), read = async (path: string) => { for await (const _ of readExport(path)); };
 	await writeExport(file, async (part) => ({ rows: part === "deleted" ? [{ session_id: crypto.randomUUID() }] : [], next: null }));

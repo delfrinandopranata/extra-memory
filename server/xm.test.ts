@@ -221,4 +221,24 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await write({ task: "one", status: "todo" })).body.lists[0].items).toHaveLength(1);
 		expect((await write({ task: "one", status: "done" })).body.lists).toEqual([]);
 	});
+	test("folders that hold projects: new and stored work is sorted, chosen names stay", async () => {
+		const at = (uuid: string, cwd: string | null, project: string) => event(uuid, `s-${uuid}`, "2026-12-22T10:00:00Z", `sorted ${uuid}`, { cwd, project });
+		await call("/x/ingest", { events: [at("f1", "/Users/a/Code/me/shop/api", "Code"), at("f2", "/Users/a/Code/me/shop", "chosen"), at("f3", "/Users/a/Code/other", "Code")] });
+		const projectsOf = async () => Object.fromEntries((await sql`SELECT uuid, project FROM xm.events WHERE uuid LIKE 'f_' ORDER BY uuid`).map((r: any) => [r.uuid, r.project]));
+		expect((await call("/x/projects", { folders: ["Code/me"] })).body.folders).toEqual(["Code/me"]);
+		expect((await call("/x/projects/sort", {})).body).toMatchObject({ events: 1, sessions: 1, next: null });
+		expect(await projectsOf()).toEqual({ f1: "shop", f2: "chosen", f3: "Code" });
+		expect((await call("/x/projects/sort", {})).body).toMatchObject({ events: 0, sessions: 0 });
+		// The old client's name is corrected on another machine too, and the folder decides what a request is about.
+		await call("/x/ingest", { events: [at("f4", "/home/b/Code/me/shop/web", "Code")] });
+		expect((await projectsOf()).f4).toBe("shop");
+		const here = new URLSearchParams({ project: "Code", cwd: "/home/b/Code/me/shop/docs" });
+		expect((await call(`/x/context?${here}`)).body).toMatchObject({ project: "shop", sessions: [{ session_id: expect.any(String) }, { session_id: expect.any(String) }] });
+		expect(await search({ query: "sorted", project: "Code", cwd: "/home/b/Code/me/shop" })).toHaveLength(2);
+		expect((await call("/x/work-state", { project: "Code", cwd: "/home/b/Code/me/shop", list: "x", fields: { task: "t" } })).body.project).toBe("shop");
+		expect((await call("/x/projects", { folders: [] })).body.projects.map((p: any) => p.project)).toContain("shop");
+		await call("/x/projects/sort", {});
+		expect(await projectsOf()).toEqual({ f1: "Code", f2: "chosen", f3: "Code", f4: "Code" });
+		for (const folders of ["x", ["/a"], ["../a"], [""], [1]]) expect((await call("/x/projects", { folders })).status).toBe(400);
+	});
 });

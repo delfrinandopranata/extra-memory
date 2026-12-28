@@ -2,6 +2,9 @@
 import { existsSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
+import { projectOf } from "../server/project";
+
+export { projectOf };
 
 /** Before 2.0.0 the project was called claude-extra-mem. Its folder is used until the upgrade script has copied it. */
 export function stateDir(home = homedir()): string {
@@ -30,13 +33,8 @@ export async function loadConfig(): Promise<ClientConfig> {
 	return config;
 }
 
-/** Project = first folder under the home directory (~/shop/api/x -> "shop"), else the folder name. */
-export function projectOf(cwd: string | null | undefined): string {
-	if (!cwd) return "unknown";
-	const home = cwd.match(/^\/(?:Users|home)\/[^/]+(?:\/([^/]+))?/);
-	if (home) return home[1] ?? "home";
-	return cwd.split("/").filter(Boolean).pop() ?? "unknown";
-}
+/** What to ask the API for the project of a folder. It knows the folders that hold projects; an older API uses `project`. */
+export const projectAt = (cwd: string) => ({ project: projectOf(cwd), cwd });
 
 export async function api<T>(config: ClientConfig, path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
 	const res = await fetch(`${config.url}${path}`, {

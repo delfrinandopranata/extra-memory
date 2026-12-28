@@ -59,7 +59,8 @@ Both have a short time limit and stay silent on failure: missing memory is a sma
 
 ## Memory belongs to a project
 
-The project is the first folder under the home folder, so `~/shop/api/x` belongs to `shop`. Machine,
+The project is the first folder under the home folder, so `~/shop/api/x` belongs to `shop`. If you keep
+your projects deeper, [say where](../how-to/name-project-folders.md). Machine,
 account and AI tool are only labels. Work that starts in one can continue in another.
 
 ## Known limits
