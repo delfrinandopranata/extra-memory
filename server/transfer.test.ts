@@ -53,6 +53,32 @@ describe.each(databases)("export and import on %s", (name, open) => {
 		}
 		expect((await call(other, "/x/ingest", { events: [event(1499, "gone")] })).body.inserted).toBe(0);
 	}, 20_000);
+	test("export, import and export again gives the same lines and the same sessions", async () => {
+		const [from, to] = [await databases[0][1](), await databases[0][1]()];
+		const source = name === databases[0][0] ? from : sql;
+		await source.unsafe("DROP SCHEMA IF EXISTS xm CASCADE");
+		for (const db of [source, to]) await migrateXm(db);
+		// Ids are random, so a file is not in the order in which things happened. The session moves to another project halfway.
+		const ids = Array.from({ length: 2400 }, () => crypto.randomUUID());
+		const events = ids.map((uuid, n) => ({ ...event(n, n % 3 ? "moves" : "stays"), uuid, project: n % 3 && n > 1200 ? "a" : "p", cwd: n % 3 && n > 1200 ? "/w/a" : "/w/p",
+			tool: n % 2 ? null : "Bash", kind: n % 2 ? "reply" : "tool", account: n % 5 ? null : "me",
+			text: ["  spaces \n", "\u2028 é 😀 \\ \" \t", `export TOKEN=${"ghp_" + "a1B2".repeat(9)}`, "password=hunter2hunter2 and --password hunter2hunter2", "\r\nend\r"][n % 5] }));
+		for (let i = 0; i < events.length; i += 200) await call(source, "/x/ingest", { events: events.slice(i, i + 200) });
+		for (const note of ["1", "2", "3"]) await call(source, "/x/work-state", { project: "p", list: "l", fields: { task: note, b: { z: 1, a: [null, "😀"] } } });
+		await source`DELETE FROM xm.work_state WHERE fields->>'task' = '2'`;
+		const lines = async (db: Db, file: string) => {
+			await writeExport(join(dir, file), (part, after) => exportPage(db, part, after));
+			return Buffer.from(Bun.gunzipSync(await Bun.file(join(dir, file)).bytes())).toString().split("\n").slice(1);
+		};
+		const first = await lines(source, `${name}-1.gz`);
+		for await (const { part, rows } of readExport(join(dir, `${name}-1.gz`))) {
+			expect((part === "events" ? await call(to, "/x/ingest", { events: rows }) : await call(to, "/x/import", { part, rows })).status).toBe(200);
+		}
+		expect(await lines(to, `${name}-2.gz`)).toEqual(first);
+		const sessions = (db: Db) => db`SELECT session_id, project, cwd, first_ts, last_ts, first_prompt, last_reply, events FROM xm.sessions ORDER BY session_id`;
+		expect(await sessions(to)).toEqual(await sessions(source));
+		await from.close(); await to.close();
+	}, 30_000);
 	test("wrong requests are refused", async () => {
 		for (const path of ["/x/export", "/x/export?part=x"]) expect((await call(sql, path)).status).toBe(400);
 		for (const body of [{ part: "events", rows: [] }, { part: "lists", rows: [{}] }, { part: "deleted", rows: [null] }, { part: "lists" }]) {

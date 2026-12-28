@@ -26,7 +26,7 @@ Each item has a phase, an area and a time.
 
 | Year | Theme | Goal | Phase |
 |---|---|---|---|
-| 2028 | Portable memory | Export, import and export again gives the same file | Exploring |
+| 2028 | Portable memory | Export, import and export again gives the same lines | Shipped in 2.11.1 |
 | 2029 | No single host | Any one machine can be lost without losing memory | Exploring |
 | 2030 | Shared memory | People share one project and keep the others private | Exploring |
 | 2031 | Proof | An outside security review has no open serious finding | Exploring |

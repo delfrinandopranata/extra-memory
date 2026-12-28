@@ -6,7 +6,6 @@
 import { createReadStream, createWriteStream } from "node:fs";
 import { chmod, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
@@ -38,7 +37,7 @@ export async function writeExport(file: string, page: (part: Part, after: string
 		for (const part of PARTS) {
 			for (let after: string | null = null, more = true; more;) {
 				const { rows, next }: Page = await page(part, after);
-				if (rows.length > 0) yield rows.map((row) => `${JSON.stringify({ part, ...row })}\n`).join("");
+				if (rows.length > 0) yield rows.map(({ id: _, ...row }) => `${JSON.stringify({ part, ...row })}\n`).join("");
 				counts[part] += rows.length;
 				after = next;
 				more = next !== null;
@@ -62,6 +61,19 @@ async function startOf(file: string): Promise<Uint8Array> {
 	try { return (await handle.read(Buffer.alloc(8), 0, 8, 0)).buffer; } finally { await handle.close(); }
 }
 
+/** Lines end at \n only. node:readline also ends them at U+2028 and U+2029, which JSON text can hold as they are. */
+async function* linesOf(source: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
+	const decoder = new TextDecoder();
+	let parts: string[] = []; // of a line that is not complete yet
+	for await (const chunk of source) {
+		const [head, ...rest] = decoder.decode(chunk, { stream: true }).split("\n");
+		parts.push(head);
+		for (const next of rest) { yield parts.join(""); parts = [next]; }
+	}
+	const last = parts.join("") + decoder.decode();
+	if (last !== "") yield last;
+}
+
 /** Reads a file of writeExport in batches of one part. Throws when the file is something else or was cut short. */
 export async function* readExport(file: string, passwordFile?: string): AsyncGenerator<{ part: Part; rows: Record<string, unknown>[] } | { part: "project_folders"; rows: string[] }> {
 	const encrypted = isEncrypted(await startOf(file));
@@ -71,7 +83,7 @@ export async function* readExport(file: string, passwordFile?: string): AsyncGen
 	const reading = encrypted ? pipeline(source, (data: AsyncIterable<Uint8Array>) => decrypt(data, password), gunzip) : pipeline(source, gunzip);
 	reading.catch(() => {}); // reported below, after the lines that could still be read
 	let first = true, ended = false, part: Part | null = null, rows: Record<string, unknown>[] = [], size = 0;
-	for await (const line of createInterface({ input: gunzip, crlfDelay: Number.POSITIVE_INFINITY })) {
+	for await (const line of linesOf(gunzip)) {
 		const value = JSON.parse(line) as Record<string, unknown>;
 		if (first) {
 			if (value.format !== "extra-memory" || value.version !== 1) throw new Error("not an extra-memory export, or one from a newer version");

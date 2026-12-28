@@ -3,6 +3,17 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.11.1
+
+### Fixed
+
+- An export or a daily backup of the built-in database could not be imported when a stored text held the character
+  U+2028 or U+2029, which text copied from a web page can have. The import stopped there with "JSON Parse error".
+  Files made by earlier versions are fine: update, then import them again.
+- After an import, a session that went on in another project could be listed under the wrong one of the two.
+- Exporting, importing into an empty memory and exporting again gives the same lines. Only the time in the first line
+  differs. List entries no longer carry the id that they had in the old database, which an import never used.
+
 ## 2.11.0
 
 ### Added
