@@ -82,7 +82,7 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 	if (mode === "stop") {
 		const ingest = (...args: string[]) =>
 			spawn(process.execPath, [join(import.meta.dir, "ingest.ts"), ...args], { stdio: "ignore", detached: true }).unref();
-		const events = client === "gemini" ? geminiEvents(input) : client === "opencode" ? opencodeEvents(input) : client === "cursor" ? cursorEvents(input) : null;
+		const events = client === "gemini" ? geminiEvents(input, input.transcript_path ? await Bun.file(input.transcript_path).text().catch(() => "") : "") : client === "opencode" ? opencodeEvents(input) : client === "cursor" ? cursorEvents(input) : null;
 		if (events) {
 			await putInOutbox(events);
 			ingest("--outbox");
