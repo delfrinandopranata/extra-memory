@@ -7,12 +7,12 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 |---|---|---|
 | `GET /health` | None | `{"ok": true}` |
 | `POST /x/ingest` | `events` (at most 2,000), `own` | `inserted`: how many events were new |
-| `POST /x/search` | `query`, `project`, `machine`, `kind`, `since`, `until`, `sort` (`recent` or `relevance`), `limit` (1 to 50, default 20) | `results`, each with the 400 characters of text that match best |
+| `POST /x/search` | `query`, `project`, `machine`, `client`, `kind`, `since`, `until`, `sort` (`recent` or `relevance`), `limit` (1 to 50, default 20) | `results`, each with the 400 characters of text that match best |
 | `GET /x/session` | `id`, `limit` (1 to 1,000, default 200), `offset`, `kind` | `session`, `total`, `next_offset` (null on the last page) and `events`, text clipped to 600 characters |
 | `DELETE /x/session` | `id` | `deleted` and `events`: how many were removed. The session is never stored again |
 | `POST /x/redact` | `dry_run` (default true), `after` | `scanned`, `events` and `list_entries` with secrets, and `next`: pass it as `after` until it is null |
-| `GET /x/sessions` | `project`, `machine`, `since`, `until`, `limit` (1 to 100, default 20) | `sessions`, newest first |
-| `GET /x/stats` | `project`, `since` (default `7d`) | `totals`, `projects`, `machines` and `tools` |
+| `GET /x/sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100, default 20) | `sessions`, newest first |
+| `GET /x/stats` | `project`, `since` (default `7d`) | `totals`, `projects`, `machines`, `clients` and `tools` |
 | `GET /x/export` | `part` (`deleted`, `lists` or `events`), `after` | `rows`, and `next`: pass it as `after` until it is null |
 | `POST /x/import` | `part` (`deleted` or `lists`), `rows` | `inserted`. Events go to `/x/ingest` |
 | `GET /x/projects` | None | `folders` that hold projects, and `projects` |

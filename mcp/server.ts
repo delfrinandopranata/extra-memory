@@ -10,6 +10,7 @@ type Args = Record<string, unknown>;
 const str = { type: "string" };
 const PROJECT = { ...str, description: "Defaults to the current project; \"*\" means every project" };
 const MACHINE_ARG = { ...str, description: "Only this machine" };
+const CLIENT_ARG = { ...str, description: "Only this AI tool, such as claude-code, codex, copilot, cursor, gemini or opencode" };
 const SINCE = { ...str, description: "From this time: 30m, 12h, 7d, 2w ago, or an ISO date/time (UTC)" };
 const UNTIL = { ...str, description: "Before this time, same formats as since" };
 const TOOLS = [
@@ -18,7 +19,7 @@ const TOOLS = [
 		description: "Full-text search over past AI sessions on every machine and in every AI tool (prompts, replies, tool calls). Newest first unless sort is relevance. Any part of a file path matches. Then open a hit with `session`.",
 		inputSchema: { type: "object", required: ["query"], properties: {
 			query: { ...str, description: "Words or a phrase; supports \"quotes\", OR, -exclude" },
-			project: PROJECT, machine: MACHINE_ARG, since: SINCE, until: UNTIL,
+			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			kind: { type: "string", enum: ["prompt", "reply", "tool"] },
 			sort: { type: "string", enum: ["recent", "relevance"], description: "default recent" },
 			limit: { type: "number", description: "1-50, default 20" },
@@ -38,13 +39,13 @@ const TOOLS = [
 		name: "sessions",
 		description: "List past sessions active in a time range, newest first, with first prompt and last reply. Use it for \"what was done yesterday\".",
 		inputSchema: { type: "object", properties: {
-			project: PROJECT, machine: MACHINE_ARG, since: SINCE, until: UNTIL,
+			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			limit: { type: "number", description: "1-100, default 20" },
 		} },
 	},
 	{
 		name: "stats",
-		description: "How much work is stored since a time (default 7d): sessions and events per project and machine, and the most used tools.",
+		description: "How much work is stored since a time (default 7d): sessions and events per project, machine and AI tool, and the most used tool calls.",
 		inputSchema: { type: "object", properties: { project: { ...str, description: "Defaults to every project" }, since: SINCE } },
 	},
 	{
@@ -106,16 +107,16 @@ const accountOf = async () => (clientName !== null && !/^claude/i.test(clientNam
 async function callTool(config: ClientConfig, name: string, args: Args): Promise<unknown> {
 	switch (name) {
 		case "search": {
-			const { query, kind, limit, machine, since, until, sort } = args;
-			return api(config, "/x/search", { body: { query, ...projectFilter(args), kind, limit, machine, since, until, sort } });
+			const { query, kind, limit, machine, client, since, until, sort } = args;
+			return api(config, "/x/search", { body: { query, ...projectFilter(args), kind, limit, machine, client, since, until, sort } });
 		}
 		case "session": {
 			const { id, limit, offset, kind } = args;
 			return api(config, `/x/session?${queryOf({ id, limit, offset, kind })}`);
 		}
 		case "sessions": {
-			const { machine, since, until, limit } = args;
-			return api(config, `/x/sessions?${queryOf({ ...projectFilter(args), machine, since, until, limit })}`);
+			const { machine, client, since, until, limit } = args;
+			return api(config, `/x/sessions?${queryOf({ ...projectFilter(args), machine, client, since, until, limit })}`);
 		}
 		case "stats":
 			return api(config, `/x/stats?${queryOf({ project: args.project === "*" ? undefined : args.project, since: args.since })}`);

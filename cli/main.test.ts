@@ -48,8 +48,8 @@ test("delete needs --force without a terminal, and says what it removed", async 
 	expect(await cli(["delete", "s1", "--force"])).toMatchObject({ code: 0, out: expect.stringContaining("Deleted session s1 (3 events)") });
 });
 test("search sends its filters, and the API's reason for a 400 is shown", async () => {
-	await cli(["search", "a", "-p", "*", "--since", "7d", "--machine", "mac", "--relevance"]);
-	expect(requests.at(-1)?.body).toEqual({ query: "a", limit: 20, since: "7d", machine: "mac", sort: "relevance" });
+	await cli(["search", "a", "-p", "*", "--since", "7d", "--machine", "mac", "--client", "codex", "--relevance"]);
+	expect(requests.at(-1)?.body).toEqual({ query: "a", limit: 20, since: "7d", machine: "mac", client: "codex", sort: "relevance" });
 	expect(await cli(["sessions", "--since", "soon"])).toMatchObject({ code: 1, err: expect.stringContaining("since must be like 7d") });
 });
 

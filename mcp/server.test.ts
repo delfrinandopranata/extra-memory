@@ -22,8 +22,8 @@ test("reports the package version and every tool", async () => {
 		["search", "session", "sessions", "stats", "context", "remember", "work_state_read", "work_state_write"]);
 });
 test("search passes its filters; * drops the project", async () => {
-	const { body } = await callTool("search", { query: "q", project: "*", since: "7d", machine: "mac", sort: "relevance" });
-	expect(body).toEqual({ query: "q", since: "7d", machine: "mac", sort: "relevance" });
+	const { body } = await callTool("search", { query: "q", project: "*", since: "7d", machine: "mac", client: "codex", sort: "relevance" });
+	expect(body).toEqual({ query: "q", since: "7d", machine: "mac", client: "codex", sort: "relevance" });
 	expect((await callTool("search", { query: "q", project: "p" })).body.project).toBe("p");
 });
 test("session and sessions send only the arguments given", async () => {

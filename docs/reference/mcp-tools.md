@@ -5,10 +5,10 @@ that the server was started in. Tools with a window, such as Cursor, may start i
 
 | Tool | Arguments | Result |
 |---|---|---|
-| `search` | `query`, `project`, `machine`, `kind`, `since`, `until`, `sort`, `limit` (1 to 50) | Matching prompts, replies and tool calls. `sort` is `recent` (default) or `relevance` |
+| `search` | `query`, `project`, `machine`, `client`, `kind`, `since`, `until`, `sort`, `limit` (1 to 50) | Matching prompts, replies and tool calls. `sort` is `recent` (default) or `relevance` |
 | `session` | `id`, `limit` (up to 1000), `offset`, `kind` | One session's events in order. If `next_offset` is not null, pass it as `offset` to read on |
-| `sessions` | `project`, `machine`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first |
-| `stats` | `project` (default: every project), `since` (default `7d`) | Sessions and events per project and machine, and the most used tools |
+| `sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first |
+| `stats` | `project` (default: every project), `since` (default `7d`) | Sessions and events per project, machine and AI tool, and the most used tool calls |
 | `context` | `project`, `limit` | Recent sessions and open lists |
 | `remember` | `text`, `request`, `project` | Stores a note as a session of its own, labelled with the AI tool. For tools without hooks |
 | `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
