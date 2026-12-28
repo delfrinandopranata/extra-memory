@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS xm.events (
   machine TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS events_project_ts ON xm.events (project, ts DESC);
+CREATE INDEX IF NOT EXISTS events_ts ON xm.events (ts DESC);
 CREATE INDEX IF NOT EXISTS events_session_ts ON xm.events (session_id, ts);
 CREATE TABLE IF NOT EXISTS xm.sessions (
   session_id TEXT PRIMARY KEY,
@@ -278,19 +279,35 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 	if (sort !== "recent" && sort !== "relevance") throw new BadRequest("sort must be recent or relevance");
 	const web = toWebQuery(query);
 	const relevance = sort === "relevance";
-	const rows = await sql`WITH q AS (SELECT websearch_to_tsquery('simple', ${web}) AS query),
-		pool AS (
-			SELECT uuid, ts, CASE WHEN ${relevance}::boolean THEN ts_rank_cd(fts, q.query, 1) ELSE 0 END AS score
-			FROM xm.events, q
-			WHERE fts @@ q.query
-			  AND (${project}::text IS NULL OR project = ${project})
-			  AND (${machine}::text IS NULL OR machine = ${machine})
-			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
-			  AND (${kind}::text IS NULL OR kind = ${kind})
+	const wanted = relevance ? RANK_POOL : limit;
+	// A common word is in most events, so the newest ones hold enough matches. For a rare word they do not, and the
+	// full-text index finds its few matches fast. Asking that index for a common word would read most of the table.
+	const newest = await sql`SELECT uuid FROM (
+			SELECT uuid, ts, fts, machine, client, kind FROM xm.events
+			WHERE (${project}::text IS NULL OR project = ${project})
 			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 			  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
-			ORDER BY ts DESC LIMIT ${relevance ? RANK_POOL : limit}),
-		top AS (SELECT uuid, score FROM pool ORDER BY score DESC, ts DESC LIMIT ${limit})
+			ORDER BY ts DESC LIMIT ${Math.max(5000, wanted * 10)}) e
+		WHERE fts @@ websearch_to_tsquery('simple', ${web})
+		  AND (${machine}::text IS NULL OR machine = ${machine})
+		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+		  AND (${kind}::text IS NULL OR kind = ${kind})
+		ORDER BY ts DESC LIMIT ${wanted}`;
+	// "+ interval '0'" keeps the planner from walking through all events by time, which is slow when nothing matches.
+	const pool = newest.length === wanted ? newest : await sql`SELECT uuid FROM xm.events
+		WHERE fts @@ websearch_to_tsquery('simple', ${web})
+		  AND (${project}::text IS NULL OR project = ${project})
+		  AND (${machine}::text IS NULL OR machine = ${machine})
+		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+		  AND (${kind}::text IS NULL OR kind = ${kind})
+		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
+		  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
+		ORDER BY ts + interval '0' DESC LIMIT ${wanted}`;
+	const ids = JSON.stringify(pool.map((r: { uuid: string }) => r.uuid));
+	const rows = await sql`WITH top AS (
+			SELECT uuid, CASE WHEN ${relevance}::boolean THEN ts_rank_cd(fts, websearch_to_tsquery('simple', ${web}), 1) ELSE 0 END AS score
+			FROM xm.events WHERE uuid IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))
+			ORDER BY score DESC, ts DESC LIMIT ${limit})
 		SELECT e.uuid, e.session_id, e.ts, e.kind, e.tool, e.text, e.project, e.machine, e.account, e.client
 		FROM top JOIN xm.events e USING (uuid) ORDER BY top.score DESC, e.ts DESC`;
 	return json(200, { project, results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
