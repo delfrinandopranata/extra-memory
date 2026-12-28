@@ -5,8 +5,9 @@
 | `cli/` | The `extra-memory` command |
 | `client/ingest.ts` | Reads session files and sends them to the API |
 | `client/codex.ts` | Reads the session files of Codex CLI |
+| `client/copilot.ts` | Reads the session files of Copilot CLI |
 | `client/outbox.ts` | Keeps turns of Gemini CLI until they are sent |
-| `client/hook.ts` | Hooks of Claude Code, Codex CLI and Gemini CLI |
+| `client/hook.ts` | Hooks of Claude Code, Codex CLI, Copilot CLI and Gemini CLI |
 | `client/recall.ts` | Picks a prompt's words, builds the queries and ranks the matches |
 | `client/common.ts` | Client config, project names and API calls |
 | `mcp/server.ts` | MCP server, without dependencies |

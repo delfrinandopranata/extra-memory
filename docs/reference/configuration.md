@@ -34,6 +34,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `XM_PORT` | The port of a memory that `setup` creates. Default 37791. The first run writes it to `client.json` |
 | `CLAUDE_CONFIG_DIR` | Where the account label is read from (`.claude.json` in that folder), and which Claude Code `install` connects |
 | `CODEX_HOME` | Where Codex CLI keeps its hooks and sessions. Default `~/.codex` |
+| `COPILOT_HOME` | Where Copilot CLI keeps its hooks and sessions. Default `~/.copilot` |
 
 ## Ports
 

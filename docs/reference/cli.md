@@ -159,6 +159,17 @@ repository. It keeps your other settings and hooks, and saves the old file besid
 |---|---|
 | `--dry-run` | Say what would change, and change nothing |
 
+## update
+
+`extra-memory update` gets the newest version with git, and restarts the memory if it runs on this machine: with the
+built-in database it runs [`setup`](#setup) again, with Docker it builds the API container again. It stops when you
+changed files of the repository yourself.
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | Say what would change, and change nothing |
+| `-f`, `--force` | Repeat the restart when nothing is new, for example after it failed |
+
 ## doctor
 
 `extra-memory doctor` checks that the memory API answers, that it accepts this machine's token, and that its
@@ -171,7 +182,7 @@ Each one prints its usage with `--help`.
 
 | Script | Purpose |
 |---|---|
-| `bun client/ingest.ts` | Store sessions of Claude Code and Codex CLI by hand |
+| `bun client/ingest.ts` | Store sessions of Claude Code, Codex CLI and Copilot CLI by hand |
 | `./status.sh` | Docker setup: health of the host on one screen |
 | `./backup.sh` | Docker setup: back up the database, or schedule that with `--schedule` |
 | `./box-connect.sh` | Connect or disconnect a box |

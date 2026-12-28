@@ -12,6 +12,7 @@ import { CLIENTS, install, missingHooks } from "./install";
 import { UsageError } from "./usage";
 import { projects } from "./projects";
 import { removeSetup, serve, setup } from "./service";
+import { update } from "./update";
 
 const DOCS = "https://github.com/delfrinandopranata/extra-memory/blob/main/docs/reference/cli.md";
 const TIMEOUT_MS = 10_000;
@@ -294,6 +295,15 @@ export const COMMANDS: Record<string, Command> = {
 			return install(args, values["dry-run"] === true);
 		},
 	},
+	update: {
+		summary: "Get the newest version, and restart the memory if it runs here",
+		usage: "update",
+		examples: ["update --dry-run", "update"],
+		flags: { "dry-run": "Say what would change, and change nothing", force: "Repeat the steps after an update, also when nothing is new" },
+		args: [0, 0],
+		local: true,
+		run: (_config, _args, values) => update(values["dry-run"] === true, values.force === true),
+	},
 	doctor: {
 		summary: "Check that this machine can reach its memory",
 		usage: "doctor",
@@ -311,7 +321,7 @@ export const COMMANDS: Record<string, Command> = {
 				if (last === null) problems.push(`No session from this machine (${MACHINE}) is stored yet. Store past ones with: bun client/ingest.ts --all`);
 			} catch (error) {
 				if (!/ 404: /.test(String(error))) throw error;
-				problems.push("The memory API is older than this command. On the host, get the newest version, then run extra-memory setup, or with Docker: docker compose --env-file .secrets.env up -d --build api");
+				problems.push("The memory API is older than this command. On the host, run: extra-memory update");
 			}
 			const lines = [`OK: memory API at ${config.url} answers and accepts this machine's token.`];
 			if (found.length > 0) lines.push(`AI tools found here: ${found.map((name) => CLIENTS[name].label).join(", ")}.`);
@@ -364,7 +374,7 @@ function explain(error: unknown, config?: ClientConfig): string {
 	if (!config) return `Cannot read the client config (${message}).\nCreate ${STATE_DIR}/client.json with "url" and "token", or set XM_URL and XM_TOKEN.`;
 	if (/ 401: /.test(message)) return `The memory API refused the token.\nCheck that "token" in ${STATE_DIR}/client.json equals XM_TOKEN on the host.`;
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
-	if (message.includes('404: {"error":"not found"}')) return "The memory is older than this command. On the host, get the newest version, then run extra-memory setup, or with Docker: docker compose --env-file .secrets.env up -d --build api";
+	if (message.includes('404: {"error":"not found"}')) return "The memory is older than this command. On the host, run: extra-memory update";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
 	if (error instanceof FileError) return message;
 	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;

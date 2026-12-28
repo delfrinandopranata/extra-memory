@@ -9,21 +9,27 @@
 | `gemini` | Gemini CLI | Hooks and MCP server in `~/.gemini/settings.json` |
 | `cursor` | Cursor | MCP server in `~/.cursor/mcp.json` |
 | `vscode` | VS Code | `code --add-mcp` |
+| `copilot` | GitHub Copilot CLI | Hooks in `~/.copilot/hooks/extra-memory.json`, and MCP server in `~/.copilot/mcp-config.json` |
+| `claude-desktop` | Claude Desktop | MCP server in `claude_desktop_config.json`, in `~/Library/Application Support/Claude` on macOS and `~/.config/Claude` on Linux |
+| `zed` | Zed | MCP server in `~/.config/zed/settings.json` |
 | `opencode` | opencode | MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Codex CLI and Gemini CLI ran against a stand-in for their model.
+Tested on Linux in December 2026. Claude Code, Codex CLI, Copilot CLI and Gemini CLI ran against a
+stand-in for their model.
 
 | Tool | Version | Tested | Not tested |
 |---|---|---|---|
-| Claude Code | Not recorded | Reading transcripts, hook output and settings, by automatic tests | A whole session with this version of extra-memory |
+| Claude Code | 2.1.358 | Install, sessions stored, recall in the model request, a call of the MCP search tool | The hooks in its desktop and editor versions |
+| Copilot CLI | 1.0.129 | Install, sessions stored, recall in the model request, a call of the MCP search tool | Subagents: read as its event format describes them |
 | Codex CLI | 0.180.0 | Install, sessions stored, recall in the model request, MCP tools offered to the model | The `/hooks` trust screen: the test skipped it |
 | Gemini CLI | 0.74.1 | Install, sessions stored, recall in the model request, MCP server connects | A model that calls the MCP tools |
 | opencode | 1.19.6 | Install, MCP server connects | A model that calls the MCP tools |
+| Claude Desktop and Zed | None | The file that `install` writes, against their documentation | The apps themselves |
 | Cursor | None | The file that `install` writes, against Cursor's documentation | Cursor itself |
 | VS Code | None | The command that `install` runs, against VS Code's documentation | VS Code itself |
 

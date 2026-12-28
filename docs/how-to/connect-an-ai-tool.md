@@ -15,9 +15,10 @@ bun cli/main.ts install
 This connects every [supported tool](../reference/supported-tools.md) on the machine. To connect only some, name them:
 `bun cli/main.ts install codex gemini`.
 
-Then restart the tool. Two of them need one more step:
+Then restart the tool. Some of them need one more step:
 
 - **Codex CLI:** start `codex`, type `/hooks` and trust the three extra-memory hooks. Codex skips them until you do.
+- **Claude Desktop:** quit it completely, then start it again. Closing the window is not enough.
 - **VS Code:** when it asks whether to trust the MCP server extra-memory, allow it.
 
 ## Connect another tool

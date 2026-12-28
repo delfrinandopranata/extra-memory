@@ -77,7 +77,7 @@ const TOOLS = [
 ];
 
 /** Tools whose sessions are stored by hooks or from their session files. Others store with `remember`. */
-const CAPTURED = /^(claude-code|codex|gemini)/i;
+const CAPTURED = /^(claude-code|codex|gemini|github-copilot|copilot)/i;
 /** Set by `initialize`: a stdio server has one client for its whole life. */
 let clientName: string | null = null;
 let noteSession = `mcp:${crypto.randomUUID()}`;

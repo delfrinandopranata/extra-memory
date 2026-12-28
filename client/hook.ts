@@ -1,9 +1,9 @@
 /**
- * Hook of Claude Code, Codex CLI and Gemini CLI. Never blocks or fails a session: every path exits 0.
+ * Hook of Claude Code, Codex CLI, Copilot CLI and Gemini CLI. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|gemini]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|copilot|gemini]
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ import { api, currentAccount, loadConfig, projectAt } from "./common";
 import { geminiEvents, putInOutbox, type GeminiTurn } from "./outbox";
 import { keywords, rank, renderRecall, toQueries, type SearchHit } from "./recall";
 
-type Client = "claude-code" | "codex" | "gemini";
+type Client = "claude-code" | "codex" | "copilot" | "gemini";
 interface HookInput extends GeminiTurn { transcript_path?: string; hook_event_name?: string }
 interface ContextReply {
 	project: string;
@@ -49,9 +49,10 @@ export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 	return [...head, ...tail].join("\n");
 }
 
-/** What the hook prints: Gemini CLI reads only JSON, and Codex wants JSON from a Stop hook. */
+/** What the hook prints: Gemini CLI and Copilot CLI read only JSON, and Codex wants JSON from a Stop hook. */
 export function output(client: Client, mode: string, event: string | undefined, text: string | null): string | null {
 	if (client === "gemini") return JSON.stringify(text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {});
+	if (client === "copilot") return JSON.stringify(text ? { additionalContext: text } : {});
 	return text ?? (client === "codex" && mode === "stop" ? "{}" : null);
 }
 
@@ -92,7 +93,7 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 
 if (import.meta.main) {
 	const [mode = "", flag, name] = process.argv.slice(2);
-	const client: Client = flag === "--client" && (name === "codex" || name === "gemini") ? name : "claude-code";
+	const client: Client = flag === "--client" && (name === "codex" || name === "copilot" || name === "gemini") ? name : "claude-code";
 	let event: string | undefined, text: string | null = null;
 	try {
 		const input = JSON.parse((await Bun.stdin.text()) || "{}") as HookInput;
