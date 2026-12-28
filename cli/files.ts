@@ -12,8 +12,9 @@ const words = (n: Counts) => `${n.events} events, ${n.lists} list entries and ${
 
 export async function exportTo(config: ClientConfig, file: string, force: boolean) {
 	if (!force && existsSync(file)) throw new FileError(`${file} exists. Add --force to replace it.`);
+	const { folders } = await api<{ folders: string[] }>(config, "/x/projects", { timeoutMs: TIMEOUT_MS });
 	const counts = await writeExport(file, (part, after) =>
-		api<Page>(config, `/x/export?${new URLSearchParams({ part, ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS }));
+		api<Page>(config, `/x/export?${new URLSearchParams({ part, ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS }), folders);
 	return { data: { file, ...counts }, text: `Saved ${words(counts)} to ${file}\nAnyone who has this file can read your memory.` };
 }
 
@@ -22,6 +23,11 @@ export async function importFrom(config: ClientConfig, file: string) {
 	const read: Counts = { deleted: 0, lists: 0, events: 0 }, added: Counts = { ...read };
 	try {
 		for await (const { part, rows } of readExport(file)) {
+			if (part === "project_folders") {
+				const { folders } = await api<{ folders: string[] }>(config, "/x/projects", { timeoutMs: TIMEOUT_MS });
+				await api(config, "/x/projects", { body: { folders: [...folders, ...rows] }, timeoutMs: TIMEOUT_MS });
+				continue;
+			}
 			const reply = part === "events" ? await api<{ inserted: number }>(config, "/x/ingest", { body: { events: rows }, timeoutMs: TIMEOUT_MS })
 				: await api<{ inserted: number }>(config, "/x/import", { body: { part, rows }, timeoutMs: TIMEOUT_MS });
 			read[part] += rows.length;

@@ -1,5 +1,6 @@
 /**
- * Export and import of the whole memory. The file is gzipped JSON lines: a head, deleted session ids, list entries,
+ * Export and import of the whole memory. The file is gzipped JSON lines: a head with the
+ * folders that hold projects, deleted session ids, list entries,
  * events, and an end line with the counts. Sessions are not in it: the API builds them from the events.
  */
 import { createReadStream, createWriteStream } from "node:fs";
@@ -29,10 +30,10 @@ export async function exportPage(sql: Db, part: Part, after: string | null): Pro
 }
 
 /** Writes a complete file or none: it appears under its name only when it is finished. */
-export async function writeExport(file: string, page: (part: Part, after: string | null) => Promise<Page>): Promise<Counts> {
+export async function writeExport(file: string, page: (part: Part, after: string | null) => Promise<Page>, projectFolders: string[] = []): Promise<Counts> {
 	const counts: Counts = { deleted: 0, lists: 0, events: 0 };
 	async function* lines() {
-		yield `${JSON.stringify({ format: "extra-memory", version: 1, created: new Date().toISOString() })}\n`;
+		yield `${JSON.stringify({ format: "extra-memory", version: 1, created: new Date().toISOString(), project_folders: projectFolders })}\n`;
 		for (const part of PARTS) {
 			for (let after: string | null = null, more = true; more;) {
 				const { rows, next }: Page = await page(part, after);
@@ -54,7 +55,7 @@ export async function writeExport(file: string, page: (part: Part, after: string
 }
 
 /** Reads a file of writeExport in batches of one part. Throws when the file is something else or was cut short. */
-export async function* readExport(file: string): AsyncGenerator<{ part: Part; rows: Record<string, unknown>[] }> {
+export async function* readExport(file: string): AsyncGenerator<{ part: Part; rows: Record<string, unknown>[] } | { part: "project_folders"; rows: string[] }> {
 	const source = createReadStream(file), gunzip = createGunzip();
 	const reading = pipeline(source, gunzip);
 	reading.catch(() => {}); // reported below, after the lines that could still be read
@@ -64,6 +65,7 @@ export async function* readExport(file: string): AsyncGenerator<{ part: Part; ro
 		if (first) {
 			if (value.format !== "extra-memory" || value.version !== 1) throw new Error("not an extra-memory export, or one from a newer version");
 			first = false;
+			if (Array.isArray(value.project_folders) && value.project_folders.length > 0) yield { part: "project_folders", rows: value.project_folders as string[] };
 			continue;
 		}
 		if (value.end) { ended = true; continue; }
@@ -113,7 +115,8 @@ export async function dailyBackup(sql: Db, dir: string, now = Date.now()): Promi
 	const [{ filled }] = await sql`SELECT EXISTS (SELECT 1 FROM xm.events) OR EXISTS (SELECT 1 FROM xm.work_state) AS filled`;
 	if (!filled) return null;
 	const file = join(dir, backupName(now));
-	await writeExport(file, (part, after) => exportPage(sql, part, after));
+	const [folders] = await sql`SELECT value FROM xm.settings WHERE key = 'project_folders'`;
+	await writeExport(file, (part, after) => exportPage(sql, part, after), folders?.value);
 	for (const name of old.slice(0, Math.max(0, old.length + 1 - KEEP))) await unlink(join(dir, name));
 	return file;
 }

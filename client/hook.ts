@@ -7,13 +7,14 @@
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
-import { api, currentAccount, loadConfig, projectOf } from "./common";
+import { api, currentAccount, loadConfig, projectAt } from "./common";
 import { geminiEvents, putInOutbox, type GeminiTurn } from "./outbox";
 import { keywords, rank, renderRecall, toQueries, type SearchHit } from "./recall";
 
 type Client = "claude-code" | "codex" | "gemini";
 interface HookInput extends GeminiTurn { transcript_path?: string; hook_event_name?: string }
 interface ContextReply {
+	project: string;
 	sessions: { session_id: string; machine: string; account: string | null; client?: string | null; last_ts: string; first_prompt: string | null; last_reply: string | null }[];
 	work_state: { list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }[];
 }
@@ -24,8 +25,8 @@ const oneLine = (s: string | null, n: number) => (s ?? "").replace(/\s+/g, " ").
 const MAX_CONTEXT = 9000, MAX_CONTEXT_CODEX = 7000;
 const MAX_ITEMS = 6;
 
-export function renderContext(project: string, ctx: ContextReply, max = MAX_CONTEXT): string {
-	const head = [`# extra-memory: recent work in ${project} (times UTC)`];
+export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
+	const head = [`# extra-memory: recent work in ${ctx.project} (times UTC)`];
 	for (const s of ctx.sessions) {
 		const who = [s.machine, s.client, s.account?.split("@")[0]].filter(Boolean).join(" · ");
 		head.push(`- ${s.last_ts.slice(0, 16).replace("T", " ")} [${who}] ${oneLine(s.first_prompt, 160)}`);
@@ -55,12 +56,12 @@ export function output(client: Client, mode: string, event: string | undefined, 
 }
 
 async function textFor(mode: string, client: Client, input: HookInput): Promise<string | null> {
-	const project = projectOf(input.cwd ?? process.cwd());
+	const here = projectAt(input.cwd ?? process.cwd());
 	if (mode === "session-start") {
 		const config = await loadConfig();
-		const ctx = await api<ContextReply>(config, `/x/context?project=${encodeURIComponent(project)}&limit=6`, { timeoutMs: 3000 });
+		const ctx = await api<ContextReply>(config, `/x/context?${new URLSearchParams({ ...here, limit: "6" })}`, { timeoutMs: 3000 });
 		return ctx.sessions.length > 0 || ctx.work_state.length > 0
-			? renderContext(project, ctx, client === "codex" ? MAX_CONTEXT_CODEX : MAX_CONTEXT) : null;
+			? renderContext(ctx, client === "codex" ? MAX_CONTEXT_CODEX : MAX_CONTEXT) : null;
 	}
 	if (mode === "prompt") {
 		const words = keywords((input.prompt ?? "").replace(/<hook_context>[\s\S]*?<\/hook_context>/g, ""));
@@ -69,7 +70,7 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 		// Short timeout: this runs before every prompt, so a slow or absent API must cost almost nothing.
 		const queries = toQueries(words);
 		const replies = await Promise.allSettled(queries.map((query) =>
-			api<{ results: SearchHit[] }>(config, "/x/search", { body: { query: query.text, project, limit: 20 }, timeoutMs: 1500 })));
+			api<{ results: SearchHit[] }>(config, "/x/search", { body: { query: query.text, ...here, limit: 20 }, timeoutMs: 1500 })));
 		const results = replies.flatMap((r, i) =>
 			(r.status === "fulfilled" ? r.value.results.map((hit) => ({ ...hit, matched: queries[i].words })) : []));
 		const hits = rank(results, words, input.session_id);

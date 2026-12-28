@@ -14,6 +14,7 @@ Steps for one job, for someone who already runs extra-memory.
 
 - [Connect an AI tool](how-to/connect-an-ai-tool.md)
 - [Connect a Linux box](how-to/connect-a-box.md)
+- [Say which folders hold your projects](how-to/name-project-folders.md)
 - [Add another Claude account](how-to/add-an-account.md)
 - [Back up and restore](how-to/back-up-and-restore.md)
 - [Delete stored memory](how-to/delete-memory.md)

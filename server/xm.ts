@@ -4,6 +4,7 @@
  * All routes need `Authorization: Bearer <XM_TOKEN>`.
  */
 import type { Db } from "./db";
+import { isAutomatic, projectFolder, projectOf } from "./project";
 import { redact } from "./redact";
 import { exportPage, importRows, PARTS, type Part } from "./transfer";
 
@@ -48,6 +49,10 @@ CREATE INDEX IF NOT EXISTS work_state_project_list ON xm.work_state (project, li
 CREATE TABLE IF NOT EXISTS xm.deleted_sessions (
   session_id TEXT PRIMARY KEY,
   deleted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS xm.settings (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL
 );
 -- Several Claude accounts share one memory; account only labels who did what.
 ALTER TABLE xm.events ADD COLUMN IF NOT EXISTS account TEXT;
@@ -116,6 +121,10 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 	}
 	if (events.length === 0) return json(200, { inserted: 0 });
 	const rows = events.map((e) => Object.fromEntries(EVENT_COLUMNS.map((k) => [k, k === "text" ? redact(clean(e.text) as string) : clean(e[k])]))) as Record<(typeof EVENT_COLUMNS)[number], string | null>[];
+	const folders = await projectFolders(sql);
+	if (folders.length > 0) {
+		for (const row of rows) if (row.cwd && isAutomatic(row.project!, row.cwd)) row.project = projectOf(row.cwd, folders);
+	}
 	const inserted = await sql.begin(async (tx) => {
 		// Shared with other ingests, exclusive with a delete: a batch in flight cannot bring a deleted session back.
 		await tx`SELECT pg_advisory_xact_lock_shared(${DELETE_LOCK})`;
@@ -174,6 +183,12 @@ const optional = (raw: unknown, name: string): string | null => {
 	if (typeof raw !== "string") throw new BadRequest(`${name} must be a string`);
 	return clean(raw.trim()) as string || null;
 };
+
+/** The project that a request is about: the one named, or that of the folder `cwd` when it lies in a folder that holds projects. */
+async function projectParam(sql: Db, rawProject: unknown, rawCwd: unknown): Promise<string | null> {
+	const project = optional(rawProject, "project"), cwd = optional(rawCwd, "cwd");
+	return cwd === null ? project : projectOf(cwd, await projectFolders(sql));
+}
 
 const KINDS = ["prompt", "reply", "tool"];
 const kindOf = (raw: unknown): string | null => {
@@ -254,7 +269,7 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 	const query = optional(body.query, "query");
 	if (!query) return json(400, { error: "query is required" });
 	const limit = clampLimit(body.limit, 20, 50);
-	const project = optional(body.project, "project");
+	const project = await projectParam(sql, body.project, body.cwd);
 	const machine = optional(body.machine, "machine");
 	const kind = kindOf(body.kind);
 	const since = parseTime(body.since, "since");
@@ -277,7 +292,7 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 		top AS (SELECT uuid, score FROM pool ORDER BY score DESC, ts DESC LIMIT ${limit})
 		SELECT e.uuid, e.session_id, e.ts, e.kind, e.tool, e.text, e.project, e.machine, e.account, e.client
 		FROM top JOIN xm.events e USING (uuid) ORDER BY top.score DESC, e.ts DESC`;
-	return json(200, { results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
+	return json(200, { project, results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
 }
 
 /** One session's events, a page at a time. next_offset is null on the last page. */
@@ -356,7 +371,7 @@ async function redactStored(sql: Db, body: Record<string, unknown>): Promise<Res
 /** Sessions active in a time range, newest first: "what was done yesterday". */
 async function sessions(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
-	const project = param("project"), machine = param("machine");
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine");
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
 	const limit = clampLimit(url.searchParams.get("limit"), 20, 100);
 	const rows = await sql`SELECT session_id, project, machine, account, client, first_ts, last_ts, events,
@@ -391,7 +406,7 @@ async function stats(sql: Db, url: URL): Promise<Response> {
 }
 
 async function context(sql: Db, url: URL): Promise<Response> {
-	const project = url.searchParams.get("project")?.trim();
+	const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd"));
 	if (!project) return json(400, { error: "project is required" });
 	const limit = clampLimit(url.searchParams.get("limit"), 8, 30);
 	const sessions = await sql`SELECT session_id, machine, account, client, first_ts, last_ts, left(first_prompt, 240) AS first_prompt,
@@ -439,13 +454,13 @@ async function openWorkState(sql: Db, project: string, list: string | null, incl
 
 async function workState(sql: Db, request: Request, url: URL): Promise<Response> {
 	if (request.method === "GET") {
-		const project = url.searchParams.get("project")?.trim();
+		const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd"));
 		if (!project) return json(400, { error: "project is required" });
 		const lists = await openWorkState(sql, project, url.searchParams.get("list")?.trim() || null, url.searchParams.get("include_closed") === "true");
 		return json(200, { project, lists });
 	}
 	const body = await objectBody(request);
-	const project = optional(body.project, "project"), list = optional(body.list, "list");
+	const project = await projectParam(sql, body.project, body.cwd), list = optional(body.list, "list");
 	const machine = optional(body.machine, "machine"), account = optional(body.account, "account");
 	const fields = body.fields as Record<string, unknown> | null | undefined;
 	const valid = fields && typeof fields === "object" && !Array.isArray(fields) && Object.keys(fields).length > 0
@@ -457,6 +472,49 @@ async function workState(sql: Db, request: Request, url: URL): Promise<Response>
 		VALUES (${project}, ${list}, ${JSON.stringify(fields, (_k, v) => (typeof v === "string" ? redact(clean(v) as string) : v))}::text::jsonb, ${machine},
 			${account?.slice(0, 320) ?? null})`;
 	return json(200, { project, lists: await openWorkState(sql, project, list, false) });
+}
+
+async function projectFolders(sql: Db): Promise<string[]> {
+	const [row] = await sql`SELECT value FROM xm.settings WHERE key = 'project_folders'`;
+	return row?.value ?? [];
+}
+
+/** GET: the folders that hold projects, and every project. POST: replaces the folders. `sort` then applies them. */
+async function projects(sql: Db, request: Request): Promise<Response> {
+	if (request.method === "POST") {
+		const { folders } = await objectBody(request);
+		const valid = Array.isArray(folders) && folders.length <= 100 && folders.every((f) => typeof f === "string" && projectFolder(`/home/x/${f}`) === f);
+		if (!valid) throw new BadRequest("folders must be a list of paths relative to the home folder, such as work/clients");
+		await sql`INSERT INTO xm.settings (key, value) VALUES ('project_folders', ${JSON.stringify([...new Set(folders)])}::text::jsonb)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+	}
+	const rows = await sql`SELECT project, count(*)::int AS sessions, max(last_ts) AS last_ts FROM xm.sessions GROUP BY project ORDER BY max(last_ts) DESC, project`;
+	return json(200, { folders: await projectFolders(sql), projects: rows });
+}
+
+const SORT_BATCH = 5000;
+
+/** Moves stored work to the project that its folder has now, one batch of events per call: pass `next` back as `after`. */
+async function sortProjects(sql: Db, body: Record<string, unknown>): Promise<Response> {
+	const after = optional(body.after, "after");
+	const folders = await projectFolders(sql);
+	const moved = <T extends { project: string; cwd: string }>(rows: T[]) => rows.filter((r) => isAutomatic(r.project, r.cwd))
+		.map((r) => ({ ...r, project: projectOf(r.cwd, folders), before: r.project })).filter((r) => r.project !== r.before);
+	return sql.begin(async (tx) => {
+		const rows: { uuid: string; project: string; cwd: string }[] = await tx`SELECT uuid, project, cwd FROM xm.events
+			WHERE cwd IS NOT NULL AND (${after}::text IS NULL OR uuid > ${after}) ORDER BY uuid LIMIT ${SORT_BATCH}`;
+		const events = moved(rows);
+		const sessions = after === null ? moved<{ session_id: string; project: string; cwd: string }>(await tx`SELECT session_id, project, cwd FROM xm.sessions WHERE cwd IS NOT NULL`) : [];
+		if (events.length > 0) {
+			await tx`UPDATE xm.events e SET project = r.project FROM jsonb_to_recordset(${JSON.stringify(events.map(({ uuid, project }) => ({ uuid, project })))}::text::jsonb)
+				AS r(uuid text, project text) WHERE e.uuid = r.uuid`;
+		}
+		if (sessions.length > 0) {
+			await tx`UPDATE xm.sessions s SET project = r.project FROM jsonb_to_recordset(${JSON.stringify(sessions.map(({ session_id, project }) => ({ session_id, project })))}::text::jsonb)
+				AS r(session_id text, project text) WHERE s.session_id = r.session_id`;
+		}
+		return json(200, { scanned: rows.length, events: events.length, sessions: sessions.length, next: rows.length === SORT_BATCH ? rows[rows.length - 1].uuid : null });
+	});
 }
 
 async function transfer(sql: Db, request: Request, url: URL): Promise<Response> {
@@ -483,6 +541,8 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
 	if (pathname === "/x/work-state" && (request.method === "GET" || request.method === "POST")) return workState(sql, request, url);
+	if (pathname === "/x/projects" && (request.method === "GET" || request.method === "POST")) return projects(sql, request);
+	if (pathname === "/x/projects/sort" && request.method === "POST") return sortProjects(sql, await objectBody(request));
 	if (pathname === "/x/export" && request.method === "GET") return transfer(sql, request, url);
 	if (pathname === "/x/import" && request.method === "POST") return transfer(sql, request, url);
 	return json(404, { error: "not found" });

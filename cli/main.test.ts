@@ -9,6 +9,7 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 	const { pathname, search } = new URL(req.url);
 	requests.push({ path: pathname + search, body: req.method === "POST" ? await req.json() : null });
 	if (req.headers.get("Authorization") !== "Bearer good") return Response.json({ error: "unauthorized" }, { status: 401 });
+	if (pathname === "/x/projects") return Response.json({ error: "not found" }, { status: 404 });
 	if (pathname === "/x/search") return Response.json({ results: [HIT] });
 	if (pathname === "/x/session" && req.method === "DELETE") return Response.json({ deleted: "s1", events: 3 });
 	if (pathname === "/x/redact") {
@@ -91,6 +92,7 @@ describe("output", () => {
 describe("failures exit 1 and say what to do", () => {
 	test("wrong token", async () => { expect(await cli(["doctor"], { XM_TOKEN: "bad" })).toMatchObject({ code: 1, out: "", err: expect.stringContaining("refused the token") }); });
 	test("unknown session", async () => { expect(await cli(["session", "nope"])).toMatchObject({ code: 1, err: expect.stringContaining("No session has that id") }); });
+	test("an API without this route", async () => { expect(await cli(["projects"])).toMatchObject({ code: 1, err: expect.stringContaining("older than this command") }); });
 	test("API down", async () => { expect(await cli(["doctor"], { XM_URL: "http://127.0.0.1:1" })).toMatchObject({ code: 1, err: expect.stringContaining("Cannot reach") }); });
 	test("no config", async () => { expect(await cli(["doctor"], { XM_URL: "", XM_TOKEN: "", HOME: "/nonexistent" })).toMatchObject({ code: 1, err: expect.stringContaining("client.json") }); });
 });

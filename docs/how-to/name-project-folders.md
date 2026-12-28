@@ -1,0 +1,21 @@
+# Say which folders hold your projects
+
+A new session gets the recent work of its project. The project is the first folder under your home folder. If you keep
+projects deeper, for example in `~/Code/personal`, all of them count as one project named `Code`.
+
+1. See what your projects are called now:
+
+   ```bash
+   bun cli/main.ts projects
+   ```
+
+2. Name the folder that holds the projects:
+
+   ```bash
+   bun cli/main.ts projects add ~/Code/personal
+   ```
+
+   From now on `~/Code/personal/shop` is the project `shop`, on every machine. Stored sessions move along. With several
+   such folders, repeat this for each.
+
+To undo it, run `bun cli/main.ts projects remove ~/Code/personal`.

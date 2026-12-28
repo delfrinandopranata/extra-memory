@@ -15,9 +15,15 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /x/stats` | `project`, `since` (default `7d`) | `totals`, `projects`, `machines` and `tools` |
 | `GET /x/export` | `part` (`deleted`, `lists` or `events`), `after` | `rows`, and `next`: pass it as `after` until it is null |
 | `POST /x/import` | `part` (`deleted` or `lists`), `rows` | `inserted`. Events go to `/x/ingest` |
+| `GET /x/projects` | None | `folders` that hold projects, and `projects` |
+| `POST /x/projects` | `folders`: all of them, relative to the home folder, such as `work/clients` | The same as `GET` |
+| `POST /x/projects/sort` | `after` | Moves stored work to the project of its folder: `scanned`, `events` and `sessions` moved, and `next` |
 | `GET /x/context` | `project`, `limit` (1 to 30, default 8) | `sessions` and `work_state` |
 | `GET /x/work-state` | `project`, `list`, `include_closed=true` | `lists` |
 | `POST /x/work-state` | `project`, `list`, `fields`, `machine`, `account` | `lists`: the changed list, if still open |
+
+Every route that takes `project` also takes `cwd`, a full folder path. The project is then that of the folder, and
+`project` is ignored.
 
 Times and search syntax are the same as in the [MCP tools](mcp-tools.md). Relevance ranks the newest 2,000 matches.
 
