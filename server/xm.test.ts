@@ -130,6 +130,8 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/ingest", { events: [event("z", "s", "2026-12-01T10:00:00Z", "t", { tool: 5 })] })).status).toBe(400);
 		expect((await call("/x/work-state", { project: 5, list: "l", fields: { a: 1 } })).status).toBe(400);
 		expect((await call("/x/search", { query: "tun\u0000nel" })).status).toBe(200);
+		// Postgres fails on a query of many thousand words.
+		for (const query of ["a ".repeat(20_000), "x".repeat(100_000)]) expect((await call("/x/search", { query })).status).toBe(200);
 	});
 	test("session pages through every event in block order", async () => {
 		const first = (await call("/x/session?id=s4&limit=5")).body;

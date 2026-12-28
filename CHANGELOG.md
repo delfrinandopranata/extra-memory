@@ -3,6 +3,17 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.12.0
+
+### Added
+
+- `extra-memory demo` shows saving, finding and removing with made-up text, in a temporary folder that it removes.
+
+### Fixed
+
+- A search for a very long text, such as a pasted file, failed with an error. Now its first 2000 characters are searched.
+- Removing secrets from a long text that repeats words such as `TOKEN=` or `sk-` could keep the memory busy for minutes.
+
 ## 2.11.1
 
 ### Fixed
