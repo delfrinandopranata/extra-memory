@@ -269,8 +269,11 @@ export function snippet(text: string, query: string): string {
 // Relevance is ranked over this many of the newest matches, so a common word cannot make one search rank the whole table.
 const RANK_POOL = 2000;
 
+const MAX_QUERY = 2000;
+
 async function search(sql: Db, body: Record<string, unknown>): Promise<Response> {
-	const query = optional(body.query, "query");
+	// The database fails on a query of many thousand words, such as a pasted file.
+	const query = optional(body.query, "query")?.slice(0, MAX_QUERY).trimEnd();
 	if (!query) return json(400, { error: "query is required" });
 	const limit = clampLimit(body.limit, 20, 50);
 	const project = await projectParam(sql, body.project, body.cwd);

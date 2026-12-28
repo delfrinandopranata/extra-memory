@@ -36,7 +36,7 @@ describe("redact", () => {
 	});
 	test("stays fast on long hostile text", () => {
 		const started = performance.now();
-		for (const s of ["A_TOKEN", "sk-a", "a://", "eyJ", "-----BEGIN PRIVATE KEY", "A", "x:"]) redact(s.repeat(20_000 / s.length));
+		for (const s of ["A_TOKEN", "TOKEN=", "TOKEN=1", "sk-", "sk-a", "a://", "eyJ", "-----BEGIN PRIVATE KEY", "A", "x:"]) redact(s.repeat(200_000 / s.length));
 		expect(performance.now() - started).toBeLessThan(1000);
 	});
 });

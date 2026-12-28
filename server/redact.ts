@@ -1,6 +1,7 @@
 /**
  * Replaces secrets with "[secret removed: <kind>]" before anything is stored. Only shapes that are almost certainly
  * secrets are matched: a missed one can still be deleted, but a wrongly removed text is gone from memory.
+ * Repeats that can start anywhere have a limit, or a long repetitive text takes minutes.
  */
 const mark = (kind: string) => `[secret removed: ${kind}]`;
 
@@ -12,7 +13,7 @@ const TOKENS: [string, RegExp][] = [
 	["github-token", /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})/g],
 	["gitlab-token", /\bglpat-[A-Za-z0-9_-]{20,}/g],
 	["anthropic-key", /\bsk-ant-[A-Za-z0-9_-]{20,}/g],
-	["api-key", /\bsk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{32,}/g],
+	["api-key", /\bsk-(?=[A-Za-z_-]{0,100}\d)[A-Za-z0-9_-]{32,}/g],
 	["stripe-key", /\b(?:[sr]k_(?:live|test)_|whsec_)[A-Za-z0-9]{16,}/g],
 	["slack-token", /\bxox[a-z]-[A-Za-z0-9-]{20,}/g],
 	["google-key", /\bAIza[A-Za-z0-9_-]{35}/g],
@@ -25,7 +26,7 @@ const LABELLED: [string, RegExp][] = [
 	["password", /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@"'<>]{0,100}:)(?![$<{[*])[^\s/@"'<>]{3,200}(?=@[\w[])/gi],
 	["token", /(\bauthorization["']?\s*[:=]\s*["']?(?:bearer|basic|token)\s+)[A-Za-z0-9+/_=.~-]{16,}/gi],
 	// NAME_TOKEN=value and NAME_TOKEN: value. The value needs a digit and a letter, so code such as API_TOKEN=getToken stays.
-	["value", /(\b[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY|PRIVATE_KEY)[A-Z0-9_]*\\?["']?\s?[=:]\s?\\?["']?)(?=[A-Za-z+/_=~-]*\d)(?=[\d+/_=~-]*[A-Za-z])[A-Za-z0-9+/_=~-]{12,}/g],
+	["value", /(\b[A-Z0-9_]{0,100}(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY|PRIVATE_KEY)[A-Z0-9_]{0,100}\\?["']?\s?[=:]\s?\\?["']?)(?=[A-Za-z+/_=~-]{0,200}\d)(?=[\d+/_=~-]{0,200}[A-Za-z])[A-Za-z0-9+/_=~-]{12,}/g],
 ];
 
 export function redact(text: string): string {
