@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { version } from "../package.json";
 import { api, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
 import { checkBackups } from "./backups";
+import { demo } from "./demo";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
 import { UsageError } from "./usage";
@@ -266,6 +267,15 @@ export const COMMANDS: Record<string, Command> = {
 			const done = await pass(false);
 			return { data: { ...done, dry_run: false }, text: `Removed secrets from ${counts(done)}. Transcripts and existing backups still hold them, so change those passwords and tokens.` };
 		},
+	},
+	demo: {
+		summary: "Try saving, finding and removing with made-up text, without setup",
+		usage: "demo",
+		examples: ["demo", "demo --json"],
+		flags: {},
+		args: [0, 0],
+		local: true,
+		run: () => demo(),
 	},
 	setup: {
 		summary: "Start a memory on this machine, without Docker, and connect its AI tools",
