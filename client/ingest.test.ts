@@ -52,6 +52,16 @@ describe("ingestFile", () => {
 		expect(received.map((e) => e.uuid)).toEqual(["1", "2"]);
 	});
 
+	test("a line of 40 MB and an event with a wrong date do not stop a session", async () => {
+		received = [];
+		const path = join(dir, "long.jsonl"), state: Record<string, { offset: number; size: number }> = {};
+		const wrong = JSON.stringify({ ...JSON.parse(line("2", "two")), timestamp: "soon" });
+		await Bun.write(path, `${line("1", "one")}\n${wrong}\n{"x":"${"y".repeat(40 * 1024 * 1024)}"}\n${line("3", "three")}\n`);
+		expect(await ingestFile(config, path, state)).toBe(2);
+		expect(received.map((e) => e.uuid)).toEqual(["1", "3"]);
+		expect(state[path].offset).toBe((await stat(path)).size);
+	});
+
 	test("invalid UTF-8 does not shift the offset and lose later lines", async () => {
 		received = [];
 		const path = join(dir, "b.jsonl");

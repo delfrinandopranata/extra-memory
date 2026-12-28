@@ -36,6 +36,21 @@ test("events wait in the outbox until the API has them", async () => {
 	await server.stop(true);
 	await rm(dir, { recursive: true });
 });
+test("a file with many events, a wrong event or no list does not hold up the outbox", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "xm-outbox-"));
+	const sizes: number[] = [];
+	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) { const { events } = await req.json() as any; sizes.push(events.length); return Response.json({ inserted: events.length }); } });
+	const [event] = geminiEvents(turn);
+	await Bun.write(join(dir, "0.json"), "{}");
+	await putInOutbox([{ ...event, ts: "1" }, { ...event, session_id: "" }], dir);
+	// opencode sends a session from its start after a restart.
+	await putInOutbox([...Array.from({ length: 2500 }, (_, n) => ({ ...event, uuid: `u${n}` })), { ...event, ts: "never" }], dir);
+	expect(await sendOutbox({ url: `http://127.0.0.1:${server.port}`, token: "t" }, dir)).toBe(2500);
+	expect(sizes).toEqual([1000, 1000, 500]);
+	expect(await readdir(dir)).toEqual(["0.json"]);
+	await server.stop(true);
+	await rm(dir, { recursive: true });
+});
 test("each tool gets the output it can read", () => {
 	expect(output("claude-code", "stop", "Stop", null)).toBeNull();
 	expect(output("codex", "stop", "Stop", null)).toBe("{}");
