@@ -10,13 +10,14 @@ A password in plain words, such as "the password is ...", is not recognized and 
 - **Nothing listens on the network.** Every port is open on `127.0.0.1` only. A box reaches the API through its SSH tunnel.
 - **One token guards the API.** Only `/health` works without it. The comparison takes the same time for every wrong
   token, so timing reveals nothing.
-- **Secrets stay on the host.** `.secrets.env` is not in git. A box gets only the API token, sent over SSH standard input
+- **Secrets stay on your machines.** The token is in files that only you can read. A box gets only the API token, sent over SSH standard input
   so that it never shows in a process list.
 - **Known secrets are not stored.** Private keys, passwords in URLs, and tokens with a known form (AWS, GitHub, GitLab,
   Anthropic, Slack, Stripe, Google, npm, JWT) become `[secret removed: <kind>]`. So do values set to names such as
   `DB_PASSWORD` or `API_TOKEN`. This happens when text arrives, so text stored by
   versions before 1.2.0 needs [`redact`](../reference/cli.md#redact) once.
-- **Backups are private.** They have mode `600` in a folder with mode `700`. They are not encrypted.
+- **Backups are private.** They have mode `600` in a folder with mode `700`. They are not encrypted, and neither are files from
+  `extra-memory export`.
 
 ## What is not protected
 

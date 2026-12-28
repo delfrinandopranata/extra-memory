@@ -1,0 +1,111 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { databases } from "../test/databases";
+import { openBuiltIn, type Db } from "./db";
+import { dailyBackup, exportPage, readExport, writeExport } from "./transfer";
+import { handleXm, migrateXm } from "./xm";
+
+let dir: string;
+beforeAll(async () => { dir = await mkdtemp(join(tmpdir(), "xm-transfer-")); });
+afterAll(() => rm(dir, { recursive: true, force: true }));
+
+const call = async (sql: Db, path: string, body?: unknown, method = body === undefined ? "GET" : "POST") => {
+	const request = new Request(`http://x${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+	const response = await handleXm(sql, request, new URL(request.url).pathname);
+	return { status: response.status, body: await response.json() as any };
+};
+const event = (n: number, session_id: string) => ({ uuid: `t${String(n).padStart(5, "0")}`, session_id, ts: new Date(1.7e12 + n * 1000).toISOString(),
+	kind: n % 2 ? "reply" : "prompt", tool: null, text: `text 😀 ${n}`, project: "p", cwd: null, machine: "m", account: null, client: "codex" });
+
+describe.each(databases)("export and import on %s", (name, open) => {
+	let sql: Db, other: Db;
+	beforeAll(async () => {
+		[sql, other] = [await open(), await databases[0][1]()];
+		await sql.unsafe("DROP SCHEMA IF EXISTS xm CASCADE");
+		for (const db of [sql, other]) await migrateXm(db);
+	});
+	afterAll(async () => { await sql?.close(); await other?.close(); });
+
+	test("everything arrives, twice changes nothing, and deleted sessions stay deleted", async () => {
+		await call(sql, "/x/ingest", { events: Array.from({ length: 1500 }, (_, n) => event(n, n < 1498 ? "keep" : "gone")) });
+		await call(sql, "/x/session?id=gone", undefined, "DELETE");
+		for (const fields of [{ task: "a", status: "todo" }, { task: "a", status: "doing" }, { note: "n" }]) await call(sql, "/x/work-state", { project: "p", list: "l", fields });
+		const file = join(dir, `${name}.gz`);
+		expect(await writeExport(file, (part, after) => exportPage(sql, part, after))).toEqual({ deleted: 1, lists: 3, events: 1498 });
+		expect((await stat(file)).mode & 0o777).toBe(0o600);
+
+		for (const added of [{ deleted: 1, lists: 3, events: 1498 }, { deleted: 0, lists: 0, events: 0 }]) {
+			const sum = { deleted: 0, lists: 0, events: 0 };
+			for await (const { part, rows } of readExport(file)) {
+				const { status, body } = part === "events" ? await call(other, "/x/ingest", { events: rows }) : await call(other, "/x/import", { part, rows });
+				expect(status).toBe(200);
+				sum[part] += body.inserted;
+			}
+			expect(sum).toEqual(added);
+		}
+		for (const path of ["/x/session?id=keep&limit=1000", "/x/work-state?project=p", "/x/context?project=p"]) {
+			const [a, b] = [await call(sql, path), await call(other, path)];
+			// JavaScript times have milliseconds, Postgres has microseconds.
+			expect(b).toEqual(a);
+		}
+		expect((await call(other, "/x/ingest", { events: [event(1499, "gone")] })).body.inserted).toBe(0);
+	}, 20_000);
+	test("wrong requests are refused", async () => {
+		for (const path of ["/x/export", "/x/export?part=x"]) expect((await call(sql, path)).status).toBe(400);
+		for (const body of [{ part: "events", rows: [] }, { part: "lists", rows: [{}] }, { part: "deleted", rows: [null] }, { part: "lists" }]) {
+			expect((await call(sql, "/x/import", body)).status).toBe(400);
+		}
+	});
+	test("an empty memory is not backed up", async () => {
+		const empty = await databases[0][1]();
+		await migrateXm(empty);
+		expect(await dailyBackup(empty, join(dir, "empty"))).toBeNull();
+		await empty.close();
+	}, 20_000);
+	test("one backup a day, and the newest 7 are kept", async () => {
+		const folder = join(dir, `backups-${name}`);
+		const day = Date.parse("2026-01-01T00:00:00Z");
+		await Bun.write(join(folder, "mine.txt"), "x");
+		for (let i = 0; i < 9; i++) expect(await dailyBackup(sql, folder, day + i * 86_400_000)).not.toBeNull();
+		expect(await dailyBackup(sql, folder, day + 8.5 * 86_400_000)).toBeNull();
+		const names = (await readdir(folder)).sort();
+		expect(names).toHaveLength(8);
+		expect(names[0]).toBe("extra-memory-20260103T000000Z.jsonl.gz");
+	}, 20_000);
+});
+
+test("a cut or foreign file is an error", async () => {
+	const file = join(dir, "whole.gz"), read = async (path: string) => { for await (const _ of readExport(path)); };
+	await writeExport(file, async (part) => ({ rows: part === "deleted" ? [{ session_id: crypto.randomUUID() }] : [], next: null }));
+	await read(file);
+	const bytes = await Bun.file(file).bytes();
+	await Bun.write(join(dir, "cut.gz"), bytes.slice(0, bytes.length - 20));
+	await expect(read(join(dir, "cut.gz"))).rejects.toThrow();
+	await Bun.write(join(dir, "other.gz"), Bun.gzipSync('{"a":1}\n'));
+	await expect(read(join(dir, "other.gz"))).rejects.toThrow("not an extra-memory export");
+	await Bun.write(join(dir, "text.gz"), "hello");
+	await expect(read(join(dir, "text.gz"))).rejects.toThrow();
+});
+test("a failed export leaves no file behind", async () => {
+	const file = join(dir, "failed.gz");
+	await expect(writeExport(file, async () => { throw new Error("no"); })).rejects.toThrow("no");
+	expect((await readdir(dir)).filter((n) => n.startsWith("failed"))).toEqual([]);
+});
+test("the built-in database refuses a second user, and survives a killed process", async () => {
+	const folder = join(dir, "db");
+	const child = Bun.spawn([process.execPath, "-e", `const { openBuiltIn } = await import(${JSON.stringify(join(import.meta.dir, "db.ts"))});
+		const db = await openBuiltIn(${JSON.stringify(folder)});
+		await db.unsafe("CREATE TABLE t (n int)");
+		await db\`INSERT INTO t VALUES (\${42})\`;
+		console.log("ready"); await Bun.sleep(60_000);`], { stdout: "pipe" });
+	const { value } = await child.stdout.getReader().read();
+	expect(new TextDecoder().decode(value)).toContain("ready");
+	await expect(openBuiltIn(folder)).rejects.toThrow("already in use");
+	child.kill("SIGKILL");
+	await child.exited;
+	const db = await openBuiltIn(folder);
+	expect(await db`SELECT n FROM t`).toEqual([{ n: 42 }]);
+	await db.close();
+}, 30_000);

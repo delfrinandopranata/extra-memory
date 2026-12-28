@@ -1,25 +1,18 @@
 /**
  * The real programs together, as a user runs them: API process, ingester, MCP server over stdio, and command line.
- * Runs before every release. Needs TEST_DATABASE_URL, like the other API tests.
+ * Runs on the built-in database and, when TEST_DATABASE_URL is set, on a Postgres server.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { version } from "../package.json";
+import { freePort, url } from "./databases";
 
-const url = process.env.TEST_DATABASE_URL;
 const root = resolve(import.meta.dir, "..");
 const TOKEN = "end-to-end";
 
-async function freePort(): Promise<number> {
-	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-	const { port } = server;
-	await server.stop(true);
-	return port!;
-}
-
-describe.skipIf(!url)("end to end", () => {
+describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("end to end on %s", (kind) => {
 	const word = `word${crypto.randomUUID().slice(0, 8)}`;
 	let home: string, env: Record<string, string>, api: ReturnType<typeof Bun.spawn>;
 
@@ -35,14 +28,14 @@ describe.skipIf(!url)("end to end", () => {
 		env = { ...process.env as Record<string, string>, HOME: home, XM_URL: `http://127.0.0.1:${port}`, XM_TOKEN: TOKEN };
 		delete env.CLAUDE_CONFIG_DIR;
 		delete env.CODEX_HOME;
-		api = Bun.spawn([process.execPath, "server/main.ts"], { cwd: root, stdout: "ignore", stderr: "inherit", env: { ...env, DATABASE_URL: url!,
-			XM_PORT: String(port) } });
-		for (let i = 0; i < 100; i++) {
+		const [command, extra] = kind === "Postgres" ? ["server/main.ts", { DATABASE_URL: url!, XM_PORT: String(port) }] : ["cli/main.ts", {}];
+		api = Bun.spawn([process.execPath, command, ...(kind === "Postgres" ? [] : ["serve"])], { cwd: root, stdout: "ignore", stderr: "inherit", env: { ...env, ...extra } });
+		for (let i = 0; i < 200; i++) {
 			if (await fetch(`${env.XM_URL}/health`).then((r) => r.ok, () => false)) return;
 			await Bun.sleep(100);
 		}
-		throw new Error("the memory API did not start in 10 s");
-	}, 15_000);
+		throw new Error("the memory API did not start in 20 s");
+	}, 25_000);
 	afterAll(async () => { api?.kill(); await api?.exited; await rm(home, { recursive: true, force: true }); });
 
 	test("a transcript is ingested, then found by the MCP server and the command line", async () => {

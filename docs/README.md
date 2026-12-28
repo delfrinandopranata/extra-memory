@@ -18,6 +18,7 @@ Steps for one job, for someone who already runs extra-memory.
 - [Back up and restore](how-to/back-up-and-restore.md)
 - [Delete stored memory](how-to/delete-memory.md)
 - [Fix common problems](how-to/fix-problems.md)
+- [Run the memory with Docker](how-to/run-with-docker.md)
 - [Upgrade from claude-extra-mem](how-to/upgrade-from-claude-extra-mem.md)
 
 ## Reference

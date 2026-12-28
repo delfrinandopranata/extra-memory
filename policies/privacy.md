@@ -12,7 +12,7 @@ accounts and no analytics, and nobody but you gets your data from it.
 
 ## Where it goes
 
-- To the Postgres database on your host, and to its backups there.
+- To the database on your host, and to its backups there.
 - To the AI tool you use, when a session recalls or searches memory. That text becomes part of the session and goes to the
   company that runs the model, under your agreement with it. This also holds for text that came from another AI tool: what
   you wrote in Claude Code can reach OpenAI if you connect Codex CLI. Connect only the tools you want to share it with.
@@ -25,7 +25,7 @@ Everyone who has the API token, or access to the host's database or backups. See
 
 ## How long it is kept
 
-Until you delete it. Nothing expires on its own. `backup.sh` keeps the newest 7 backups.
+Until you delete it. Nothing expires on its own. The newest 7 backups are kept.
 
 ## How to delete it
 

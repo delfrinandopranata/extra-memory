@@ -3,8 +3,9 @@
  * Events come from the session files and hooks of AI tools (client/); work_state is the agents' to-do lists.
  * All routes need `Authorization: Bearer <XM_TOKEN>`.
  */
-import type { SQL } from "bun";
+import type { Db } from "./db";
 import { redact } from "./redact";
+import { exportPage, importRows, PARTS, type Part } from "./transfer";
 
 export const XM_SCHEMA = `
 CREATE SCHEMA IF NOT EXISTS xm;
@@ -67,7 +68,7 @@ const FTS_COLUMN = String.raw`tsvector GENERATED ALWAYS AS (to_tsvector('simple'
 	|| CASE WHEN text ~ '[/\\]|\w:\d' THEN ' ' || translate(left(text, 100000), '/\:', '   ') ELSE '' END)) STORED`;
 
 /** Creates or upgrades the xm schema. Rebuilding the full-text column rewrites xm.events once (minutes on a large table). */
-export async function migrateXm(sql: SQL): Promise<void> {
+export async function migrateXm(sql: Db): Promise<void> {
 	await sql.unsafe(XM_SCHEMA);
 	await sql.begin(async (tx) => {
 		const [row] = await tx`SELECT col_description(attrelid, attnum) AS version FROM pg_attribute
@@ -108,7 +109,7 @@ function validEvent(e: IngestEvent): boolean {
 		&& (e.client === undefined || e.client === null || (typeof e.client === "string" && e.client.length <= 100));
 }
 
-async function ingest(sql: SQL, body: Record<string, unknown>): Promise<Response> {
+async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const events = body.events as IngestEvent[] | undefined;
 	if (!Array.isArray(events) || events.length > MAX_BATCH || !events.every(validEvent)) {
 		return json(400, { error: `events must be an array of at most ${MAX_BATCH} valid events` });
@@ -149,9 +150,9 @@ async function ingest(sql: SQL, body: Record<string, unknown>): Promise<Response
 			const { machine, account } = rows[0];
 			const sessions = [...new Set(rows.map((r) => r.session_id))];
 			await tx`UPDATE xm.events SET machine = ${machine}, account = coalesce(${account}, account)
-				WHERE uuid IN ${tx(rows.map((r) => r.uuid))} AND (machine <> ${machine} OR account IS DISTINCT FROM coalesce(${account}, account))`;
+				WHERE uuid IN (SELECT jsonb_array_elements_text(${JSON.stringify(rows.map((r) => r.uuid))}::text::jsonb)) AND (machine <> ${machine} OR account IS DISTINCT FROM coalesce(${account}, account))`;
 			await tx`UPDATE xm.sessions SET machine = ${machine}, account = coalesce(${account}, account)
-				WHERE session_id IN ${tx(sessions)} AND (machine <> ${machine} OR account IS DISTINCT FROM coalesce(${account}, account))`;
+				WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(sessions)}::text::jsonb)) AND (machine <> ${machine} OR account IS DISTINCT FROM coalesce(${account}, account))`;
 		}
 		return added.length;
 	});
@@ -249,7 +250,7 @@ export function snippet(text: string, query: string): string {
 // Relevance is ranked over this many of the newest matches, so a common word cannot make one search rank the whole table.
 const RANK_POOL = 2000;
 
-async function search(sql: SQL, body: Record<string, unknown>): Promise<Response> {
+async function search(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const query = optional(body.query, "query");
 	if (!query) return json(400, { error: "query is required" });
 	const limit = clampLimit(body.limit, 20, 50);
@@ -280,7 +281,7 @@ async function search(sql: SQL, body: Record<string, unknown>): Promise<Response
 }
 
 /** One session's events, a page at a time. next_offset is null on the last page. */
-async function session(sql: SQL, url: URL): Promise<Response> {
+async function session(sql: Db, url: URL): Promise<Response> {
 	const id = url.searchParams.get("id")?.trim();
 	if (!id) return json(400, { error: "id is required" });
 	const limit = clampLimit(url.searchParams.get("limit"), 200, 1000);
@@ -301,7 +302,7 @@ async function session(sql: SQL, url: URL): Promise<Response> {
 }
 
 /** Removes a session for good, and remembers its id so that a later ingest of its transcript stores nothing. */
-async function deleteSession(sql: SQL, url: URL): Promise<Response> {
+async function deleteSession(sql: Db, url: URL): Promise<Response> {
 	const id = url.searchParams.get("id")?.trim();
 	if (!id) return json(400, { error: "id is required" });
 	return sql.begin(async (tx) => {
@@ -320,7 +321,7 @@ const REDACT_BATCH = 2000;
  * Applies redact() to text stored before it existed, one batch of events per call: pass `next` back as `after` until it
  * is null. List entries go with the first batch. Only counts unless dry_run is false.
  */
-async function redactStored(sql: SQL, body: Record<string, unknown>): Promise<Response> {
+async function redactStored(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const after = optional(body.after, "after");
 	if (body.dry_run !== undefined && typeof body.dry_run !== "boolean") throw new BadRequest("dry_run must be true or false");
 	const write = body.dry_run === false;
@@ -340,7 +341,7 @@ async function redactStored(sql: SQL, body: Record<string, unknown>): Promise<Re
 			await tx`UPDATE xm.sessions s SET
 				first_prompt = (SELECT left(text, 2000) FROM xm.events e WHERE e.session_id = s.session_id AND kind = 'prompt' ORDER BY ts, length(uuid), uuid LIMIT 1),
 				last_reply = (SELECT left(text, 4000) FROM xm.events e WHERE e.session_id = s.session_id AND kind = 'reply' ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT 1)
-				WHERE session_id IN ${tx([...new Set(events.map((e) => e.session_id))])}`;
+				WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify([...new Set(events.map((e) => e.session_id))])}::text::jsonb))`;
 		}
 		if (write && lists.length > 0) {
 			await tx`UPDATE xm.work_state w SET fields = r.fields
@@ -353,7 +354,7 @@ async function redactStored(sql: SQL, body: Record<string, unknown>): Promise<Re
 }
 
 /** Sessions active in a time range, newest first: "what was done yesterday". */
-async function sessions(sql: SQL, url: URL): Promise<Response> {
+async function sessions(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
 	const project = param("project"), machine = param("machine");
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
@@ -371,7 +372,7 @@ async function sessions(sql: SQL, url: URL): Promise<Response> {
 }
 
 /** Counts per project, machine and tool since a time (default 7 days), for one project or all. */
-async function stats(sql: SQL, url: URL): Promise<Response> {
+async function stats(sql: Db, url: URL): Promise<Response> {
 	const project = optional(url.searchParams.get("project"), "project");
 	const since = parseTime(url.searchParams.get("since") ?? "7d", "since");
 	const [row] = await sql`WITH e AS MATERIALIZED (
@@ -389,7 +390,7 @@ async function stats(sql: SQL, url: URL): Promise<Response> {
 	return json(200, { since, project, ...row });
 }
 
-async function context(sql: SQL, url: URL): Promise<Response> {
+async function context(sql: Db, url: URL): Promise<Response> {
 	const project = url.searchParams.get("project")?.trim();
 	if (!project) return json(400, { error: "project is required" });
 	const limit = clampLimit(url.searchParams.get("limit"), 8, 30);
@@ -408,9 +409,9 @@ interface ListEntry { state: Record<string, unknown>; items: Map<string, Record<
  * Lists are folded: latest value per key wins (null clears), items keyed by `task`, done/dropped closes.
  * Most recently updated list first.
  */
-async function openWorkState(sql: SQL, project: string, list: string | null, includeClosed: boolean) {
+async function openWorkState(sql: Db, project: string, list: string | null, includeClosed: boolean) {
 	const rows = await sql`SELECT list_name, fields, created_at FROM xm.work_state
-		WHERE project = ${project} AND (${list}::text IS NULL OR list_name = ${list}) ORDER BY id`;
+		WHERE project = ${project} AND (${list}::text IS NULL OR list_name = ${list}) ORDER BY created_at, id`;
 	const lists = new Map<string, ListEntry>();
 	for (const r of rows as { list_name: string; fields: Record<string, unknown>; created_at: string }[]) {
 		const entry: ListEntry = lists.get(r.list_name) ?? { state: {}, items: new Map(), updated: r.created_at };
@@ -436,7 +437,7 @@ async function openWorkState(sql: SQL, project: string, list: string | null, inc
 		.map(({ isOpen: _, ...l }) => l);
 }
 
-async function workState(sql: SQL, request: Request, url: URL): Promise<Response> {
+async function workState(sql: Db, request: Request, url: URL): Promise<Response> {
 	if (request.method === "GET") {
 		const project = url.searchParams.get("project")?.trim();
 		if (!project) return json(400, { error: "project is required" });
@@ -458,7 +459,20 @@ async function workState(sql: SQL, request: Request, url: URL): Promise<Response
 	return json(200, { project, lists: await openWorkState(sql, project, list, false) });
 }
 
-async function route(sql: SQL, request: Request, pathname: string): Promise<Response> {
+async function transfer(sql: Db, request: Request, url: URL): Promise<Response> {
+	const body = request.method === "POST" ? await objectBody(request) : null;
+	const part = optional(body ? body.part : url.searchParams.get("part"), "part") as Part | null;
+	if (part === null || !PARTS.includes(part) || (body && part === "events")) throw new BadRequest(`part must be one of ${PARTS.slice(0, body ? 2 : 3).join(", ")}`);
+	if (!body) return json(200, await exportPage(sql, part, optional(url.searchParams.get("after"), "after")));
+	const required = part === "deleted" ? ["session_id", "deleted_at"] : ["project", "list_name", "created_at"];
+	const valid = (row: any) => typeof row === "object" && row !== null && required.every((key) => typeof row[key] === "string" && row[key])
+		&& Number.isFinite(Date.parse(row.deleted_at ?? row.created_at)) && (part === "deleted" || (typeof row.fields === "object" && row.fields !== null && !Array.isArray(row.fields)));
+	if (!Array.isArray(body.rows) || body.rows.length > MAX_BATCH || !body.rows.every(valid)) throw new BadRequest(`rows must be an array of at most ${MAX_BATCH} rows of an export`);
+	const rows = JSON.parse(JSON.stringify(body.rows, (_k, v) => (typeof v === "string" ? redact(clean(v) as string) : v))) as unknown[];
+	return json(200, { inserted: await importRows(sql, part as "deleted" | "lists", rows) });
+}
+
+async function route(sql: Db, request: Request, pathname: string): Promise<Response> {
 	const url = new URL(request.url);
 	if (pathname === "/x/ingest" && request.method === "POST") return ingest(sql, await objectBody(request));
 	if (pathname === "/x/search" && request.method === "POST") return search(sql, await objectBody(request));
@@ -469,10 +483,12 @@ async function route(sql: SQL, request: Request, pathname: string): Promise<Resp
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
 	if (pathname === "/x/work-state" && (request.method === "GET" || request.method === "POST")) return workState(sql, request, url);
+	if (pathname === "/x/export" && request.method === "GET") return transfer(sql, request, url);
+	if (pathname === "/x/import" && request.method === "POST") return transfer(sql, request, url);
 	return json(404, { error: "not found" });
 }
 
-export async function handleXm(sql: SQL, request: Request, pathname: string): Promise<Response> {
+export async function handleXm(sql: Db, request: Request, pathname: string): Promise<Response> {
 	try {
 		return await route(sql, request, pathname);
 	} catch (error) {

@@ -9,6 +9,7 @@ Usage: ./status.sh"; exit 0 ;;
   *) echo "unknown argument: $1 (see --help)" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")" || exit 1
+[ -f .secrets.env ] || { echo "This script is for the Docker setup. With the built-in database, run: bun cli/main.ts doctor" >&2; exit 1; }
 # shellcheck disable=SC1091
 set -a; . ./.secrets.env; set +a
 q() { docker exec -e PGPASSWORD="$PG_PASSWORD" extra-memory-pg psql -U cm -d claude_mem -AtF ' ' -c "$1" 2>&1; }

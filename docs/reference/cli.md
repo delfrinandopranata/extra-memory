@@ -108,6 +108,37 @@ New text is cleaned when it arrives. It counts first, then asks.
 | `--dry-run` | Count what would change, and change nothing |
 | `-f`, `--force` | Do not ask first. Needed when there is no terminal |
 
+## setup
+
+`extra-memory setup` starts a memory on this machine with the built-in database, now and at every login, and then runs
+[`install`](#install). It is safe to run again, for example after an update or after moving the repository. If this
+machine already uses a memory that answers, it only connects the AI tools.
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | Say what would change, and change nothing |
+| `--remove` | Stop the memory and do not start it at login. The data stays |
+
+On Linux it uses systemd. To keep the memory running while you are logged out, run `loginctl enable-linger` once.
+
+## serve
+
+`extra-memory serve` runs the same memory in this terminal until you stop it with Control+C.
+
+## export
+
+`extra-memory export [file]` saves the whole memory to one compressed file. Without a name, the file gets the time as
+its name, in the current folder.
+
+| Flag | Meaning |
+|---|---|
+| `-f`, `--force` | Replace the file if it exists |
+
+## import
+
+`extra-memory import <file>` adds the content of an exported file. What is already there is not added again, and deleted
+sessions stay deleted.
+
 ## install
 
 `extra-memory install [tool...]` connects AI tools to this copy of the repository: it registers the hooks and the MCP
@@ -132,7 +163,7 @@ Each one prints its usage with `--help`.
 | Script | Purpose |
 |---|---|
 | `bun client/ingest.ts` | Store sessions of Claude Code and Codex CLI by hand |
-| `./status.sh` | Health of the host on one screen |
-| `./backup.sh` | Back up the database, or schedule that with `--schedule` |
+| `./status.sh` | Docker setup: health of the host on one screen |
+| `./backup.sh` | Docker setup: back up the database, or schedule that with `--schedule` |
 | `./box-connect.sh` | Connect or disconnect a box |
 | `./scripts/upgrade-from-claude-extra-mem.sh` | Move an installation of claude-extra-mem 1.x |

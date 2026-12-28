@@ -3,6 +3,20 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.1.0
+
+### Added
+
+- `extra-memory setup` starts a memory without Docker, on macOS and Linux, now and at every login. It uses a built-in
+  database, creates the token and connects the AI tools. `setup --remove` stops it and keeps the data.
+- `extra-memory serve` runs that memory in a terminal, for machines without launchd or systemd.
+- The memory without Docker backs itself up every day and keeps the newest 7 backups.
+- `extra-memory export` and `import`, and `/x/export` and `/x/import`: move a memory to another machine or database.
+
+### Changed
+
+- The tutorial sets up the memory without Docker. The Docker setup has its own guide and works as before.
+
 ## 2.0.0
 
 claude-extra-mem is now extra-memory, and works with more AI tools than Claude Code.

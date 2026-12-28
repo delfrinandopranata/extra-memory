@@ -12,8 +12,10 @@
 | `mcp/server.ts` | MCP server, without dependencies |
 | `server/main.ts` | API server and its token check |
 | `server/xm.ts` | Memory API and the `xm` tables |
+| `server/db.ts` | Opens the built-in database or a Postgres server |
+| `server/transfer.ts` | Export, import and the daily backup |
 | `server/redact.ts` | Removes known secrets before text is stored |
-| `compose.yml` | Postgres and memory API containers |
+| `compose.yml` | Postgres and memory API containers, for the Docker setup |
 | `box-connect.sh`, `backup.sh`, `status.sh` | Scripts for the host |
 | `scripts/` | Checks that run on every pull request, the release, and the upgrade from claude-extra-mem |
 | `test/` | API tests and a test of the whole chain |
