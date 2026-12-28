@@ -61,7 +61,7 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		expect((await run(["cli/main.ts", "doctor"])).code).toBe(0);
 	}, 20_000);
 
-	test("Codex sessions and Gemini turns are stored, and come back as context in each tool's own format", async () => {
+	test("Codex sessions, and turns of Gemini and opencode, are stored, and come back as context in each tool's own format", async () => {
 		const [codex, gemini] = [`codex${word}`, `gemini${word}`];
 		const line = (type: string, payload: object) => JSON.stringify({ timestamp: new Date().toISOString(), type, payload });
 		await Bun.write(join(home, `.codex/sessions/2026/01/01/rollout-${word}.jsonl`), `${[
@@ -80,6 +80,12 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 			found = (await run(["cli/main.ts", "search", word, "--project", "multi"])).out;
 		}
 		expect(found).toContain(`(codex)  multi  prompt\n  codex question ${word}\n`);
+		await hook("stop", "opencode", { session_id: `oc${word}`, messages: [{ info: { role: "user", time: { created: Date.now() } }, parts: [{ id: `prt_${word}`, type: "text", text: `opencode question ${word}` }] }] });
+		for (let i = 0; i < 50 && !found.includes(`oc${word}`); i++) {
+			await Bun.sleep(100);
+			found = (await run(["cli/main.ts", "search", word, "--project", "multi"])).out;
+		}
+		expect(found).toContain(`(opencode)  multi  prompt\n  opencode question ${word}\n`);
 		expect(found).toContain(`(gemini)  multi  prompt\n  gemini question ${word}\n`);
 
 		expect((await hook("session-start", "codex", {})).out).toStartWith("# extra-memory: recent work in multi");

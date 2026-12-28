@@ -3,15 +3,22 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freePort } from "../test/databases";
-import { launchdPlist, systemdUnit } from "./service";
+import { launchdPlist, settingsIn, systemdUnit } from "./service";
 
 test("service files keep odd paths whole", () => {
-	const plist = launchdPlist(["/a b/<bun>", "serve"], "/l&g", "/back ups");
+	const plist = launchdPlist(["/a b/<bun>", "serve"], "/l&g", { XM_BACKUP_DIR: "/back ups", XM_BACKUP_KEEP: "3" });
 	expect(plist).toContain("<string>/a b/&lt;bun&gt;</string><string>serve</string>");
 	expect(plist).toContain("<string>/l&amp;g</string>");
-	expect(plist).toContain("<key>XM_BACKUP_DIR</key><string>/back ups</string>");
+	expect(plist).toContain("<key>XM_BACKUP_DIR</key><string>/back ups</string><key>XM_BACKUP_KEEP</key><string>3</string>");
 	expect(systemdUnit(['/a "b"/$c/100%', "serve"])).toContain('ExecStart="/a \\"b\\"/$$c/100%%" "serve"\n');
-	expect(systemdUnit(["x"], "/back $ups")).toContain('Environment="XM_BACKUP_DIR=/back $ups"\n');
+	expect(systemdUnit(["x"], { XM_BACKUP_DIR: "/back $ups" })).toContain('Environment="XM_BACKUP_DIR=/back $ups"\n');
+});
+
+test("running setup again finds the settings of the service", () => {
+	const env = { XM_BACKUP_DIR: '/a "b" & <c>\\100% $d', XM_BACKUP_KEEP: "3" };
+	expect(settingsIn(launchdPlist(["x"], "/log", env))).toEqual(env);
+	expect(settingsIn(systemdUnit(["x"], env))).toEqual(env);
+	expect(settingsIn(systemdUnit(["x"]))).toEqual({});
 });
 
 /** A machine with systemd, played by a script that runs the unit's command. */

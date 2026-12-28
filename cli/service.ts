@@ -4,49 +4,72 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { api, loadConfig, STATE_DIR, type ClientConfig } from "../client/common";
+import { backupsToKeep } from "../server/transfer";
 import { CLIENTS, install, run } from "./install";
 
 const REPO = resolve(import.meta.dir, "..");
 /** Where a new memory listens. An existing one keeps the address in client.json. */
 const URL_DEFAULT = `http://127.0.0.1:${process.env.XM_PORT || 37791}`;
 export const DATABASE = join(STATE_DIR, "db");
-export const BACKUPS = process.env.XM_BACKUP_DIR || join(STATE_DIR, "backups");
+const BACKUPS = process.env.XM_BACKUP_DIR || join(STATE_DIR, "backups");
 const LABEL = "com.extra-memory.server";
 const COMMAND = [process.execPath, join(REPO, "cli", "main.ts"), "serve"];
 
 const xml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const unXml = (s: string) => s.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 /** One word of a systemd command line: % and $ would be expanded there. */
 const unitWord = (s: string) => `"${s.replace(/["\\]/g, "\\$&").replaceAll("%", "%%").replaceAll("$", "$$$$")}"`;
 
-export const launchdPlist = (command: string[], log: string, backups?: string) => `<?xml version="1.0" encoding="UTF-8"?>
+/** Settings that the memory itself needs. The service file holds them, because it starts without the shell's variables. */
+const SETTINGS = ["XM_BACKUP_DIR", "XM_BACKUP_KEEP"];
+type Env = Record<string, string>;
+
+export const launchdPlist = (command: string[], log: string, env: Env = {}) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>${LABEL}</string>
   <key>ProgramArguments</key><array>${command.map((word) => `<string>${xml(word)}</string>`).join("")}</array>
-${backups ? `  <key>EnvironmentVariables</key><dict><key>XM_BACKUP_DIR</key><string>${xml(backups)}</string></dict>\n` : ""}  <key>RunAtLoad</key><true/>
+${Object.keys(env).length > 0 ? `  <key>EnvironmentVariables</key><dict>${Object.entries(env).map(([k, v]) => `<key>${k}</key><string>${xml(v)}</string>`).join("")}</dict>\n` : ""}  <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>
   <key>StandardOutPath</key><string>${xml(log)}</string>
   <key>StandardErrorPath</key><string>${xml(log)}</string>
 </dict></plist>
 `;
-export const systemdUnit = (command: string[], backups?: string) => `[Unit]
+export const systemdUnit = (command: string[], env: Env = {}) => `[Unit]
 Description=extra-memory: shared memory for AI coding tools
 
 [Service]
 ExecStart=${command.map(unitWord).join(" ")}
-${backups ? `Environment=${unitWord(`XM_BACKUP_DIR=${backups}`).replaceAll("$$", "$")}\n` : ""}Restart=always
+${Object.entries(env).map(([k, v]) => `Environment=${unitWord(`${k}=${v}`).replaceAll("$$", "$")}\n`).join("")}Restart=always
 RestartSec=10
 
 [Install]
 WantedBy=default.target
 `;
 
+/** The settings in a service file: running setup again, as an update does, must not forget them. */
+export function settingsIn(content: string): Env {
+	const env: Env = {};
+	for (const name of SETTINGS) {
+		const plist = content.match(new RegExp(`<key>${name}</key><string>(.*?)</string>`))?.[1];
+		const unit = content.match(new RegExp(`^Environment="${name}=(.*)"$`, "m"))?.[1];
+		if (plist !== undefined) env[name] = unXml(plist);
+		else if (unit !== undefined) env[name] = unit.replaceAll("%%", "%").replace(/\\(["\\])/g, "$1");
+	}
+	return env;
+}
+
+/** From this shell, else what the service has now. An empty value goes back to the default. */
+async function settings(file: string): Promise<Env> {
+	const now = existsSync(file) ? settingsIn(await Bun.file(file).text()) : {};
+	return Object.fromEntries(SETTINGS.map((name) => [name, process.env[name] ?? now[name]]).filter(([, value]) => value));
+}
+
 interface Service { file: string; content: string; log: string; start: () => Promise<{ code: number; error: string }>; stop: () => Promise<unknown> }
 
 /** launchd on macOS, systemd on Linux. Null when this machine has neither. */
 async function service(): Promise<Service | null> {
-	const backups = process.env.XM_BACKUP_DIR;
 	if (process.platform === "darwin") {
 		const target = `gui/${process.getuid!()}`;
 		const file = join(homedir(), "Library", "LaunchAgents", `${LABEL}.plist`);
@@ -56,12 +79,12 @@ async function service(): Promise<Service | null> {
 			// bootout returns before the job is gone; bootstrapping too early fails.
 			for (let i = 0; i < 20 && (await run(["launchctl", "print", `${target}/${LABEL}`])).code === 0; i++) await Bun.sleep(500);
 		};
-		return { file, content: launchdPlist(COMMAND, log, backups), log, stop, start: async () => { await stop(); return run(["launchctl", "bootstrap", target, file]); } };
+		return { file, content: launchdPlist(COMMAND, log, await settings(file)), log, stop, start: async () => { await stop(); return run(["launchctl", "bootstrap", target, file]); } };
 	}
 	if (Bun.which("systemctl") === null || (await run(["systemctl", "--user", "show-environment"])).code !== 0) return null;
 	const systemctl = (...args: string[]) => run(["systemctl", "--user", ...args]);
-	return { file: join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "systemd", "user", "extra-memory.service"),
-		content: systemdUnit(COMMAND, backups), log: "journalctl --user -u extra-memory",
+	const file = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "systemd", "user", "extra-memory.service");
+	return { file, content: systemdUnit(COMMAND, await settings(file)), log: "journalctl --user -u extra-memory",
 		stop: () => systemctl("disable", "--now", "extra-memory"),
 		start: async () => {
 			await systemctl("daemon-reload");
@@ -85,14 +108,16 @@ export async function serve(): Promise<void> {
 	const config = await loadConfig();
 	const { hostname, port, protocol } = new URL(config.url);
 	if (protocol !== "http:" || !["127.0.0.1", "localhost"].includes(hostname) || !port) throw new Error(`"url" in client.json must be like ${URL_DEFAULT} to run the memory here, not ${config.url}`);
+	const keep = backupsToKeep(process.env.XM_BACKUP_KEEP);
 	await installPackages();
 	const { serveBuiltIn } = await import("../server/main");
-	await serveBuiltIn({ dir: DATABASE, backups: BACKUPS, token: config.token, port: Number(port) });
+	await serveBuiltIn({ dir: DATABASE, backups: BACKUPS, keep, token: config.token, port: Number(port) });
 }
 
 type Result = { data: { ok: boolean; [key: string]: unknown }; text: string };
 
 export async function setup(dryRun: boolean): Promise<Result> {
+	backupsToKeep(process.env.XM_BACKUP_KEEP);
 	const file = join(STATE_DIR, "client.json");
 	const before = existsSync(file) ? await loadConfig() : null;
 	const connect = async (lines: string[]): Promise<Result> => {
@@ -133,7 +158,7 @@ export async function setup(dryRun: boolean): Promise<Result> {
 		if (i === 60) throw new Error(`The memory does not answer after a minute. See its log: ${background.log}`);
 		await Bun.sleep(1000);
 	}
-	return connect([`The memory runs at ${config.url}, now and after every login. Its data is in ${DATABASE}`, `A backup is made every day in ${BACKUPS}`]);
+	return connect([`The memory runs at ${config.url}, now and after every login. Its data is in ${DATABASE}`, `A backup is made every day in ${settingsIn(background.content).XM_BACKUP_DIR ?? BACKUPS}`]);
 }
 
 /** Stops the background memory for good. Its data stays. */

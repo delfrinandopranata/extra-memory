@@ -17,8 +17,12 @@ To restore, read a file into a memory. It adds what is missing and changes nothi
 bun cli/main.ts import ~/.extra-memory/backups/<file>.jsonl.gz
 ```
 
-To use another folder for the daily backups, set `XM_BACKUP_DIR` when you run setup:
-`XM_BACKUP_DIR=<full path> bun cli/main.ts setup`.
+To use another folder for the daily backups, or to keep another number of them, say so when you run setup. Later runs of
+setup and updates keep these settings:
+
+```bash
+XM_BACKUP_DIR=<full path> XM_BACKUP_KEEP=3 bun cli/main.ts setup
+```
 
 ## With Docker
 
@@ -33,7 +37,8 @@ To use another folder for the daily backups, set `XM_BACKUP_DIR` when you run se
 This writes a compressed dump to `~/.extra-memory/backups/` and keeps the newest 7. A failed run leaves no
 partial file.
 
-To use another folder, set `XM_BACKUP_DIR` to its full path in `.secrets.env`.
+To use another folder, set `XM_BACKUP_DIR` to its full path in `.secrets.env`. To keep another number of backups, add
+`XM_BACKUP_KEEP=3` there. The next backup deletes the older ones above that number.
 
 ### Back up every day
 
@@ -54,7 +59,7 @@ ls -lt ~/.extra-memory/backups/
 
 **This replaces everything in the database with the content of the dump.** Run `./backup.sh` first if the current
 content may still be needed. Copy the file you want to restore out of the backup folder before that, because each
-backup deletes the oldest one above 7.
+backup deletes the oldest one above that number.
 
 ```bash
 . ./.secrets.env

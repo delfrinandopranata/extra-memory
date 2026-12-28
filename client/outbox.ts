@@ -1,12 +1,12 @@
 /**
- * Events of tools whose hooks hand over the text itself (Gemini CLI). They wait in a file until the API has them, so
+ * Events of tools whose hooks hand over the text itself (Gemini CLI, opencode). They wait in a file until the API has them, so
  * nothing is lost while the host is asleep.
  */
 import { createHash } from "node:crypto";
 import { mkdir, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { api, projectOf, STATE_DIR, type ClientConfig } from "./common";
-import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, type XmEvent } from "./events";
+import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
 
 export const OUTBOX = join(STATE_DIR, "outbox");
 
@@ -26,6 +26,29 @@ export function geminiEvents(turn: GeminiTurn): XmEvent[] {
 	if (prompt) events.push({ ...base, uuid: `gemini:${id}:0`, ts: new Date(ended - 1).toISOString(), kind: "prompt", text: clip(prompt, MAX_PROMPT) });
 	if (reply) events.push({ ...base, uuid: `gemini:${id}:1`, ts: new Date(ended).toISOString(), kind: "reply", text: clip(reply, MAX_REPLY) });
 	return events;
+}
+
+export interface OpencodeMessages {
+	session_id?: string; parent_id?: string; cwd?: string;
+	messages?: { info: { role: string; summary?: unknown; time: { created: number } }; parts: {
+		id: string; type: string; text?: string; synthetic?: boolean; ignored?: boolean; time?: { start: number };
+		tool?: string; state?: { input?: unknown; time?: { start: number } } }[] }[];
+}
+
+/** Messages of an opencode session -> events. A subagent has a session of its own, which counts as part of its parent. */
+export function opencodeEvents({ session_id, parent_id, cwd, messages = [] }: OpencodeMessages): XmEvent[] {
+	if (!session_id) return [];
+	const base = { session_id: parent_id ?? session_id, project: projectOf(cwd), cwd: cwd ?? null, machine: MACHINE, client: "opencode" };
+	return messages.flatMap(({ info, parts }) => parts.flatMap((part): XmEvent[] => {
+		const event = (kind: XmEvent["kind"], tool: string | null, text: string): XmEvent[] => [{ ...base, uuid: `opencode:${part.id}`,
+			ts: new Date(part.time?.start ?? part.state?.time?.start ?? info.time.created).toISOString(), kind, tool, text }];
+		if (part.type === "tool") return event("tool", part.tool ?? "unknown", clip(JSON.stringify(part.state?.input ?? {}), MAX_TOOL));
+		const text = part.type === "text" ? part.text?.trim() : "";
+		// opencode marks the text that it adds itself, and a reply that sums up the session so far.
+		if (!text || part.synthetic || part.ignored || (info.role === "assistant" && info.summary === true)) return [];
+		if (parent_id) return event("tool", "subagent", clip(text, MAX_REPLY));
+		return info.role === "user" ? event("prompt", null, clip(text, MAX_PROMPT)) : event("reply", null, clip(text, MAX_REPLY));
+	}));
 }
 
 export async function putInOutbox(events: XmEvent[], dir = OUTBOX): Promise<void> {

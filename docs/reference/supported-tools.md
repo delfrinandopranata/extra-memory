@@ -12,15 +12,15 @@
 | `copilot` | GitHub Copilot CLI | Hooks in `~/.copilot/hooks/extra-memory.json`, and MCP server in `~/.copilot/mcp-config.json` |
 | `claude-desktop` | Claude Desktop | MCP server in `claude_desktop_config.json`, in `~/Library/Application Support/Claude` on macOS and `~/.config/Claude` on Linux |
 | `zed` | Zed | MCP server in `~/.config/zed/settings.json` |
-| `opencode` | opencode | MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
+| `opencode` | opencode | Plugin in `~/.config/opencode/plugins/extra-memory.js`, and MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Codex CLI, Copilot CLI and Gemini CLI ran against a
-stand-in for their model.
+Tested on Linux in December 2026. Claude Code, Codex CLI, Copilot CLI, Gemini CLI and opencode
+ran against a stand-in for their model.
 
 | Tool | Version | Tested | Not tested |
 |---|---|---|---|
@@ -28,7 +28,7 @@ stand-in for their model.
 | Copilot CLI | 1.0.129 | Install, sessions stored, recall in the model request, a call of the MCP search tool | Subagents: read as its event format describes them |
 | Codex CLI | 0.180.0 | Install, sessions stored, recall in the model request, MCP tools offered to the model | The `/hooks` trust screen: the test skipped it |
 | Gemini CLI | 0.74.1 | Install, sessions stored, recall in the model request, MCP server connects | A model that calls the MCP tools |
-| opencode | 1.19.6 | Install, MCP server connects | A model that calls the MCP tools |
+| opencode | 1.19.6 | Install, sessions stored, recall in the model request, a call of the MCP search tool | Its desktop app, and version 2 |
 | Claude Desktop and Zed | None | The file that `install` writes, against their documentation | The apps themselves |
 | Cursor | None | The file that `install` writes, against Cursor's documentation | Cursor itself |
 | VS Code | None | The command that `install` runs, against VS Code's documentation | VS Code itself |
@@ -40,4 +40,7 @@ If a tool works or fails for you, please open an issue with its version.
 - **Codex CLI** runs a new or changed hook only after you trust it with `/hooks`. Until then nothing is recalled, and
   sessions are stored only when another tool's hook or `client/ingest.ts` runs.
 - **Gemini CLI**: tool calls are not stored, and neither are sessions from before the hooks were installed.
+- **opencode** downloads its own plugin package when it first finds a plugin, so its next start can take a minute or two.
+  It also reads the recalled text when it makes up the title of a session. Sessions from before the plugin was installed
+  are stored when you continue them.
 - **Tools without hooks** store only what the AI passes to `remember`.

@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Compressed pg_dump of extra-memory, keeps the newest 7. See --help.
+# Compressed pg_dump of extra-memory, keeps the newest ones. See --help.
 set -euo pipefail
 cd "$(dirname "$0")"
 # The folder can be set in the environment or in .secrets.env; the environment wins.
 from_env="${XM_BACKUP_DIR:-}"
+keep_from_env="${XM_BACKUP_KEEP:-}"
 # shellcheck disable=SC1091
 if [ -f .secrets.env ]; then set -a; . ./.secrets.env; set +a; fi
 DIR="${from_env:-${XM_BACKUP_DIR:-$HOME/.extra-memory/backups}}"
+KEEP="${keep_from_env:-${XM_BACKUP_KEEP:-7}}"
+[[ "$KEEP" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "XM_BACKUP_KEEP must be a whole number from 1 to 9999, not $KEEP" >&2; exit 2; }
 LABEL="com.extra-memory-backup"
 PLIST="$HOME/Library/LaunchAgents/${LABEL}.plist"
 OLD_LABEL="com.del.claude-extra-mem-backup"   # before 2.0.0
@@ -17,7 +20,7 @@ remove_old_schedule() {
 
 usage() {
   cat <<EOF
-Back up the extra-memory database of the Docker setup and keep the newest 7 backups.
+Back up the extra-memory database of the Docker setup and keep the newest $KEEP backups.
 
 Usage:
   ./backup.sh               Back up now
@@ -25,7 +28,8 @@ Usage:
   ./backup.sh --unschedule  Stop the daily backup
 
 Backups go to $DIR.
-Set XM_BACKUP_DIR, here or in .secrets.env, to use another folder.
+Set XM_BACKUP_DIR to use another folder, and XM_BACKUP_KEEP to keep another number of backups (default 7).
+Both can be set here or in .secrets.env.
 EOF
 }
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
@@ -45,6 +49,7 @@ schedule() {
   <key>EnvironmentVariables</key><dict>
     <key>PATH</key><string>$(xml "$(dirname "$(command -v docker || echo /usr/local/bin/docker)")"):/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
     <key>XM_BACKUP_DIR</key><string>$(xml "$DIR")</string>
+$([ -z "$keep_from_env" ] || printf '    <key>XM_BACKUP_KEEP</key><string>%s</string>' "$KEEP")
   </dict>
   <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>17</integer></dict>
   <key>StandardOutPath</key><string>$(xml "$HOME/Library/Logs/${LABEL}.log")</string>
@@ -82,5 +87,5 @@ docker exec -e PGPASSWORD="$PG_PASSWORD" extra-memory-pg pg_dump -U cm -d claude
 mv "$out.partial" "$out"; chmod 600 "$out"
 # Names hold the time, so the order of names is the order of age. The folder may have spaces: no xargs.
 old=("$DIR"/extra-memory-*.dump)
-for ((i = 0; i < ${#old[@]} - 7; i++)); do rm -f "${old[i]}"; done
+for ((i = 0; i < ${#old[@]} - KEEP; i++)); do rm -f "${old[i]}"; done
 echo "backup: $out ($(du -h "$out" | cut -f1))"

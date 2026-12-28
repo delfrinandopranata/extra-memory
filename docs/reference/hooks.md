@@ -32,6 +32,13 @@ the repository:
 `~/.codex/hooks.json` has the same form, and so has `~/.copilot/hooks/extra-memory.json`, a file of its own. `~/.gemini/settings.json` uses the event names above, and its timeouts are in
 milliseconds.
 
+## opencode
+
+opencode has no hooks like these. `install` writes `~/.config/opencode/plugins/extra-memory.js`, which loads the plugin
+`client/opencode.ts` from your copy of the repository. The plugin calls `client/hook.ts` with `--client opencode`: at the
+first prompt of a session for `session-start`, at every prompt for `prompt`, and when opencode has finished its answer
+for `stop`. It waits at most 5 seconds for an answer.
+
 ## Which words a prompt searches for
 
 - Words of 4 characters or more that are not common words or plain numbers.

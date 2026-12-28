@@ -48,5 +48,5 @@ export async function update(dryRun: boolean, force: boolean): Promise<{ data: {
 		const code = await Bun.spawn(command, { cwd: REPO, stdin: "ignore", stdout: Bun.stderr, stderr: "inherit" }).exited;
 		if (code !== 0) throw new Error(`The new version is there, but this failed: ${command.join(" ")}\nAfter fixing the cause, run: extra-memory update --force`);
 	}
-	return { data, text: `${behind > 0 ? `Updated extra-memory from ${from} to ${to}` : `extra-memory ${to} is ready`}. What changed: ${join(REPO, "CHANGELOG.md")}\nTo connect AI tools that are new here, run: extra-memory install` };
+	return { data, text: `${behind > 0 ? `Updated extra-memory from ${from} to ${to}` : `extra-memory ${to} is ready`}. What changed: ${join(REPO, "CHANGELOG.md")}\nTo let your AI tools use what is new, run: extra-memory install` };
 }
