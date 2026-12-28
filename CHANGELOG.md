@@ -3,6 +3,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.10.0
+
+### Added
+
+- Tool calls of Gemini CLI are stored, such as commands and the files it read. Its prompts get the time at which they were
+  sent, not the end of the turn.
+
 ## 2.9.0
 
 **Upgrade note:** update the memory itself too, with `extra-memory update` on the host. An older one does not know `recap`.

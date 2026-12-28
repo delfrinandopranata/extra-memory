@@ -189,7 +189,8 @@ jobs:
         run: cat ~/Library/Logs/com.extra-memory*.log
 
   release:
-    needs: [check, docker, mac]
+    # A pull request is merged only after its mac job. Here a Mac can take a long time to get, so the release does not wait.
+    needs: [check, docker]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5

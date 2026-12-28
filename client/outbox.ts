@@ -10,10 +10,26 @@ import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./
 
 export const OUTBOX = join(STATE_DIR, "outbox");
 
-export interface GeminiTurn { session_id?: string; cwd?: string; timestamp?: string; prompt?: string; prompt_response?: string }
+export interface GeminiTurn { session_id?: string; cwd?: string; timestamp?: string; prompt?: string; prompt_response?: string; transcript_path?: string }
 
-/** One finished turn of Gemini CLI -> its prompt and its reply. */
-export function geminiEvents(turn: GeminiTurn): XmEvent[] {
+interface GeminiMessage { type?: string; timestamp?: string; content?: unknown; toolCalls?: { id?: string; name?: string; args?: unknown; timestamp?: string }[] }
+
+/** When the last turn in a session file of Gemini CLI began, and its tool calls. A message that grew is in the file again, as a whole. */
+function lastTurn(transcript: string): { began: number | null; calls: NonNullable<GeminiMessage["toolCalls"]> } {
+	let began: number | null = null, calls = new Map<string, NonNullable<GeminiMessage["toolCalls"]>[number]>();
+	for (const line of transcript.split("\n")) {
+		let message: GeminiMessage;
+		try { message = JSON.parse(line); } catch { continue; }
+		// The result of a tool call is a user message too, but not the start of a turn.
+		const result = Array.isArray(message.content) && message.content.some((part) => part?.functionResponse);
+		if (message.type === "user" && !result) { began = Date.parse(message.timestamp ?? "") || null; calls = new Map(); }
+		for (const call of (message.type === "gemini" && message.toolCalls) || []) if (call.id) calls.set(call.id, call);
+	}
+	return { began, calls: [...calls.values()] };
+}
+
+/** One finished turn of Gemini CLI -> its prompt, its tool calls and its reply. The calls come from the session file, if it can be read. */
+export function geminiEvents(turn: GeminiTurn, transcript = ""): XmEvent[] {
 	if (!turn.session_id) return [];
 	const ended = Date.parse(turn.timestamp ?? "") || Date.now();
 	const id = createHash("sha256").update(`${turn.session_id}\n${ended}\n${turn.prompt}`).digest("hex").slice(0, 40);
@@ -22,8 +38,14 @@ export function geminiEvents(turn: GeminiTurn): XmEvent[] {
 	const prompt = (turn.prompt ?? "").replace(/<hook_context>[\s\S]*?<\/hook_context>/g, "").trim();
 	const reply = (turn.prompt_response ?? "").trim();
 	const events: XmEvent[] = [];
-	// The hook only knows when the turn ended. One millisecond keeps the prompt before its reply.
-	if (prompt) events.push({ ...base, uuid: `gemini:${id}:0`, ts: new Date(ended - 1).toISOString(), kind: "prompt", text: clip(prompt, MAX_PROMPT) });
+	const { began, calls } = lastTurn(transcript);
+	// The hook itself only knows when the turn ended. One millisecond keeps the prompt before its reply.
+	const start = began !== null && began < ended ? began : ended - 1;
+	if (prompt) events.push({ ...base, uuid: `gemini:${id}:0`, ts: new Date(start).toISOString(), kind: "prompt", text: clip(prompt, MAX_PROMPT) });
+	for (const call of calls) {
+		const ts = Math.min(Math.max(Date.parse(call.timestamp ?? "") || start, start), ended);
+		events.push({ ...base, uuid: `gemini:${turn.session_id}:${call.id}`.slice(0, 100), ts: new Date(ts).toISOString(), kind: "tool", tool: call.name ?? "unknown", text: clip(JSON.stringify(call.args ?? {}), MAX_TOOL) });
+	}
 	if (reply) events.push({ ...base, uuid: `gemini:${id}:1`, ts: new Date(ended).toISOString(), kind: "reply", text: clip(reply, MAX_REPLY) });
 	return events;
 }

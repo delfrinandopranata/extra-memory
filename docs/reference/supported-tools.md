@@ -39,7 +39,7 @@ If a tool works or fails for you, please open an issue with its version.
 
 - **Codex CLI** runs a new or changed hook only after you trust it with `/hooks`. Until then nothing is recalled, and
   sessions are stored only when another tool's hook or `client/ingest.ts` runs.
-- **Gemini CLI**: tool calls are not stored, and neither are sessions from before the hooks were installed.
+- **Gemini CLI**: sessions from before the hooks were installed are not stored.
 - **Cursor**: tool calls are not stored, and neither are sessions from before the hooks were installed. In some versions
   Cursor drops what a `sessionStart` hook returns, a
   [known bug](https://forum.cursor.com/t/sessionstart-hook-additional-context-is-never-injected-into-agents-initial-system-context/158452).

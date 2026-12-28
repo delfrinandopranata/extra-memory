@@ -12,6 +12,17 @@ test("a Gemini turn is a prompt, then a reply, without the text of our own hooks
 	expect(geminiEvents(turn)).toMatchObject([{ kind: "prompt", text: "hi", ts: "2025-12-31T23:59:59.999Z", project: "shop" }, { kind: "reply", text: "hello" }]);
 	expect(geminiEvents({ ...turn, prompt_response: "" })).toHaveLength(1);
 });
+test("a Gemini turn has its own tool calls from the session file, once each and between prompt and reply", () => {
+	const call = (id: string, status: string) => ({ id, name: "read_file", args: { file_path: `${id}.txt` }, status, timestamp: "2025-12-31T23:59:50.000Z" });
+	const transcript = [{ sessionId: "s" }, { type: "user", timestamp: "2025-12-31T23:00:00Z", content: [{ text: "before" }] }, { type: "gemini", toolCalls: [call("old", "success")] },
+		{ type: "user", timestamp: "2025-12-31T23:59:40Z", content: [{ text: "hi" }] }, { type: "gemini", content: "", toolCalls: [call("a", "scheduled")] }, { $set: {} },
+		{ type: "gemini", content: "", toolCalls: [call("a", "success")] }, { type: "user", timestamp: "2025-12-31T23:59:55Z", content: [{ functionResponse: { id: "a" } }] }]
+		.map((line) => JSON.stringify(line)).join("\n");
+	const events = geminiEvents(turn, `${transcript}\n{"type":"us`);
+	expect(events).toMatchObject([{ kind: "prompt", ts: "2025-12-31T23:59:40.000Z" }, { kind: "tool", tool: "read_file", text: '{"file_path":"a.txt"}', uuid: "gemini:s:a", ts: "2025-12-31T23:59:50.000Z" }, { kind: "reply" }]);
+	// The key of a prompt does not depend on the file, so a turn sent twice is stored once.
+	expect(events[0].uuid).toBe(geminiEvents(turn)[0].uuid);
+});
 test("events wait in the outbox until the API has them", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "xm-outbox-"));
 	const bodies: any[] = [];
