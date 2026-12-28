@@ -38,7 +38,7 @@ bun cli/main.ts setup
 ```
 
 [Set up your first machine](docs/tutorials/first-machine.md) goes through it step by step. Other machines can then
-[connect to it](docs/how-to/connect-a-box.md) from a Mac.
+[connect to it](docs/how-to/connect-a-box.md).
 
 ```bash
 bun cli/main.ts doctor                 # is memory reachable?

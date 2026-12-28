@@ -7,7 +7,7 @@ everything on one screen.
 |---|---|
 | `doctor` cannot reach the API on the host | Run `bun cli/main.ts setup` again. Then read the log: `~/Library/Logs/com.extra-memory.server.log` on a Mac, `journalctl --user -u extra-memory` on Linux. |
 | The same, with Docker | Start the containers: `docker compose --env-file .secrets.env up -d`. Then read `docker logs extra-memory-api`. |
-| `doctor` cannot reach the API on a box | Check that the Mac is awake. Run `./box-connect.sh <ssh-host>` there again. |
+| `doctor` cannot reach the API on a box | Check that the host is awake. Run `./box-connect.sh <ssh-host>` there again. |
 | `doctor` says the token is refused | With Docker, copy `XM_TOKEN` from the host's `.secrets.env` to `token` in `~/.extra-memory/client.json`. For a box, run `./box-connect.sh <ssh-host>` again. |
 | A new session shows no context | Run `bun cli/main.ts context` in that folder. If it lists sessions, check the [hooks](../reference/hooks.md). |
 | Prompts bring up no past work | Run `doctor`: it names missing hooks. Tools [without hooks](../reference/supported-tools.md) only search when asked. Prompts with fewer than two distinctive words never bring anything up. |

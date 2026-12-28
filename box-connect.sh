@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Connect one box to extra-memory on this Mac.
-#   1. launchd agent com.extra-memory-tunnel.<host>: ssh -R 37791 (memory API),
-#      box loopback -> Mac, own ssh connection (no multiplexing), kept alive
+# Connect one box to extra-memory on this machine, the host.
+#   1. launchd agent com.extra-memory-tunnel.<box>, or systemd user service extra-memory-tunnel-<box>:
+#      ssh -R 37791 (memory API), box loopback -> host, own ssh connection (no multiplexing), kept alive
 #   2. box ~/.extra-memory/client.json {url, token} (mode 600) for the hooks and the MCP server
 #   3. box "cli/main.ts install": connects the AI tools found there
 # Usage: ./box-connect.sh <ssh-host> | --remove <ssh-host>
@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 API_PORT=37791
 usage() {
   cat <<'EOF'
-Connect a Linux box to the memory on this Mac, or remove its tunnel.
+Connect a Linux box to the memory on this machine, or remove its tunnel.
 
 Usage:
   ./box-connect.sh <ssh-host>
@@ -37,18 +37,16 @@ done
 # The name goes into a file name, a launchd label and XML, so only plain host names and ssh aliases.
 [[ "$HOST" =~ ^[A-Za-z0-9_@.-]+$ ]] || fail_usage "not a valid ssh host: $HOST"
 LABEL="com.extra-memory-tunnel.${HOST}"
-PLIST="$HOME/Library/LaunchAgents/${LABEL}.plist"
 # The tunnel of versions before 2.0.0. It uses the same port, so only one of the two can run.
 OLD_LABEL="com.del.claude-extra-mem-tunnel.${HOST}"
-remove_old_tunnel() {
-  launchctl bootout "gui/$(id -u)/${OLD_LABEL}" 2>/dev/null || true
-  rm -f "$HOME/Library/LaunchAgents/${OLD_LABEL}.plist"
-}
+UNIT="extra-memory-tunnel-${HOST}.service"
+# shellcheck source=scripts/user-service.sh
+. scripts/user-service.sh
+MANAGER=$(service_manager)
 
 if $remove; then
-  launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
-  rm -f "$PLIST"
-  remove_old_tunnel
+  if [ "$MANAGER" = systemd ]; then systemd_remove "$UNIT"
+  else launchd_remove "$LABEL"; launchd_remove "$OLD_LABEL"; fi
   echo "tunnel to ${HOST} removed (box config left as it is)"
   exit 0
 fi
@@ -61,34 +59,42 @@ else                           # built-in database
 fi
 [ -n "${XM_TOKEN:-}" ] || { echo "no token found: run extra-memory setup first" >&2; exit 1; }
 
-mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
-cat > "$PLIST" <<EOF
+SSH_ARGS=(-N -o BatchMode=yes -o ControlMaster=no -o ControlPath=none -o ExitOnForwardFailure=yes
+  -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R "127.0.0.1:${API_PORT}:127.0.0.1:${API_PORT}" "$HOST")
+if [ "$MANAGER" = systemd ]; then
+  LOG="journalctl --user -u $UNIT"
+  mkdir -p "$UNITS"
+  cat > "$UNITS/$UNIT" <<EOF
+[Unit]
+Description=extra-memory: tunnel to ${HOST}
+
+[Service]
+ExecStart=$(command -v ssh) ${SSH_ARGS[*]}
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target
+EOF
+  systemd_start "$UNIT"
+else
+  LOG="$HOME/Library/Logs/${LABEL}.log"
+  mkdir -p "$AGENTS" "$HOME/Library/Logs"
+  cat > "$AGENTS/$LABEL.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>${LABEL}</string>
-  <key>ProgramArguments</key><array>
-    <string>/usr/bin/ssh</string><string>-N</string>
-    <string>-o</string><string>BatchMode=yes</string>
-    <string>-o</string><string>ControlMaster=no</string>
-    <string>-o</string><string>ControlPath=none</string>
-    <string>-o</string><string>ExitOnForwardFailure=yes</string>
-    <string>-o</string><string>ServerAliveInterval=30</string>
-    <string>-o</string><string>ServerAliveCountMax=3</string>
-    <string>-R</string><string>127.0.0.1:${API_PORT}:127.0.0.1:${API_PORT}</string>
-    <string>${HOST}</string>
-  </array>
+  <key>ProgramArguments</key><array><string>/usr/bin/ssh</string>$(printf '<string>%s</string>' "${SSH_ARGS[@]}")</array>
   <key>KeepAlive</key><true/>
   <key>RunAtLoad</key><true/>
   <key>ThrottleInterval</key><integer>15</integer>
-  <key>StandardErrorPath</key><string>${HOME}/Library/Logs/${LABEL}.log</string>
+  <key>StandardErrorPath</key><string>$(xml "$LOG")</string>
 </dict></plist>
 EOF
-remove_old_tunnel
-launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
-# bootout returns before the job is gone; bootstrapping too early fails with "5: Input/output error".
-for _ in $(seq 10); do launchctl print "gui/$(id -u)/${LABEL}" >/dev/null 2>&1 || break; sleep 1; done
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+  launchd_remove "$OLD_LABEL"
+  launchd_start "$LABEL"
+fi
 
 # The home folder differs between macOS and Linux, so the repository path is sent relative to it.
 XM_REL="${PWD#"$HOME"/}"
@@ -112,8 +118,8 @@ printf '%s\n' "$XM_TOKEN" \
   | ssh -o BatchMode=yes "$HOST" "API_PORT=${API_PORT} XM_REL=$(printf %q "$XM_REL") bash -c $(printf %q "$REMOTE_SCRIPT")"
 
 for _ in $(seq 20); do
-  ssh -o BatchMode=yes "$HOST" "curl -sf http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1 && { echo "tunnel up: ${HOST} -> Mac memory API"; exit 0; }
+  ssh -o BatchMode=yes "$HOST" "curl -sf http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1 && { echo "tunnel up: ${HOST} -> memory API on this machine"; exit 0; }
   sleep 2
 done
-echo "tunnel NOT up after 40 s: see ~/Library/Logs/${LABEL}.log" >&2
+echo "tunnel NOT up after 40 s: see ${LOG}" >&2
 exit 1

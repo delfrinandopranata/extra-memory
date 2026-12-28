@@ -19,7 +19,7 @@ Each item has a phase, an area and a time.
 | Tested support for Cursor, VS Code, Zed, Claude Desktop and opencode, next to Claude Code, Codex, Copilot and Gemini CLI | In progress | Clients | Q1 2027 |
 | Sessions of tools without hooks are stored without asking the AI | Exploring | Clients | Q2 2027 |
 | The MCP release planned for 30 March 2027 | Exploring | MCP | Q2 2027 |
-| Connect other machines from a Linux host | Exploring | Setup | Q3 2027 |
+| Connect other machines from a Linux host | Shipped | Setup | 2.8.0 |
 | Draft of a public memory file format, starting from the export file | Exploring | Data | Q4 2027 |
 
 ## 2028 to 2036

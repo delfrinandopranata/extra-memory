@@ -16,12 +16,10 @@ if [ -n "$PASSWORD_FILE" ]; then
   case "$PASSWORD_FILE" in /*) ;; *) echo "XM_BACKUP_PASSWORD_FILE must be a full path, not $PASSWORD_FILE" >&2; exit 2 ;; esac
 fi
 LABEL="com.extra-memory-backup"
-PLIST="$HOME/Library/LaunchAgents/${LABEL}.plist"
 OLD_LABEL="com.del.claude-extra-mem-backup"   # before 2.0.0
-remove_old_schedule() {
-  launchctl bootout "gui/$(id -u)/${OLD_LABEL}" 2>/dev/null || true
-  rm -f "$HOME/Library/LaunchAgents/${OLD_LABEL}.plist"
-}
+UNIT="extra-memory-backup"
+# shellcheck source=scripts/user-service.sh
+. scripts/user-service.sh
 
 usage() {
   cat <<EOF
@@ -29,7 +27,7 @@ Back up the extra-memory database of the Docker setup and keep the newest $KEEP 
 
 Usage:
   ./backup.sh               Back up now
-  ./backup.sh --schedule    Back up every day at 03:17 (macOS)
+  ./backup.sh --schedule    Back up every day at 03:17
   ./backup.sh --unschedule  Stop the daily backup
 
 Backups go to $DIR.
@@ -38,15 +36,45 @@ Set XM_BACKUP_PASSWORD_FILE to the full path of a file with a password to encryp
 All of them can be set here or in .secrets.env.
 EOF
 }
-xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
-need_launchd() { command -v launchctl >/dev/null || { echo "the schedule needs macOS (launchctl was not found)" >&2; exit 1; }; }
-
 schedule() {
-  need_launchd
+  local manager; manager=$(service_manager)
   case "$DIR" in /*) ;; *) echo "XM_BACKUP_DIR must be a full path, not $DIR" >&2; exit 2 ;; esac
-  mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+  if [ "$manager" = systemd ]; then schedule_systemd; else schedule_launchd; fi
+}
+schedule_systemd() {
+  mkdir -p "$UNITS"
+  cat > "$UNITS/$UNIT.service" <<EOF
+[Unit]
+Description=extra-memory: back up the database
+
+[Service]
+Type=oneshot
+WorkingDirectory=$(printf '%s' "$PWD" | sed 's/%/%%/g')
+Environment=$(unit_word "PATH=$(dirname "$(command -v docker || echo /usr/bin/docker)"):/usr/local/bin:/usr/bin:/bin")
+Environment=$(unit_word "XM_BACKUP_DIR=$DIR")
+$([ -z "$keep_from_env" ] || echo "Environment=$(unit_word "XM_BACKUP_KEEP=$KEEP")")
+$([ -z "$password_from_env" ] || echo "Environment=$(unit_word "XM_BACKUP_PASSWORD_FILE=$PASSWORD_FILE")")
+ExecStart=/bin/bash backup.sh
+EOF
+  # Persistent: a time that passed while the machine was off is made up for.
+  cat > "$UNITS/$UNIT.timer" <<EOF
+[Unit]
+Description=extra-memory: daily backup
+
+[Timer]
+OnCalendar=*-*-* 03:17:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+  systemd_start "$UNIT.timer"
+  echo "daily backup at 03:17 to $DIR (log: journalctl --user -u $UNIT)"
+}
+schedule_launchd() {
+  mkdir -p "$AGENTS" "$HOME/Library/Logs"
   # launchd starts jobs with a bare PATH, which does not hold docker.
-  cat > "$PLIST" <<EOF
+  cat > "$AGENTS/$LABEL.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -63,18 +91,14 @@ $([ -z "$password_from_env" ] || printf '    <key>XM_BACKUP_PASSWORD_FILE</key><
   <key>StandardErrorPath</key><string>$(xml "$HOME/Library/Logs/${LABEL}.log")</string>
 </dict></plist>
 EOF
-  remove_old_schedule
-  launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
-  # bootout returns before the job is gone; bootstrapping too early fails.
-  for _ in $(seq 10); do launchctl print "gui/$(id -u)/${LABEL}" >/dev/null 2>&1 || break; sleep 1; done
-  launchctl bootstrap "gui/$(id -u)" "$PLIST"
+  launchd_remove "$OLD_LABEL"
+  launchd_start "$LABEL"
   echo "daily backup at 03:17 to $DIR (log: ~/Library/Logs/${LABEL}.log)"
 }
 unschedule() {
-  need_launchd
-  remove_old_schedule
-  launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
-  rm -f "$PLIST"
+  local manager; manager=$(service_manager)
+  if [ "$manager" = systemd ]; then systemd_remove "$UNIT.timer" "$UNIT.service"
+  else launchd_remove "$OLD_LABEL"; launchd_remove "$LABEL"; fi
   echo "daily backup stopped (existing backups are kept)"
 }
 

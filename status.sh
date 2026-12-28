@@ -29,3 +29,8 @@ for p in "$HOME"/Library/LaunchAgents/com.extra-memory-tunnel.*.plist "$HOME"/Li
   state=$(launchctl print "gui/$(id -u)/$label" 2>/dev/null | awk '/^\tstate =/{print $3; exit}')
   echo "${label#*-tunnel.}: ${state:-not loaded}"
 done
+for unit in "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/extra-memory-tunnel-*.service; do
+  [ -e "$unit" ] || continue
+  name=$(basename "$unit" .service)
+  echo "${name#extra-memory-tunnel-}: $(systemctl --user is-active "$name")"
+done

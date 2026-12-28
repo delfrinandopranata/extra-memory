@@ -109,6 +109,37 @@ jobs:
           docker exec -i -e PGPASSWORD="$PG_PASSWORD" extra-memory-pg pg_restore -U cm -d claude_mem --clean --if-exists < "$RUNNER_TEMP/restore.dump"
           find second
           if find third; then echo "the restore did not replace the database"; exit 1; fi
+      - name: Use this machine as a Linux host with systemd, and a container as the box
+        run: |
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 20); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
+
+          XM_BACKUP_DIR="$RUNNER_TEMP/daily 100%" ./backup.sh --schedule
+          systemctl --user list-timers | grep extra-memory-backup
+          systemctl --user start extra-memory-backup.service
+          ls "$RUNNER_TEMP/daily 100%"/*.dump
+          ./backup.sh --unschedule
+          if systemctl --user list-timers | grep extra-memory-backup; then echo "the timer is still there"; exit 1; fi
+
+          mkdir -p ~/.ssh
+          ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/box
+          docker build -q -t box - <<'EOF'
+          FROM oven/bun:1.4-debian
+          RUN apt-get update -q && apt-get install -qy openssh-server jq curl && mkdir -p /run/sshd /root/.ssh /root/.cursor
+          CMD ["/usr/sbin/sshd", "-D", "-e"]
+          EOF
+          docker run -d --name box -p 127.0.0.1:2222:22 -v "$PWD:/root/${PWD#"$HOME"/}:ro" box
+          docker exec -i box sh -c 'cat > /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys' < ~/.ssh/box.pub
+          printf 'Host box\n  HostName 127.0.0.1\n  Port 2222\n  User root\n  IdentityFile ~/.ssh/box\n  StrictHostKeyChecking accept-new\n' >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          for _ in $(seq 20); do ssh -o BatchMode=yes box true && break; sleep 1; done
+
+          ./box-connect.sh box
+          ssh box "cd '${PWD#"$HOME"/}' && bun cli/main.ts search docker --project '*'" | grep "second docker"
+          ./status.sh | grep "box: active"
+          ./box-connect.sh --remove box
+          if ssh box "curl -sf http://127.0.0.1:37791/health"; then echo "the tunnel is still up"; exit 1; fi
       - name: Logs
         if: failure()
         run: docker compose --env-file .secrets.env logs
