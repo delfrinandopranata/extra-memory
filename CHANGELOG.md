@@ -3,7 +3,11 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
-## 2.11.2
+## 2.12.0
+
+### Added
+
+- `extra-memory demo` shows saving, finding and removing with made-up text, in a temporary folder that it removes.
 
 ### Fixed
 
