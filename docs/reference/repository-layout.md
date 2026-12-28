@@ -9,6 +9,7 @@
 | `client/opencode.ts` | Plugin of opencode |
 | `cli/backups.ts` | Finds the newest backup, for `doctor` |
 | `cli/recap.ts` | What was done on each day, as Markdown |
+| `cli/demo.ts` | The demo, in a temporary database |
 | `client/outbox.ts` | Keeps turns of Gemini CLI, Cursor and opencode until they are sent |
 | `client/hook.ts` | Hooks of Claude Code, Codex CLI, Copilot CLI, Gemini CLI and Cursor |
 | `client/recall.ts` | Picks a prompt's words, builds the queries and ranks the matches |

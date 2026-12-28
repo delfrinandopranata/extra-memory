@@ -74,13 +74,13 @@ const FTS_COLUMN = String.raw`tsvector GENERATED ALWAYS AS (to_tsvector('simple'
 	|| CASE WHEN text ~ '[/\\]|\w:\d' THEN ' ' || translate(left(text, 100000), '/\:', '   ') ELSE '' END)) STORED`;
 
 /** Creates or upgrades the xm schema. Rebuilding the full-text column rewrites xm.events once (minutes on a large table). */
-export async function migrateXm(sql: Db): Promise<void> {
+export async function migrateXm(sql: Db, log: (message: string) => void = console.log): Promise<void> {
 	await sql.unsafe(XM_SCHEMA);
 	await sql.begin(async (tx) => {
 		const [row] = await tx`SELECT col_description(attrelid, attnum) AS version FROM pg_attribute
 			WHERE attrelid = 'xm.events'::regclass AND attname = 'fts' AND NOT attisdropped`;
 		if (row?.version === FTS_VERSION) return;
-		console.log(`xm: building full-text column ${FTS_VERSION}`);
+		log(`xm: building full-text column ${FTS_VERSION}`);
 		// Dropping the column also drops its index. All in one transaction: a crash leaves the old column in place.
 		await tx.unsafe(`ALTER TABLE xm.events DROP COLUMN IF EXISTS fts, ADD COLUMN fts ${FTS_COLUMN};
 			CREATE INDEX events_fts ON xm.events USING GIN (fts);
