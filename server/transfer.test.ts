@@ -76,9 +76,56 @@ describe.each(databases)("export and import on %s", (name, open) => {
 		expect(names[0]).toBe("extra-memory-20260103T000000Z.jsonl.gz");
 		await dailyBackup(sql, folder, day + 9 * 86_400_000, 2);
 		expect((await readdir(folder)).sort()).toEqual(["extra-memory-20260109T000000Z.jsonl.gz", "extra-memory-20260110T000000Z.jsonl.gz", "mine.txt"]);
+		// An unreadable password stops the backup. It must not be written in the open, nor delete an older one.
+		await expect(dailyBackup(sql, folder, day + 10 * 86_400_000, 2, join(dir, "no-password"))).rejects.toThrow("password file");
+		expect(await readdir(folder)).toHaveLength(3);
+		await Bun.write(join(dir, "daily-password"), "correct horse battery");
+		await dailyBackup(sql, folder, day + 10 * 86_400_000, 2, join(dir, "daily-password"));
+		expect((await readdir(folder)).sort()).toEqual(["extra-memory-20260110T000000Z.jsonl.gz", "extra-memory-20260111T000000Z.jsonl.gz.enc", "mine.txt"]);
 	}, 20_000);
 });
 
+test("an encrypted export needs its password, and any change is an error", async () => {
+	const file = join(dir, "secret.enc"), password = join(dir, "password"), wrong = join(dir, "wrong");
+	await Bun.write(password, "correct horse battery\n");
+	await Bun.write(wrong, "another password");
+	const ids = Array.from({ length: 10_000 }, () => ({ session_id: crypto.randomUUID() }));
+	await writeExport(file, async (part) => ({ rows: part === "deleted" ? ids : [], next: null }), [], "correct horse battery");
+	const read = async (path: string, passwordFile?: string) => (await Array.fromAsync(readExport(path, passwordFile))).flatMap(({ rows }) => rows as unknown[]);
+	expect(await read(file, password)).toEqual(ids);
+	await expect(read(file)).rejects.toThrow("--password-file");
+	await expect(read(file, wrong)).rejects.toThrow("wrong password");
+	await expect(read(file, join(dir, "none"))).rejects.toThrow("Cannot read the password file");
+	const bytes = await Bun.file(file).bytes(), chunk = 65_536 + 16, head = 24;
+	expect(bytes.length).toBeGreaterThan(head + 2 * chunk);
+	const changed = { cut: bytes.slice(0, head + chunk), flipped: bytes.with(head + chunk + 5, bytes[head + chunk + 5] ^ 1),
+		swapped: Buffer.concat([bytes.slice(0, head), bytes.slice(head + chunk, head + 2 * chunk), bytes.slice(head, head + chunk), bytes.slice(head + 2 * chunk)]) };
+	for (const [name, content] of Object.entries(changed)) {
+		await Bun.write(join(dir, name), content);
+		await expect(read(join(dir, name), password)).rejects.toThrow("the file was changed");
+	}
+}, 30_000);
+test("encryption keeps every length whole, also as a filter", async () => {
+	const password = join(dir, "filter-password");
+	await Bun.write(password, "correct horse battery\n");
+	const filter = async (mode: string, input: Uint8Array, env: Record<string, string>) => {
+		const proc = Bun.spawn([process.execPath, join(import.meta.dir, "encrypt.ts"), mode], { env, stdin: input, stdout: "pipe", stderr: "pipe" });
+		const [out, err, code] = await Promise.all([new Response(proc.stdout).bytes(), new Response(proc.stderr).text(), proc.exited]);
+		return { out, err, code };
+	};
+	for (const length of [0, 1, 65_536, 65_537, 300_000]) {
+		const input = crypto.getRandomValues(new Uint8Array(Math.min(length, 65_536))), data = Buffer.concat(Array(Math.ceil(length / 65_536)).fill(input)).subarray(0, length);
+		// The container gets the password itself, the host reads the file.
+		const closed = await filter("encrypt", data, { XM_BACKUP_PASSWORD: "correct horse battery" });
+		expect(closed).toMatchObject({ code: 0, err: "" });
+		const opened = await filter("decrypt", closed.out, { XM_BACKUP_PASSWORD_FILE: password });
+		expect(opened).toMatchObject({ code: 0, err: "" });
+		expect(Buffer.from(opened.out).equals(data)).toBe(true);
+	}
+	expect(await filter("encrypt", Buffer.from("x"), { XM_BACKUP_PASSWORD: "short" })).toMatchObject({ code: 1, err: expect.stringContaining("at least 12") });
+	expect(await filter("encrypt", Buffer.from("x"), {})).toMatchObject({ code: 1, err: expect.stringContaining("not set") });
+	expect(await filter("decrypt", Buffer.from("x"), { XM_BACKUP_PASSWORD_FILE: password })).toMatchObject({ code: 1, err: expect.stringContaining("not a file") });
+}, 60_000);
 test("a wrong number of backups to keep is refused", () => {
 	expect([backupsToKeep(undefined), backupsToKeep(""), backupsToKeep("3")]).toEqual([7, 7, 3]);
 	for (const wrong of ["0", "-1", "2.5", "all"]) expect(() => backupsToKeep(wrong)).toThrow("XM_BACKUP_KEEP");

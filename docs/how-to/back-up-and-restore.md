@@ -9,7 +9,7 @@ example on another disk:
 bun cli/main.ts export /Volumes/disk/memory.jsonl.gz
 ```
 
-Anyone who has the file can read your memory: it is not encrypted.
+Anyone who has the file can read your memory, unless you [encrypt it](#encrypt-backups).
 
 To restore, read a file into a memory. It adds what is missing and changes nothing else, so it is safe to repeat:
 
@@ -22,6 +22,31 @@ setup and updates keep these settings:
 
 ```bash
 XM_BACKUP_DIR=<full path> XM_BACKUP_KEEP=3 bun cli/main.ts setup
+```
+
+## Encrypt backups
+
+Do this when the backup folder is synced to a cloud, or is on a disk that others can reach. Make a file with a password:
+
+```bash
+(umask 077; openssl rand -base64 32 > ~/.extra-memory/backup-password)
+```
+
+**Keep a copy of the password somewhere else, such as in a password manager. Without it nobody can read the backups.**
+
+Then encrypt the daily backups. Backups that exist already are not changed:
+
+- Without Docker, run setup once:
+  `XM_BACKUP_PASSWORD_FILE=~/.extra-memory/backup-password bun cli/main.ts setup`
+- With Docker, add `XM_BACKUP_PASSWORD_FILE=<full path>` to `.secrets.env`.
+
+If the password file cannot be read, no backup is made. It is never written without encryption instead.
+
+To encrypt a single copy, and to read an encrypted file:
+
+```bash
+bun cli/main.ts export --password-file ~/.extra-memory/backup-password
+bun cli/main.ts import --password-file ~/.extra-memory/backup-password <file>.jsonl.gz.enc
 ```
 
 ## With Docker
@@ -65,4 +90,10 @@ backup deletes the oldest one above that number.
 . ./.secrets.env
 docker exec -i -e PGPASSWORD="$PG_PASSWORD" extra-memory-pg \
   pg_restore -U cm -d claude_mem --clean --if-exists < <file>.dump
+```
+
+Decrypt an encrypted backup first, and delete the readable copy afterwards. If this prints an error, do not use the copy:
+
+```bash
+XM_BACKUP_PASSWORD_FILE=~/.extra-memory/backup-password bun server/encrypt.ts decrypt < <file>.dump.enc > <file>.dump
 ```

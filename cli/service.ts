@@ -2,8 +2,9 @@
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { api, loadConfig, STATE_DIR, type ClientConfig } from "../client/common";
+import { passwordFrom } from "../server/encrypt";
 import { backupsToKeep } from "../server/transfer";
 import { CLIENTS, install, run } from "./install";
 
@@ -21,7 +22,7 @@ const unXml = (s: string) => s.replaceAll("&lt;", "<").replaceAll("&gt;", ">").r
 const unitWord = (s: string) => `"${s.replace(/["\\]/g, "\\$&").replaceAll("%", "%%").replaceAll("$", "$$$$")}"`;
 
 /** Settings that the memory itself needs. The service file holds them, because it starts without the shell's variables. */
-const SETTINGS = ["XM_BACKUP_DIR", "XM_BACKUP_KEEP"];
+const SETTINGS = ["XM_BACKUP_DIR", "XM_BACKUP_KEEP", "XM_BACKUP_PASSWORD_FILE"];
 type Env = Record<string, string>;
 
 export const launchdPlist = (command: string[], log: string, env: Env = {}) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -111,13 +112,18 @@ export async function serve(): Promise<void> {
 	const keep = backupsToKeep(process.env.XM_BACKUP_KEEP);
 	await installPackages();
 	const { serveBuiltIn } = await import("../server/main");
-	await serveBuiltIn({ dir: DATABASE, backups: BACKUPS, keep, token: config.token, port: Number(port) });
+	await serveBuiltIn({ dir: DATABASE, backups: BACKUPS, keep, passwordFile: process.env.XM_BACKUP_PASSWORD_FILE || undefined, token: config.token, port: Number(port) });
 }
 
 type Result = { data: { ok: boolean; [key: string]: unknown }; text: string };
 
 export async function setup(dryRun: boolean): Promise<Result> {
 	backupsToKeep(process.env.XM_BACKUP_KEEP);
+	const passwordFile = process.env.XM_BACKUP_PASSWORD_FILE;
+	if (passwordFile) {
+		if (!isAbsolute(passwordFile)) throw new Error(`XM_BACKUP_PASSWORD_FILE must be a full path, not ${passwordFile}`);
+		await passwordFrom(passwordFile);
+	}
 	const file = join(STATE_DIR, "client.json");
 	const before = existsSync(file) ? await loadConfig() : null;
 	const connect = async (lines: string[]): Promise<Result> => {
@@ -158,7 +164,8 @@ export async function setup(dryRun: boolean): Promise<Result> {
 		if (i === 60) throw new Error(`The memory does not answer after a minute. See its log: ${background.log}`);
 		await Bun.sleep(1000);
 	}
-	return connect([`The memory runs at ${config.url}, now and after every login. Its data is in ${DATABASE}`, `A backup is made every day in ${settingsIn(background.content).XM_BACKUP_DIR ?? BACKUPS}`]);
+	const used = settingsIn(background.content);
+	return connect([`The memory runs at ${config.url}, now and after every login. Its data is in ${DATABASE}`, `${used.XM_BACKUP_PASSWORD_FILE ? "An encrypted backup" : "A backup"} is made every day in ${used.XM_BACKUP_DIR ?? BACKUPS}`]);
 }
 
 /** Stops the background memory for good. Its data stays. */

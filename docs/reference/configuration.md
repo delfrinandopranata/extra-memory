@@ -10,6 +10,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | `XM_TOKEN` | Token of the memory API |
 | `XM_BACKUP_DIR` | Optional. Where `backup.sh` keeps backups |
 | `XM_BACKUP_KEEP` | Optional. How many backups `backup.sh` keeps. Default 7 |
+| `XM_BACKUP_PASSWORD_FILE` | Optional. Full path of the password file with which `backup.sh` encrypts |
 | `XM_PG_VOLUME`, `XM_PG_VOLUME_EXTERNAL` | Written by the upgrade from claude-extra-mem: keep using its database volume |
 
 ## Client: `~/.extra-memory/`
@@ -33,6 +34,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `XM_URL` and `XM_TOKEN` | Used instead of `client.json` when both are set. Codex CLI and Gemini CLI do not pass them on to the MCP server |
 | `XM_BACKUP_DIR` | Where backups go. Read by `setup`, `serve` and `backup.sh`. For `backup.sh` it can also be set in `.secrets.env`. Default `~/.extra-memory/backups` |
 | `XM_BACKUP_KEEP` | How many backups to keep, from 1 to 9999. Read in the same places. Default 7 |
+| `XM_BACKUP_PASSWORD_FILE` | Full path of a file with a password of at least 12 characters. Encrypts backups, and files of `export`. Read in the same places, and by `export` and `import` |
 | `XM_PORT` | The port of a memory that `setup` creates. Default 37791. The first run writes it to `client.json` |
 | `CLAUDE_CONFIG_DIR` | Where the account label is read from (`.claude.json` in that folder), and which Claude Code `install` connects |
 | `CODEX_HOME` | Where Codex CLI keeps its hooks and sessions. Default `~/.codex` |

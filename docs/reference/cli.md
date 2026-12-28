@@ -144,11 +144,16 @@ its name, in the current folder.
 | Flag | Meaning |
 |---|---|
 | `-f`, `--force` | Replace the file if it exists |
+| `--password-file <file>` | Encrypt with the password in this file. Default: the file in `XM_BACKUP_PASSWORD_FILE`, if that is set |
 
 ## import
 
 `extra-memory import <file>` adds the content of an exported file. What is already there is not added again, and deleted
 sessions stay deleted.
+
+| Flag | Meaning |
+|---|---|
+| `--password-file <file>` | The file with the password, for an encrypted file. Default: the file in `XM_BACKUP_PASSWORD_FILE` |
 
 ## install
 
@@ -180,12 +185,13 @@ missing hooks of an AI tool or an outdated memory API.
 
 ## Scripts
 
-Each one prints its usage with `--help`.
+Each one except `encrypt.ts` prints its usage with `--help`.
 
 | Script | Purpose |
 |---|---|
 | `bun client/ingest.ts` | Store sessions of Claude Code, Codex CLI and Copilot CLI by hand |
 | `./status.sh` | Docker setup: health of the host on one screen |
 | `./backup.sh` | Docker setup: back up the database, or schedule that with `--schedule` |
+| `bun server/encrypt.ts` | Encrypt or decrypt a file, such as an encrypted backup of `backup.sh` |
 | `./box-connect.sh` | Connect or disconnect a box |
 | `./scripts/upgrade-from-claude-extra-mem.sh` | Move an installation of claude-extra-mem 1.x |

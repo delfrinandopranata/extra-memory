@@ -35,6 +35,7 @@ const OPTIONS = {
 	"dry-run": { type: "boolean" },
 	force: { type: "boolean", short: "f" },
 	remove: { type: "boolean" },
+	"password-file": { type: "string" },
 } as const;
 type Flag = keyof typeof OPTIONS;
 type Values = { [K in Flag]?: (typeof OPTIONS)[K]["type"] extends "boolean" ? boolean : string };
@@ -94,6 +95,9 @@ function renderLists(lists: List[]): string[] {
 		return [`${l.list}${state ? ` (${state})` : ""}`, ...l.items.map((i) => `  [${i.status ?? "todo"}] ${oneLine(String(i.task), 160)}`)];
 	});
 }
+
+/** An empty variable counts as not set. */
+const passwordFile = (values: Values) => values["password-file"] ?? (process.env.XM_BACKUP_PASSWORD_FILE || undefined);
 
 export const COMMANDS: Record<string, Command> = {
 	search: {
@@ -273,18 +277,18 @@ export const COMMANDS: Record<string, Command> = {
 	export: {
 		summary: "Save the whole memory to one file",
 		usage: "export [file]",
-		examples: ["export", "export ~/memory.jsonl.gz"],
-		flags: { force: "Replace the file if it exists" },
+		examples: ["export", "export ~/memory.jsonl.gz", "export --password-file ~/memory-password"],
+		flags: { force: "Replace the file if it exists", "password-file": "Encrypt with the password in this file" },
 		args: [0, 1],
-		run: (config, [file = exportName()], values) => exportTo(config, file, values.force === true),
+		run: (config, [file], values) => exportTo(config, file ?? `${exportName()}${passwordFile(values) ? ".enc" : ""}`, values.force === true, passwordFile(values)),
 	},
 	import: {
 		summary: "Add the content of an exported file to the memory",
 		usage: "import <file>",
 		examples: ["import extra-memory-20261228T100000Z.jsonl.gz"],
-		flags: {},
+		flags: { "password-file": "The password of an encrypted file is in this file" },
 		args: [1, 1],
-		run: (config, [file]) => importFrom(config, file),
+		run: (config, [file], values) => importFrom(config, file, passwordFile(values)),
 	},
 	install: {
 		summary: "Connect the AI tools on this machine to the memory",

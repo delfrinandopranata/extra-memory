@@ -1,16 +1,17 @@
 /**
  * Export and import of the whole memory. The file is gzipped JSON lines: a head with the
  * folders that hold projects, deleted session ids, list entries,
- * events, and an end line with the counts. Sessions are not in it: the API builds them from the events.
+ * events, and an end line with the counts. With a password it is encrypted as a whole. Sessions are not in it: the API builds them from the events.
  */
 import { createReadStream, createWriteStream } from "node:fs";
-import { chmod, mkdir, readdir, rename, unlink } from "node:fs/promises";
+import { chmod, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 import type { Db } from "./db";
+import { decrypt, encrypt, isEncrypted, passwordFrom } from "./encrypt";
 
 const PAGE = 1000;
 export const PARTS = ["deleted", "lists", "events"] as const;
@@ -30,7 +31,7 @@ export async function exportPage(sql: Db, part: Part, after: string | null): Pro
 }
 
 /** Writes a complete file or none: it appears under its name only when it is finished. */
-export async function writeExport(file: string, page: (part: Part, after: string | null) => Promise<Page>, projectFolders: string[] = []): Promise<Counts> {
+export async function writeExport(file: string, page: (part: Part, after: string | null) => Promise<Page>, projectFolders: string[] = [], password?: string): Promise<Counts> {
 	const counts: Counts = { deleted: 0, lists: 0, events: 0 };
 	async function* lines() {
 		yield `${JSON.stringify({ format: "extra-memory", version: 1, created: new Date().toISOString(), project_folders: projectFolders })}\n`;
@@ -47,17 +48,27 @@ export async function writeExport(file: string, page: (part: Part, after: string
 	}
 	const partial = `${file}.partial`;
 	try {
-		await pipeline(Readable.from(lines()), createGzip(), createWriteStream(partial, { mode: 0o600 }));
+		const text = Readable.from(lines()), zip = createGzip(), out = createWriteStream(partial, { mode: 0o600 });
+		if (password === undefined) await pipeline(text, zip, out);
+		else await pipeline(text, zip, (source: AsyncIterable<Uint8Array>) => encrypt(source, password), out);
 		await chmod(partial, 0o600);
 		await rename(partial, file);
 	} catch (error) { await unlink(partial).catch(() => {}); throw error; }
 	return counts;
 }
 
+async function startOf(file: string): Promise<Uint8Array> {
+	const handle = await open(file);
+	try { return (await handle.read(Buffer.alloc(8), 0, 8, 0)).buffer; } finally { await handle.close(); }
+}
+
 /** Reads a file of writeExport in batches of one part. Throws when the file is something else or was cut short. */
-export async function* readExport(file: string): AsyncGenerator<{ part: Part; rows: Record<string, unknown>[] } | { part: "project_folders"; rows: string[] }> {
+export async function* readExport(file: string, passwordFile?: string): AsyncGenerator<{ part: Part; rows: Record<string, unknown>[] } | { part: "project_folders"; rows: string[] }> {
+	const encrypted = isEncrypted(await startOf(file));
+	if (encrypted && !passwordFile) throw new Error("the file is encrypted. Name the file that holds its password with --password-file");
+	const password = encrypted ? await passwordFrom(passwordFile!) : "";
 	const source = createReadStream(file), gunzip = createGunzip();
-	const reading = pipeline(source, gunzip);
+	const reading = encrypted ? pipeline(source, (data: AsyncIterable<Uint8Array>) => decrypt(data, password), gunzip) : pipeline(source, gunzip);
 	reading.catch(() => {}); // reported below, after the lines that could still be read
 	let first = true, ended = false, part: Part | null = null, rows: Record<string, unknown>[] = [], size = 0;
 	for await (const line of createInterface({ input: gunzip, crlfDelay: Number.POSITIVE_INFINITY })) {
@@ -106,24 +117,25 @@ export function backupsToKeep(value: string | undefined): number {
 	if (!/^[1-9]\d{0,3}$/.test(value)) throw new Error(`XM_BACKUP_KEEP must be a whole number from 1 to 9999, not "${value}"`);
 	return Number(value);
 }
-const NAME = /^extra-memory-\d{8}T\d{6}Z\.jsonl\.gz$/;
+const NAME = /^extra-memory-\d{8}T\d{6}Z\.jsonl\.gz(\.enc)?$/;
 const DAY = 86_400_000;
 const backupName = (time: number) => `extra-memory-${new Date(time).toISOString().replace(/[-:]|\.\d+/g, "")}.jsonl.gz`;
 
 /**
  * Makes a backup unless the newest one is under a day old, and keeps the newest ones. Null when none was due
- * or the memory is empty.
+ * or the memory is empty. With a password file the backup is encrypted, or fails: it is never written in the open instead.
  */
-export async function dailyBackup(sql: Db, dir: string, now = Date.now(), keep = KEEP): Promise<string | null> {
+export async function dailyBackup(sql: Db, dir: string, now = Date.now(), keep = KEEP, passwordFile?: string): Promise<string | null> {
 	await mkdir(dir, { recursive: true, mode: 0o700 });
 	const old = (await readdir(dir)).filter((name) => NAME.test(name)).sort();
 	if (old.length > 0 && old[old.length - 1] > backupName(now - DAY)) return null;
 	// An empty memory is a new one, or one that lost its data: its backups must not push out the good ones.
 	const [{ filled }] = await sql`SELECT EXISTS (SELECT 1 FROM xm.events) OR EXISTS (SELECT 1 FROM xm.work_state) AS filled`;
 	if (!filled) return null;
-	const file = join(dir, backupName(now));
+	const password = passwordFile ? await passwordFrom(passwordFile) : undefined;
+	const file = join(dir, `${backupName(now)}${password === undefined ? "" : ".enc"}`);
 	const [folders] = await sql`SELECT value FROM xm.settings WHERE key = 'project_folders'`;
-	await writeExport(file, (part, after) => exportPage(sql, part, after), folders?.value);
+	await writeExport(file, (part, after) => exportPage(sql, part, after), folders?.value, password);
 	for (const name of old.slice(0, Math.max(0, old.length + 1 - keep))) await unlink(join(dir, name));
 	return file;
 }

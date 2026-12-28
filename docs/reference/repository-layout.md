@@ -17,6 +17,7 @@
 | `server/project.ts` | Which project a folder belongs to |
 | `server/db.ts` | Opens the built-in database or a Postgres server |
 | `server/transfer.ts` | Export, import and the daily backup |
+| `server/encrypt.ts` | Encrypts exports and backups with a password |
 | `server/redact.ts` | Removes known secrets before text is stored |
 | `compose.yml` | Postgres and memory API containers, for the Docker setup |
 | `box-connect.sh`, `backup.sh`, `status.sh` | Scripts for the host |
