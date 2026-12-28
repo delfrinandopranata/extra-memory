@@ -200,7 +200,8 @@ changed files of the repository yourself.
 
 `extra-memory doctor` checks that the memory API answers, that it accepts this machine's token, and that its
 database works. It also shows the newest session stored from this machine, and lines that start with `Problem:` for
-missing hooks of an AI tool or an outdated memory API.
+missing hooks of an AI tool or an outdated memory API. On the machine that runs the memory it also shows the newest
+backup, and reports a problem when there is none or it is 2 days old or more.
 
 ## Scripts
 

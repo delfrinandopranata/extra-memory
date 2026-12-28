@@ -24,6 +24,8 @@ setup and updates keep these settings:
 XM_BACKUP_DIR=<full path> XM_BACKUP_KEEP=3 bun cli/main.ts setup
 ```
 
+To see when the last backup was made, run `bun cli/main.ts doctor`. It reports a problem after 2 days without one.
+
 ## Encrypt backups
 
 Do this when the backup folder is synced to a cloud, or is on a disk that others can reach. Make a file with a password:
