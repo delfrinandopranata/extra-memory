@@ -138,7 +138,7 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 			RETURNING session_id, ts, kind, text, project, cwd, machine, account, client`;
 		// Session rows are folded from only the newly inserted events, so re-ingesting never double counts.
 		await tx`INSERT INTO xm.sessions AS s (session_id, project, cwd, machine, account, client, first_ts, last_ts, first_prompt, last_reply, last_reply_ts, events)
-			SELECT session_id, min(project), min(cwd), min(machine), min(account), min(client), min(ts), max(ts),
+			SELECT session_id, (array_agg(project ORDER BY ts))[1], (array_agg(cwd ORDER BY ts) FILTER (WHERE cwd IS NOT NULL))[1], min(machine), min(account), min(client), min(ts), max(ts),
 				left((array_agg(text ORDER BY ts) FILTER (WHERE kind = 'prompt'))[1], 2000),
 				left((array_agg(text ORDER BY ts DESC) FILTER (WHERE kind = 'reply'))[1], 4000),
 				max(ts) FILTER (WHERE kind = 'reply'), count(*)
@@ -146,6 +146,9 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 				text text, project text, cwd text, machine text, account text, client text)
 			GROUP BY session_id
 			ON CONFLICT (session_id) DO UPDATE SET
+				-- A session belongs to the project in which it began, also when an import brings its events in another order.
+				project = CASE WHEN EXCLUDED.first_ts < s.first_ts THEN EXCLUDED.project ELSE s.project END,
+				cwd = CASE WHEN EXCLUDED.first_ts < s.first_ts THEN coalesce(EXCLUDED.cwd, s.cwd) ELSE coalesce(s.cwd, EXCLUDED.cwd) END,
 				first_ts = least(s.first_ts, EXCLUDED.first_ts), last_ts = greatest(s.last_ts, EXCLUDED.last_ts),
 				first_prompt = CASE WHEN EXCLUDED.first_ts < s.first_ts OR s.first_prompt IS NULL
 					THEN coalesce(EXCLUDED.first_prompt, s.first_prompt) ELSE s.first_prompt END,
