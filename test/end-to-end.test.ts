@@ -61,7 +61,7 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		expect((await run(["cli/main.ts", "doctor"])).code).toBe(0);
 	}, 20_000);
 
-	test("Codex sessions, and turns of Gemini and opencode, are stored, and come back as context in each tool's own format", async () => {
+	test("Codex sessions, and turns of Gemini, Cursor and opencode, are stored, and come back as context in each tool's own format", async () => {
 		const [codex, gemini] = [`codex${word}`, `gemini${word}`];
 		const line = (type: string, payload: object) => JSON.stringify({ timestamp: new Date().toISOString(), type, payload });
 		await Bun.write(join(home, `.codex/sessions/2026/01/01/rollout-${word}.jsonl`), `${[
@@ -86,6 +86,14 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 			found = (await run(["cli/main.ts", "search", word, "--project", "multi"])).out;
 		}
 		expect(found).toContain(`(opencode)  multi  prompt\n  opencode question ${word}\n`);
+		const cursor = { cwd: undefined, conversation_id: `cur${word}`, generation_id: "g", workspace_roots: ["/home/u/multi"] };
+		expect((await hook("stop", "cursor", { ...cursor, hook_event_name: "beforeSubmitPrompt", prompt: `cursor question ${word}` })).out).toBe("{}\n");
+		for (let i = 0; i < 50 && !found.includes(`cur${word}`); i++) {
+			await Bun.sleep(100);
+			found = (await run(["cli/main.ts", "search", word, "--project", "multi"])).out;
+		}
+		expect(found).toContain(`(cursor)  multi  prompt\n  cursor question ${word}\n`);
+		expect(JSON.parse((await hook("session-start", "cursor", cursor)).out).additional_context).toContain(`cursor question ${word}`);
 		expect(found).toContain(`(gemini)  multi  prompt\n  gemini question ${word}\n`);
 
 		expect((await hook("session-start", "codex", {})).out).toStartWith("# extra-memory: recent work in multi");

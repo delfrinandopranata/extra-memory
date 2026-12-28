@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { opencodeDir, opencodePlugin } from "../client/common";
+import { callsUs, cursorHooks, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
 
 const REPO = resolve(import.meta.dir, "..");
@@ -16,11 +16,15 @@ const OLD_NAME = "claude-extra-mem";
 type Mode = "session-start" | "prompt" | "stop";
 type Hooks = Record<string, Mode>;
 interface Hook { type?: string; command?: string; timeout?: number }
-interface Group { matcher?: string; hooks?: Hook[] }
+/** Cursor puts the hook itself where the other tools have a group. */
+interface Group extends Hook { matcher?: string; hooks?: Hook[] }
+const hooksOf = (group: Group): Hook[] => group.hooks ?? (group.command === undefined ? [] : [group]);
 export interface Settings { hooks?: Record<string, Group[]>; [key: string]: unknown }
 
 const CLAUDE_HOOKS: Hooks = { SessionStart: "session-start", UserPromptSubmit: "prompt", Stop: "stop" };
 const GEMINI_HOOKS: Hooks = { SessionStart: "session-start", BeforeAgent: "prompt", AfterAgent: "stop" };
+/** Cursor has no hook that can add to a prompt, so the prompt is only stored. */
+const CURSOR_HOOKS: Hooks = { sessionStart: "session-start", beforeSubmitPrompt: "stop", afterAgentResponse: "stop" };
 
 /** Matches a hook command of any copy of this repository. */
 const hookPattern = (mode: Mode) => new RegExp(`(?:${NAME}|${OLD_NAME})/client/hook\\.ts["']? ${mode}(?: --client \\w+)?\\s*$`);
@@ -32,7 +36,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codex" | "copilot" | "gemini"; timeout: number }
+export interface HookSet { hooks: Hooks; client?: "codex" | "copilot" | "cursor" | "gemini"; timeout: number; flat?: boolean }
 
 const hookCommand = (repo: string, mode: Mode, client: HookSet["client"], home?: string) =>
 	`${shellPath(join(repo, "client", "hook.ts"), home)} ${mode}${client ? ` --client ${client}` : ""}`;
@@ -47,14 +51,14 @@ export function withHooks(settings: Settings, set: HookSet, bun: string, repo: s
 		const groups = (next.hooks[event] ??= []);
 		const pattern = hookPattern(mode);
 		const isOurs = (h: Hook) => typeof h.command === "string" && (h.command === command || pattern.test(h.command));
-		const ours = groups.flatMap((g) => (g.hooks ?? []).filter(isOurs));
+		const ours = groups.flatMap((g) => hooksOf(g).filter(isOurs));
 		if (ours.length === 1 && ours[0].command === command) continue;
 		changed.push(event);
-		if (ours.length === 0) { groups.push({ hooks: [{ type: "command", timeout: set.timeout, command }] }); continue; }
+		if (ours.length === 0) { groups.push(set.flat ? { command, timeout: set.timeout } : { hooks: [{ type: "command", timeout: set.timeout, command }] }); continue; }
 		ours[0].command = command;
 		// Two copies would recall and store everything twice: keep the first.
 		for (const g of groups) if (g.hooks) g.hooks = g.hooks.filter((h) => !isOurs(h) || h === ours[0]);
-		next.hooks[event] = groups.filter((g) => !g.hooks || g.hooks.length > 0);
+		next.hooks[event] = groups.filter((g) => (g.hooks ? g.hooks.length > 0 : !isOurs(g) || g === ours[0]));
 	}
 	return { settings: next, changed };
 }
@@ -194,7 +198,7 @@ interface Client {
 	found: () => boolean;
 	hooks?: HookSet & { file: () => string };
 	/** For a tool that loads a plugin instead of hooks. */
-	plugin?: () => Promise<boolean>;
+	plugin?: () => boolean;
 	install: (dryRun: boolean) => Promise<string[]>;
 }
 
@@ -213,6 +217,7 @@ const claudeHooks = { hooks: CLAUDE_HOOKS, timeout: 5, file: () => join(claudeDi
 const codexHooks = { hooks: CLAUDE_HOOKS, client: "codex" as const, timeout: 5, file: () => join(codexDir(), "hooks.json") };
 const geminiHooks = { hooks: GEMINI_HOOKS, client: "gemini" as const, timeout: 5000, file: () => inHome(".gemini", "settings.json") }; // milliseconds
 
+const cursorHookSet = { hooks: CURSOR_HOOKS, client: "cursor" as const, timeout: 5, flat: true, file: cursorHooks };
 const copilotHooks = { hooks: CLAUDE_HOOKS, client: "copilot" as const, timeout: 5, file: () => join(copilotDir(), "hooks", `${NAME}.json`) };
 
 /** Adds the MCP server to a JSON file that may hold comments. */
@@ -247,7 +252,9 @@ export const CLIENTS: Record<string, Client> = {
 	cursor: {
 		label: "Cursor",
 		found: () => existsSync(inHome(".cursor")),
-		install: (dryRun) => editJson(inHome(".cursor", "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", { type: "stdio", ...STDIO })),
+		hooks: cursorHookSet,
+		install: async (dryRun) => [...await editJson(cursorHooks(), dryRun, (s) => ({ version: 1, ...withHooks(s, cursorHookSet, BUN, REPO).settings })),
+			...await editJson(inHome(".cursor", "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", { type: "stdio", ...STDIO }))],
 	},
 	vscode: {
 		label: "VS Code",
@@ -257,7 +264,7 @@ export const CLIENTS: Record<string, Client> = {
 	opencode: {
 		label: "opencode",
 		found: () => has("opencode") || existsSync(opencodeDir()),
-		plugin: async () => (await readText(opencodePlugin()))?.includes("/client/opencode.ts") ?? false,
+		plugin: () => callsUs(opencodePlugin()),
 		install: async (dryRun) => {
 			const plugin = await editFile(opencodePlugin(), dryRun, async (file) => ({ text: await readText(file), next: opencodeLoader() }));
 			const note = "The next start of opencode can take a minute or two: it downloads its own plugin package once";
@@ -293,13 +300,13 @@ export async function missingHooks(): Promise<{ found: string[]; problems: strin
 	const found = Object.entries(CLIENTS).filter(([, c]) => c.found());
 	const problems: string[] = [];
 	for (const [name, { label, hooks, plugin }] of found) {
-		if (plugin && !await plugin()) problems.push(`${label} does not store or recall by itself yet. Add its plugin with: ${NAME} install ${name}`);
+		if (plugin && !plugin()) problems.push(`${label} does not store or recall by itself yet. Add its plugin with: ${NAME} install ${name}`);
 		if (!hooks) continue;
 		try {
 			const { settings } = await readJson(hooks.file());
 			const missing = Object.entries(hooks.hooks).filter(([event, mode]) => {
 				const groups = settings.hooks?.[event];
-				return !(Array.isArray(groups) ? groups : []).some((g) => (g.hooks ?? []).some((h) =>
+				return !(Array.isArray(groups) ? groups : []).some((g) => hooksOf(g).some((h) =>
 					typeof h.command === "string" && (h.command.endsWith(hookCommand(REPO, mode, hooks.client)) || hookPattern(mode).test(h.command))));
 			}).map(([event]) => event);
 			if (missing.length > 0) problems.push(`${label} does not run these hooks: ${missing.join(", ")}. Add them with: ${NAME} install ${name}`);

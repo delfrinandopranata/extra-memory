@@ -89,6 +89,7 @@ test("without names, every tool that is found is connected, and other settings s
 	expect(Object.keys(gemini.mcpServers)).toEqual(["other", "extra-memory"]);
 	expect(gemini.hooks.AfterAgent[0].hooks[0]).toMatchObject({ timeout: 5000, command: expect.stringContaining("stop --client gemini") });
 	expect((await file(".codex/hooks.json").json()).hooks.Stop[0].hooks[0]).toMatchObject({ timeout: 5, command: expect.stringContaining("stop --client codex") });
+	expect(await file(".cursor/hooks.json").json()).toMatchObject({ version: 1, hooks: { afterAgentResponse: [{ timeout: 5, command: expect.stringContaining("stop --client cursor") }] } });
 	expect((await file(".cursor/mcp.json").json()).mcpServers["extra-memory"].args[0]).toEndWith("mcp/server.ts");
 	const loader = file(".config/opencode/plugins/extra-memory.js");
 	expect(Object.keys(await import(loader.name!))).toEqual(["ExtraMemory"]);
@@ -107,6 +108,15 @@ test("a file with comments keeps them", () => {
 		expect(added(once)).toBe(once);
 	}
 	expect(() => added('{"mcp": {"claude-extra-mem": {}}} // x')).toThrow("Remove it by hand");
+});
+test("Cursor's hooks have no groups, are added once, and leave others alone", () => {
+	const set = { hooks: { beforeSubmitPrompt: "stop" as const }, client: "cursor" as const, timeout: 5, flat: true };
+	const first = withHooks({ hooks: { beforeSubmitPrompt: [{ command: "./mine.sh" }] } }, set, "/b/bun", "/r/extra-memory", "/home/u").settings;
+	expect(first.hooks!.beforeSubmitPrompt).toEqual([{ command: "./mine.sh" }, { command: '"/b/bun" "/r/extra-memory/client/hook.ts" stop --client cursor', timeout: 5 }]);
+	expect(withHooks(first, set, "/b/bun", "/r/extra-memory", "/home/u").changed).toEqual([]);
+	first.hooks!.beforeSubmitPrompt.push({ ...first.hooks!.beforeSubmitPrompt[1] });
+	const moved = withHooks(first, set, "/b/bun", "/moved/extra-memory", "/home/u").settings;
+	expect(moved.hooks!.beforeSubmitPrompt).toEqual([{ command: "./mine.sh" }, { command: '"/b/bun" "/moved/extra-memory/client/hook.ts" stop --client cursor', timeout: 5 }]);
 });
 test("Codex without its command is connected through config.toml", async () => {
 	const home = join(dir, "codex-app");

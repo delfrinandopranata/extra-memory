@@ -3,6 +3,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.5.0
+
+**Upgrade note:** run `extra-memory install` once, so that Cursor gets its hooks.
+
+### Added
+
+- Cursor: prompts and replies are stored, and a new session starts with the project's recent work. Built from Cursor's
+  documentation, and not yet run in Cursor itself.
+
 ## 2.4.0
 
 **Upgrade note:** run `extra-memory install` once, so that opencode gets its plugin.

@@ -1,5 +1,5 @@
 /**
- * Events of tools whose hooks hand over the text itself (Gemini CLI, opencode). They wait in a file until the API has them, so
+ * Events of tools whose hooks hand over the text itself (Gemini CLI, Cursor, opencode). They wait in a file until the API has them, so
  * nothing is lost while the host is asleep.
  */
 import { createHash } from "node:crypto";
@@ -26,6 +26,20 @@ export function geminiEvents(turn: GeminiTurn): XmEvent[] {
 	if (prompt) events.push({ ...base, uuid: `gemini:${id}:0`, ts: new Date(ended - 1).toISOString(), kind: "prompt", text: clip(prompt, MAX_PROMPT) });
 	if (reply) events.push({ ...base, uuid: `gemini:${id}:1`, ts: new Date(ended).toISOString(), kind: "reply", text: clip(reply, MAX_REPLY) });
 	return events;
+}
+
+export interface CursorInput { conversation_id?: string; generation_id?: string; workspace_roots?: string[]; hook_event_name?: string; prompt?: string; text?: string }
+
+/** Cursor calls one hook with the prompt, and another with each reply. */
+export function cursorEvents(input: CursorInput, now = Date.now()): XmEvent[] {
+	const { conversation_id, generation_id, workspace_roots, hook_event_name } = input;
+	const user = hook_event_name === "beforeSubmitPrompt";
+	const text = ((user ? input.prompt : input.text) ?? "").trim();
+	if (!conversation_id || !text || (!user && hook_event_name !== "afterAgentResponse")) return [];
+	const cwd = workspace_roots?.[0];
+	const id = createHash("sha256").update([conversation_id, generation_id ?? now, hook_event_name, text].join("\n")).digest("hex").slice(0, 40);
+	return [{ uuid: `cursor:${id}`, session_id: conversation_id, ts: new Date(now).toISOString(), kind: user ? "prompt" : "reply", tool: null,
+		text: clip(text, user ? MAX_PROMPT : MAX_REPLY), project: projectOf(cwd), cwd: cwd ?? null, machine: MACHINE, client: "cursor" }];
 }
 
 export interface OpencodeMessages {

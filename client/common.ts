@@ -1,5 +1,5 @@
 /** Shared client bits: config, project naming, API calls. Config: ~/.extra-memory/client.json {url, token}. */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { projectOf } from "../server/project";
@@ -14,6 +14,11 @@ export function stateDir(home = homedir()): string {
 /** Where `install` puts the plugin of opencode. */
 export const opencodeDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode");
 export const opencodePlugin = () => join(opencodeDir(), "plugins", "extra-memory.js");
+export const cursorHooks = () => join(homedir(), ".cursor", "hooks.json");
+/** Whether `install` put our hook or plugin in this file. */
+export function callsUs(file: string): boolean {
+	try { return /extra-memory|client\/(hook|opencode)\.ts/.test(readFileSync(file, "utf8")); } catch { return false; }
+}
 export const STATE_DIR = stateDir();
 export const MACHINE = hostname().replace(/\.local$/, "");
 
