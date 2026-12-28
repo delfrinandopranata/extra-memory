@@ -1,6 +1,7 @@
 /** Export and import through the API, so they work on any connected machine and with either database. */
 import { existsSync } from "node:fs";
 import { api, type ClientConfig } from "../client/common";
+import { passwordFrom } from "../server/encrypt";
 import { type Counts, type Page, readExport, writeExport } from "../server/transfer";
 
 /** A problem with the file itself, not with the API. */
@@ -10,19 +11,25 @@ const TIMEOUT_MS = 120_000;
 export const exportName = () => `extra-memory-${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}.jsonl.gz`;
 const words = (n: Counts) => `${n.events} events, ${n.lists} list entries and ${n.deleted} ids of deleted sessions`;
 
-export async function exportTo(config: ClientConfig, file: string, force: boolean) {
+/** Problems with the password file are the user's to fix, not the API's. */
+const passwordOf = (file: string) => passwordFrom(file).catch((error: Error) => { throw new FileError(error.message); });
+
+export async function exportTo(config: ClientConfig, file: string, force: boolean, passwordFile?: string) {
+	const password = passwordFile ? await passwordOf(passwordFile) : undefined;
 	if (!force && existsSync(file)) throw new FileError(`${file} exists. Add --force to replace it.`);
 	const { folders } = await api<{ folders: string[] }>(config, "/x/projects", { timeoutMs: TIMEOUT_MS });
 	const counts = await writeExport(file, (part, after) =>
-		api<Page>(config, `/x/export?${new URLSearchParams({ part, ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS }), folders);
-	return { data: { file, ...counts }, text: `Saved ${words(counts)} to ${file}\nAnyone who has this file can read your memory.` };
+		api<Page>(config, `/x/export?${new URLSearchParams({ part, ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS }), folders, password);
+	return { data: { file, encrypted: password !== undefined, ...counts }, text: `Saved ${words(counts)} to ${file}\n${password === undefined
+		? "Anyone who has this file can read your memory. To encrypt it, add --password-file" : "It is encrypted. Without the password nobody can read it, so keep that somewhere else too."}` };
 }
 
-export async function importFrom(config: ClientConfig, file: string) {
+export async function importFrom(config: ClientConfig, file: string, passwordFile?: string) {
 	if (!existsSync(file)) throw new FileError(`There is no file ${file}`);
+	if (passwordFile) await passwordOf(passwordFile);
 	const read: Counts = { deleted: 0, lists: 0, events: 0 }, added: Counts = { ...read };
 	try {
-		for await (const { part, rows } of readExport(file)) {
+		for await (const { part, rows } of readExport(file, passwordFile)) {
 			if (part === "project_folders") {
 				const { folders } = await api<{ folders: string[] }>(config, "/x/projects", { timeoutMs: TIMEOUT_MS });
 				await api(config, "/x/projects", { body: { folders: [...folders, ...rows] }, timeoutMs: TIMEOUT_MS });

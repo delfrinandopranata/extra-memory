@@ -37,8 +37,9 @@ exit 0
 `);
 	await Bun.$`chmod +x ${systemctl}`;
 	await Bun.write(join(home, ".cursor/keep"), "");
+	const more: Record<string, string> = {};
 	const cli = async (...args: string[]) => {
-		const env: Record<string, string> = { PATH: `${home}/bin:/usr/bin:/bin`, HOME: home, XM_PORT: String(port) };
+		const env: Record<string, string> = { PATH: `${home}/bin:/usr/bin:/bin`, HOME: home, XM_PORT: String(port), ...more };
 		const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), ...args], { env, stdout: "pipe", stderr: "pipe" });
 		const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 		return { out, err, code };
@@ -59,7 +60,17 @@ exit 0
 		expect((await cli("export", join(home, "x.gz"))).out).toContain("Saved 0 events");
 		expect(await cli("export", join(home, "x.gz"))).toMatchObject({ code: 1, err: expect.stringContaining("--force") });
 		expect((await cli("import", join(home, "x.gz"))).code).toBe(0);
+		await Bun.write(join(home, "password"), "correct horse battery\n");
+		expect((await cli("export", join(home, "x.enc"), "--password-file", join(home, "password"))).out).toContain("It is encrypted");
+		expect(await cli("import", join(home, "x.enc"))).toMatchObject({ code: 1, err: expect.stringContaining("--password-file") });
+		expect((await cli("import", join(home, "x.enc"), "--password-file", join(home, "password"))).code).toBe(0);
 		expect(await cli("import", config)).toMatchObject({ code: 1, err: expect.stringContaining(config) });
+		more.XM_BACKUP_PASSWORD_FILE = "password";
+		expect(await cli("setup")).toMatchObject({ code: 1, err: expect.stringContaining("full path") });
+		more.XM_BACKUP_PASSWORD_FILE = join(home, "password");
+		expect((await cli("setup")).out).toContain("An encrypted backup is made every day");
+		delete more.XM_BACKUP_PASSWORD_FILE;
+		expect((await cli("setup")).out).toContain("An encrypted backup is made every day");
 		expect((await cli("setup", "--remove")).out).toContain("Its data stays");
 		expect(await Bun.file(join(home, "pid")).exists()).toBe(false);
 		await rm(join(home, ".extra-memory/db"), { recursive: true });

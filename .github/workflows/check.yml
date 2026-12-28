@@ -62,20 +62,53 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Build and start the containers
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.x"
+      - name: Helpers
         run: |
           printf 'PG_PASSWORD=%s\nXM_TOKEN=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .secrets.env
-          docker compose --env-file .secrets.env up -d --build --wait
-      - name: Store and find an event
-        run: |
+          cat > "$RUNNER_TEMP/api.sh" <<'EOF'
           . ./.secrets.env
-          curl -sSf --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:37791/health
+          ready() { curl -sSf --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:37791/health; }
           post() { curl -sSf -H "Authorization: Bearer $XM_TOKEN" -H "Content-Type: application/json" -d "$2" "http://127.0.0.1:37791$1"; }
-          post /x/ingest '{"events":[{"uuid":"1","session_id":"s","ts":"2026-01-01T00:00:00Z","kind":"prompt","text":"docker works","project":"p","machine":"m"}]}'
-          post /x/search '{"query":"docker"}' | grep "docker works"
-      - name: Back up
-        run: XM_BACKUP_DIR="$RUNNER_TEMP/backups" ./backup.sh
+          store() { post /x/ingest "{\"events\":[{\"uuid\":\"$1\",\"session_id\":\"s\",\"ts\":\"2026-01-01T00:00:00Z\",\"kind\":\"prompt\",\"text\":\"$1 docker\",\"project\":\"p\",\"machine\":\"m\"}]}"; }
+          find() { post /x/search '{"query":"docker"}' | grep "$1 docker"; }
+          EOF
+      - name: Start the first release and store an event
+        run: |
+          . "$RUNNER_TEMP/api.sh"
+          git worktree add "$RUNNER_TEMP/first" v2.0.0
+          docker compose --project-directory "$RUNNER_TEMP/first" -f "$RUNNER_TEMP/first/compose.yml" --env-file .secrets.env up -d --build --wait
+          ready
+          store first
+          find first
+      - name: Update to this version, which keeps the event
+        run: |
+          . "$RUNNER_TEMP/api.sh"
+          docker compose --env-file .secrets.env up -d --build --wait
+          ready
+          docker exec extra-memory-api test -f encrypt.ts
+          store second
+          find first
+          find second
+      - name: Back up, and restore an encrypted backup
+        run: |
+          . "$RUNNER_TEMP/api.sh"
+          export XM_BACKUP_DIR="$RUNNER_TEMP/backups"
+          ./backup.sh
+          openssl rand -base64 32 > "$RUNNER_TEMP/password"
+          export XM_BACKUP_PASSWORD_FILE="$RUNNER_TEMP/password"
+          sleep 1
+          ./backup.sh
+          ls "$XM_BACKUP_DIR"
+          store third
+          bun server/encrypt.ts decrypt < "$(ls "$XM_BACKUP_DIR"/*.dump.enc)" > "$RUNNER_TEMP/restore.dump"
+          docker exec -i -e PGPASSWORD="$PG_PASSWORD" extra-memory-pg pg_restore -U cm -d claude_mem --clean --if-exists < "$RUNNER_TEMP/restore.dump"
+          find second
+          if find third; then echo "the restore did not replace the database"; exit 1; fi
       - name: Logs
         if: failure()
         run: docker compose --env-file .secrets.env logs

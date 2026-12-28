@@ -32,12 +32,12 @@ export function listen(sql: Db, token: string, hostname: string, port: number) {
 }
 
 /** Runs until it is stopped. */
-export async function serveBuiltIn({ dir, backups, keep, token, port }: { dir: string; backups: string; keep: number; token: string; port: number }): Promise<void> {
+export async function serveBuiltIn({ dir, backups, keep, passwordFile, token, port }: { dir: string; backups: string; keep: number; passwordFile?: string; token: string; port: number }): Promise<void> {
 	const sql = await openBuiltIn(dir);
 	await migrateXm(sql);
 	const server = listen(sql, token, "127.0.0.1", port);
 	console.log(`extra-memory listens on http://127.0.0.1:${port}, with its data in ${dir}`);
-	const backup = () => dailyBackup(sql, backups, Date.now(), keep).then((file) => file && console.log(`backup: ${file}`), (error) => console.error("backup failed:", error));
+	const backup = () => dailyBackup(sql, backups, Date.now(), keep, passwordFile).then((file) => file && console.log(`backup: ${file}`), (error) => console.error("backup failed:", error));
 	let running = backup();
 	const timer = setInterval(() => { running = backup(); }, 3_600_000);
 	const { promise, resolve } = Promise.withResolvers<void>();

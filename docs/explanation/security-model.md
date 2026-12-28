@@ -16,8 +16,10 @@ A password in plain words, such as "the password is ...", is not recognized and 
   Anthropic, Slack, Stripe, Google, npm, JWT) become `[secret removed: <kind>]`. So do values set to names such as
   `DB_PASSWORD` or `API_TOKEN`. This happens when text arrives, so text stored by
   versions before 1.2.0 needs [`redact`](../reference/cli.md#redact) once.
-- **Backups are private.** They have mode `600` in a folder with mode `700`. They are not encrypted, and neither are files from
-  `extra-memory export`.
+- **Backups are private.** They have mode `600` in a folder with mode `700`. They are not encrypted unless you
+  [choose a password](../how-to/back-up-and-restore.md#encrypt-backups), and neither are files from `extra-memory export`.
+  Encryption uses AES-256-GCM, with a key made from the password by scrypt. The password file stays on the same machine, so
+  this protects copies of the backups, not the machine itself.
 
 ## What is not protected
 

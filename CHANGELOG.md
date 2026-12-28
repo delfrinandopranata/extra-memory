@@ -3,6 +3,18 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.7.0
+
+**Upgrade note:** nothing changes until you choose a password. With Docker, update the memory with `extra-memory update`
+before you encrypt backups.
+
+### Added
+
+- Exports can be encrypted: `extra-memory export --password-file <file>`. `import` takes the same flag.
+- Daily backups can be encrypted, with and without Docker: set `XM_BACKUP_PASSWORD_FILE` to the full path of a file with a
+  password. See [back up and restore](docs/how-to/back-up-and-restore.md#encrypt-backups).
+- Every release is checked to keep the data of a 2.0.0 memory in Docker, and to restore an encrypted backup.
+
 ## 2.6.0
 
 **Upgrade note:** update the memory itself too, with `extra-memory update` on the host. An older one ignores the new filter.
