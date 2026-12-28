@@ -1,5 +1,8 @@
 # Documentation
 
+[![Documentation: Diátaxis](https://img.shields.io/badge/docs-Di%C3%A1taxis-0b5fa5)](https://diataxis.fr/)
+[![Latest release](https://img.shields.io/github/v/release/delfrinandopranata/extra-memory?label=release&color=0b5fa5)](https://github.com/delfrinandopranata/extra-memory/releases/latest)
+
 The documentation follows [Diátaxis](https://diataxis.fr/): each page does one of four jobs.
 
 ## Tutorials

@@ -1,5 +1,7 @@
 # Security policy
 
+[![Policies: adapted from Basecamp](https://img.shields.io/badge/policies-Basecamp-0b5fa5)](https://github.com/basecamp/policies)
+
 ## Report a problem
 
 Contact the repository owner, [delfrinandopranata](https://github.com/delfrinandopranata), privately. Do not open an

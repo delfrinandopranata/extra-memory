@@ -1,5 +1,7 @@
 # Run the memory with Docker
 
+[![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
+
 The [normal setup](../tutorials/first-machine.md) needs no Docker. Use this one if you want a full Postgres server, for
 example for a very large memory or to run your own queries on it. It needs Docker Compose.
 

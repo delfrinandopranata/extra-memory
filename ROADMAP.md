@@ -1,5 +1,8 @@
 # Roadmap
 
+[![Roadmap: in the style of GitHub's public roadmap](https://img.shields.io/badge/roadmap-GitHub_style-0b5fa5)](https://github.com/github/roadmap)
+[![Latest release](https://img.shields.io/github/v/release/delfrinandopranata/extra-memory?label=release&color=0b5fa5)](https://github.com/delfrinandopranata/extra-memory/releases/latest)
+
 What may come next for extra-memory, in the style of [GitHub's public roadmap](https://github.com/github/roadmap).
 It is not a promise: items can change or go away. Released work is in the [changelog](CHANGELOG.md).
 

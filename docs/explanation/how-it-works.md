@@ -1,5 +1,7 @@
 # How extra-memory works
 
+[![Documentation type: explanation](https://img.shields.io/badge/docs-explanation-0b5fa5)](https://diataxis.fr/explanation/)
+
 ## The parts
 
 One machine, the host, runs the memory: a database, and the memory API in front of it. Normally both are one process, with

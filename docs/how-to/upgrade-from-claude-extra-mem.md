@@ -1,5 +1,7 @@
 # Upgrade from claude-extra-mem
 
+[![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
+
 Use this if you run claude-extra-mem 1.x, the earlier name of this project. Your stored memory, token and schedule are
 kept. Memory is unreachable for a few minutes. If your version is older than 1.2.0, the search index is also rebuilt
 once, which took about 2.5 minutes for 450,000 events.

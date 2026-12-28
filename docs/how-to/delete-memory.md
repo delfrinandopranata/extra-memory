@@ -1,5 +1,7 @@
 # Delete stored memory
 
+[![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
+
 Use this when a session holds something that should not be kept, such as a pasted password.
 
 1. Find the session's id:

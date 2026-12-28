@@ -1,5 +1,7 @@
 # Privacy policy
 
+[![Policies: adapted from Basecamp](https://img.shields.io/badge/policies-Basecamp-0b5fa5)](https://github.com/basecamp/policies)
+
 extra-memory is software that you run on your own machines. Your memory stays there. The project has no servers, no
 accounts and no analytics, and nobody but you gets your data from it.
 

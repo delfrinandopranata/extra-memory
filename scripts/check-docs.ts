@@ -1,6 +1,6 @@
 /**
- * Checks the Markdown files: one title, no skipped heading levels, link texts that say where they lead, images with a
- * text alternative, and links to files and headings that exist. External links are not opened.
+ * Checks the Markdown files: one title, no skipped heading levels, link texts that say where they lead, badges under
+ * the title, images with a text alternative, and links to files and headings that exist. External links are not opened.
  * Usage: bun scripts/check-docs.ts
  */
 import { existsSync } from "node:fs";
@@ -33,11 +33,14 @@ export function checkMarkdown(path: string, markdown: string, read: (path: strin
 		level = m[1].length;
 	}
 	if (titles === 0) report(0, "no title (#)");
-	const withoutCode = text.replace(/`[^`\n]*`/g, (code) => "x".repeat(code.length));
+	else if (!/^# .+\n\n\[!\[/m.test(text)) report(0, "no badges under the title");
+	const withoutCode = text.replace(/`[^`\n]*`/g, (code) => "x".repeat(code.length))
+		// A badge is an image in a link: its text alternative is the text of the link.
+		.replace(/\[!\[([^\]]*)\]\([^)\s]+\)\]/g, (badge, alt: string) => `[${alt.padEnd(badge.length - 2)}]`);
 	for (const m of withoutCode.matchAll(/(!?)\[([^\]]*)\]\(([^)\s]+)\)/g)) {
 		const [, image, label, target] = m;
 		if (image && !label.trim()) report(m.index, "image without a text alternative");
-		if (!image && (!label.trim() || VAGUE.test(label.trim()))) report(m.index, `link text "${label}" does not say where it leads`);
+		if (!image && (!label.trim() || VAGUE.test(label.trim()))) report(m.index, `link text "${label.trim()}" does not say where it leads`);
 		if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
 		const [file, anchor] = target.split("#");
 		const resolved = file ? normalize(join(dirname(path), file)) : path;
