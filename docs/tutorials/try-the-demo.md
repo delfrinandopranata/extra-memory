@@ -1,5 +1,7 @@
 # Try the demo
 
+[![Documentation type: tutorial](https://img.shields.io/badge/docs-tutorial-0b5fa5)](https://diataxis.fr/tutorials/)
+
 In this tutorial you see extra-memory save, find and remove a session, before you set anything up. It uses made-up text
 in a temporary database. It does not read your sessions, connect your AI tools or start a service.
 

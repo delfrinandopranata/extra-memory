@@ -1,5 +1,7 @@
 # Supported tools reference
 
+[![Documentation type: reference](https://img.shields.io/badge/docs-reference-0b5fa5)](https://diataxis.fr/reference/)
+
 `extra-memory install` knows these tools. Without a name it connects every one it finds.
 
 | Name | Tool | What it changes |

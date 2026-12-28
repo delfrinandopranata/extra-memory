@@ -1,5 +1,7 @@
 # Fix common problems
 
+[![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
+
 Start with `bun cli/main.ts doctor` on the machine that has the problem. With Docker, `./status.sh` on the host shows
 everything on one screen.
 

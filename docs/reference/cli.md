@@ -1,5 +1,8 @@
 # Command line reference
 
+[![Documentation type: reference](https://img.shields.io/badge/docs-reference-0b5fa5)](https://diataxis.fr/reference/)
+[![Command line: Command Line Interface Guidelines](https://img.shields.io/badge/CLI-clig.dev-0b5fa5)](https://clig.dev/)
+
 Run the command from the repository with `bun cli/main.ts <command>`. To run it as `extra-memory` from any folder:
 
 ```bash

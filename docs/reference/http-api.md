@@ -1,5 +1,7 @@
 # HTTP API reference
 
+[![Documentation type: reference](https://img.shields.io/badge/docs-reference-0b5fa5)](https://diataxis.fr/reference/)
+
 The memory API listens on `127.0.0.1:37791`. Every route except `/health` needs `Authorization: Bearer <XM_TOKEN>`.
 Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 

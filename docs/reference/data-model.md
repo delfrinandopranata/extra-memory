@@ -1,5 +1,7 @@
 # Data model reference
 
+[![Documentation type: reference](https://img.shields.io/badge/docs-reference-0b5fa5)](https://diataxis.fr/reference/)
+
 Without Docker, the tables are in a built-in Postgres 19 ([PGlite](https://pglite.dev)) that only the memory itself can
 open. It used about 400 MB of memory with 60,000 events, and up to 1 GB while they were read in. With Docker, they are in Postgres 17, database `claude_mem`, user `cm`.
 

@@ -1,5 +1,7 @@
 # Security model
 
+[![Documentation type: explanation](https://img.shields.io/badge/docs-explanation-0b5fa5)](https://diataxis.fr/explanation/)
+
 ## What is protected
 
 The memory holds prompts, replies and tool inputs as they were typed, including the content of files that the AI wrote.

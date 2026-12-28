@@ -1,5 +1,7 @@
 # Connect a Linux box
 
+[![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
+
 Use this to let the AI tools on a Linux machine read and write the memory on another machine, the host. The
 host is a Mac or a Linux machine with systemd. The memory can run there with or without Docker.
 

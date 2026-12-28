@@ -1,5 +1,7 @@
 # Say which folders hold your projects
 
+[![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
+
 A new session gets the recent work of its project. The project is the first folder under your home folder. If you keep
 projects deeper, for example in `~/Code/personal`, all of them count as one project named `Code`.
 

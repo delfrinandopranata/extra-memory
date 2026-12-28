@@ -1,0 +1,59 @@
+# Its own workflow: GitHub cancels a job that gets no Mac in 15 minutes, which says nothing about the other checks.
+name: Mac
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.x"
+      - name: Set up a memory, use it, and remove it
+        run: |
+          mkdir -p ~/.cursor
+          bun cli/main.ts setup
+          bun cli/main.ts doctor
+          token=$(sed -n 's/.*"token": *"\([^"]*\)".*/\1/p' ~/.extra-memory/client.json)
+          curl -sSf -H "Authorization: Bearer $token" -H "Content-Type: application/json" http://127.0.0.1:37791/x/ingest \
+            -d '{"events":[{"uuid":"1","session_id":"s","ts":"2026-01-01T00:00:00Z","kind":"prompt","text":"mac works","project":"p","machine":"m"}]}'
+          bun cli/main.ts setup
+          bun cli/main.ts search mac --project '*' | grep "mac works"
+          bun cli/main.ts export "$RUNNER_TEMP/memory.gz" | grep "Saved 1 events"
+          bun cli/main.ts setup --remove
+          if curl -sf http://127.0.0.1:37791/health; then echo "the memory still runs"; exit 1; fi
+      - name: Schedule and stop the backup of the Docker setup
+        run: |
+          domain="gui/$(id -u)"
+          XM_BACKUP_DIR="$RUNNER_TEMP/a & b" XM_BACKUP_KEEP=3 ./backup.sh --schedule
+          plutil -lint ~/Library/LaunchAgents/com.extra-memory-backup.plist
+          launchctl print "$domain/com.extra-memory-backup" | grep "a & b"
+          ./backup.sh --schedule
+          ./backup.sh --unschedule
+          if launchctl print "$domain/com.extra-memory-backup"; then echo "the job is still there"; exit 1; fi
+      - name: Create and remove a tunnel to a box that does not exist
+        run: |
+          domain="gui/$(id -u)"
+          if ./box-connect.sh no-box.invalid; then echo "it should have failed"; exit 1; fi
+          plutil -lint ~/Library/LaunchAgents/com.extra-memory-tunnel.no-box.invalid.plist
+          launchctl print "$domain/com.extra-memory-tunnel.no-box.invalid" | grep "127.0.0.1:37791:127.0.0.1:37791"
+          ./box-connect.sh --remove no-box.invalid
+          if launchctl print "$domain/com.extra-memory-tunnel.no-box.invalid"; then echo "the tunnel is still there"; exit 1; fi
+      - name: Logs
+        if: failure()
+        run: cat ~/Library/Logs/com.extra-memory*.log

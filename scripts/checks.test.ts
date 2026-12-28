@@ -19,12 +19,16 @@ test("notesOf takes one version's section, and nothing from a missing or empty o
 describe("checkMarkdown", () => {
 	const check = (markdown: string) => checkMarkdown("docs/a.md", markdown, (p) => (p === "docs/b.md" ? "# B\n## Two words" : null));
 	test("accepts a good page, and ignores code", () => {
-		expect(check("# A\n\n## S\n\n[page B](b.md#two-words) [site](https://x.y)\n\n```bash\n# comment\n# comment\n```\n")).toEqual([]);
+		expect(check("# A\n\n[![Docs](https://x.y/a.svg)](b.md)\n\n## S\n\n[page B](b.md#two-words) [site](https://x.y)\n\n```bash\n# comment\n# comment\n```\n")).toEqual([]);
 	});
 	test("finds each problem with its line", () => {
 		expect(check("# A\n\n### S\n# Again\n[here](b.md)\n![](b.md)\n[gone](c.md)\n[no heading](b.md#nope)")).toEqual([
-			"docs/a.md:3: heading level 3 after level 1", "docs/a.md:4: more than one title (#)", 'docs/a.md:5: link text "here" does not say where it leads',
+			"docs/a.md:3: heading level 3 after level 1", "docs/a.md:4: more than one title (#)", "docs/a.md:1: no badges under the title", 'docs/a.md:5: link text "here" does not say where it leads',
 			"docs/a.md:6: image without a text alternative", "docs/a.md:7: link to a missing file: c.md", "docs/a.md:8: link to a missing heading: b.md#nope"]);
+	});
+	test("a badge needs a text alternative and a link that works", () => {
+		expect(check("# A\n\n[![](https://x.y/a.svg)](b.md)\n[![Docs](https://x.y/a.svg)](c.md)")).toEqual([
+			'docs/a.md:3: link text "" does not say where it leads', "docs/a.md:4: link to a missing file: c.md"]);
 	});
 	test("anchors match GitHub's", () => { expect([...anchors("# A `b.c`: d\n## Same\n## Same")]).toEqual(["a-bc-d", "same", "same-1"]); });
 });
