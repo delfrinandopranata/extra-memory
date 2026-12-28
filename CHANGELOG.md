@@ -3,7 +3,17 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.5.1
+
+### Fixed
+
+- The Docker image can be built again. Its `Dockerfile` was empty in 2.2.0 to 2.5.0, so `docker compose up --build` and
+  `extra-memory update` failed with Docker.
+
 ## 2.5.0
+
+**Known problem:** the Docker image of this version cannot be built, because its `Dockerfile` is empty. With Docker, use
+2.5.1 or later. The setup without Docker is not affected.
 
 **Upgrade note:** run `extra-memory install` once, so that Cursor gets its hooks.
 
@@ -13,6 +23,9 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
   documentation, and not yet run in Cursor itself.
 
 ## 2.4.0
+
+**Known problem:** the Docker image of this version cannot be built, because its `Dockerfile` is empty. With Docker, use
+2.5.1 or later. The setup without Docker is not affected.
 
 **Upgrade note:** run `extra-memory install` once, so that opencode gets its plugin.
 
@@ -29,6 +42,9 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
 
 ## 2.3.0
 
+**Known problem:** the Docker image of this version cannot be built, because its `Dockerfile` is empty. With Docker, use
+2.5.1 or later. The setup without Docker is not affected.
+
 ### Added
 
 - GitHub Copilot CLI: sessions are stored with their tool calls, and past work is recalled.
@@ -40,6 +56,9 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
 - A command that needs a newer memory now says to run `extra-memory update` on the host.
 
 ## 2.2.0
+
+**Known problem:** the Docker image of this version cannot be built, because its `Dockerfile` is empty. With Docker, use
+2.5.1 or later. The setup without Docker is not affected.
 
 **Upgrade note:** update the memory itself too, not only the command: run `extra-memory setup` again, or with Docker
 `docker compose --env-file .secrets.env up -d --build api`.

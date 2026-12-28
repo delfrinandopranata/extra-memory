@@ -56,8 +56,32 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
 
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and start the containers
+        run: |
+          printf 'PG_PASSWORD=%s\nXM_TOKEN=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .secrets.env
+          docker compose --env-file .secrets.env up -d --build --wait
+      - name: Store and find an event
+        run: |
+          . ./.secrets.env
+          curl -sSf --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:37791/health
+          post() { curl -sSf -H "Authorization: Bearer $XM_TOKEN" -H "Content-Type: application/json" -d "$2" "http://127.0.0.1:37791$1"; }
+          post /x/ingest '{"events":[{"uuid":"1","session_id":"s","ts":"2026-01-01T00:00:00Z","kind":"prompt","text":"docker works","project":"p","machine":"m"}]}'
+          post /x/search '{"query":"docker"}' | grep "docker works"
+      - name: Back up
+        run: XM_BACKUP_DIR="$RUNNER_TEMP/backups" ./backup.sh
+      - name: Logs
+        if: failure()
+        run: docker compose --env-file .secrets.env logs
+
   release:
-    needs: check
+    needs: [check, docker]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
