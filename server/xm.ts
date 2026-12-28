@@ -1,0 +1,482 @@
+/**
+ * extra-memory API (no AI anywhere).
+ * Events come from the session files and hooks of AI tools (client/); work_state is the agents' to-do lists.
+ * All routes need `Authorization: Bearer <XM_TOKEN>`.
+ */
+import type { SQL } from "bun";
+import { redact } from "./redact";
+
+export const XM_SCHEMA = `
+CREATE SCHEMA IF NOT EXISTS xm;
+CREATE TABLE IF NOT EXISTS xm.events (
+  uuid TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  ts TIMESTAMPTZ NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('prompt', 'reply', 'tool')),
+  tool TEXT,
+  text TEXT NOT NULL,
+  project TEXT NOT NULL,
+  cwd TEXT,
+  machine TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_project_ts ON xm.events (project, ts DESC);
+CREATE INDEX IF NOT EXISTS events_session_ts ON xm.events (session_id, ts);
+CREATE TABLE IF NOT EXISTS xm.sessions (
+  session_id TEXT PRIMARY KEY,
+  project TEXT NOT NULL,
+  cwd TEXT,
+  machine TEXT NOT NULL,
+  first_ts TIMESTAMPTZ NOT NULL,
+  last_ts TIMESTAMPTZ NOT NULL,
+  first_prompt TEXT,
+  last_reply TEXT,
+  last_reply_ts TIMESTAMPTZ,
+  events INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS sessions_project_last ON xm.sessions (project, last_ts DESC);
+CREATE TABLE IF NOT EXISTS xm.work_state (
+  id BIGSERIAL PRIMARY KEY,
+  project TEXT NOT NULL,
+  list_name TEXT NOT NULL,
+  fields JSONB NOT NULL,
+  machine TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS work_state_project_list ON xm.work_state (project, list_name, id);
+-- Deleted sessions stay deleted: their transcripts may still exist and be ingested again.
+CREATE TABLE IF NOT EXISTS xm.deleted_sessions (
+  session_id TEXT PRIMARY KEY,
+  deleted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Several Claude accounts share one memory; account only labels who did what.
+ALTER TABLE xm.events ADD COLUMN IF NOT EXISTS account TEXT;
+ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS account TEXT;
+ALTER TABLE xm.work_state ADD COLUMN IF NOT EXISTS account TEXT;
+-- The AI tool that ran the session. Rows from before 2.0.0 have none.
+ALTER TABLE xm.events ADD COLUMN IF NOT EXISTS client TEXT;
+ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS client TEXT;
+`;
+
+/**
+ * The full-text column, versioned by its comment so a change to the expression rebuilds it exactly once.
+ * Postgres indexes "/a/client/ingest.ts:42" as one token, so text holding a path or file:line is indexed a second time
+ * with those separators as spaces: any part of a path then matches. toWebQuery() splits queries the same way.
+ */
+const FTS_VERSION = "v2";
+const FTS_COLUMN = String.raw`tsvector GENERATED ALWAYS AS (to_tsvector('simple', coalesce(tool, '') || ' ' || left(text, 100000)
+	|| CASE WHEN text ~ '[/\\]|\w:\d' THEN ' ' || translate(left(text, 100000), '/\:', '   ') ELSE '' END)) STORED`;
+
+/** Creates or upgrades the xm schema. Rebuilding the full-text column rewrites xm.events once (minutes on a large table). */
+export async function migrateXm(sql: SQL): Promise<void> {
+	await sql.unsafe(XM_SCHEMA);
+	await sql.begin(async (tx) => {
+		const [row] = await tx`SELECT col_description(attrelid, attnum) AS version FROM pg_attribute
+			WHERE attrelid = 'xm.events'::regclass AND attname = 'fts' AND NOT attisdropped`;
+		if (row?.version === FTS_VERSION) return;
+		console.log(`xm: building full-text column ${FTS_VERSION}`);
+		// Dropping the column also drops its index. All in one transaction: a crash leaves the old column in place.
+		await tx.unsafe(`ALTER TABLE xm.events DROP COLUMN IF EXISTS fts, ADD COLUMN fts ${FTS_COLUMN};
+			CREATE INDEX events_fts ON xm.events USING GIN (fts);
+			COMMENT ON COLUMN xm.events.fts IS '${FTS_VERSION}';`);
+	});
+}
+
+const MAX_BATCH = 2000;
+/** Advisory lock key ("xm" in ASCII). */
+const DELETE_LOCK = 0x786d;
+const EVENT_COLUMNS = ["uuid", "session_id", "ts", "kind", "tool", "text", "project", "cwd", "machine", "account", "client"] as const;
+const json = (status: number, body: unknown) => Response.json(body, { status });
+/** Postgres JSON cannot hold NUL or a lone surrogate (half an emoji): one such string would fail the whole write. */
+const clean = (v: unknown) => (typeof v === "string" ? v.replaceAll("\u0000", "").toWellFormed() : v ?? null);
+const clampLimit = (raw: unknown, fallback: number, max: number) =>
+	Math.min(max, Math.max(1, Number.parseInt(String(raw ?? fallback), 10) || fallback));
+
+interface IngestEvent {
+	uuid: string; session_id: string; ts: string; kind: "prompt" | "reply" | "tool";
+	tool?: string | null; text: string; project: string; cwd?: string | null; machine: string; account?: string | null; client?: string | null;
+}
+
+function validEvent(e: IngestEvent): boolean {
+	return typeof e?.uuid === "string" && e.uuid.length > 0 && e.uuid.length <= 100
+		&& typeof e.session_id === "string" && e.session_id.length > 0
+		&& typeof e.ts === "string" && Number.isFinite(Date.parse(e.ts))
+		&& ["prompt", "reply", "tool"].includes(e.kind)
+		&& typeof e.text === "string" && typeof e.project === "string" && e.project.length > 0
+		&& typeof e.machine === "string" && e.machine.length > 0
+		&& [e.tool, e.cwd].every((v) => v === undefined || v === null || typeof v === "string")
+		&& (e.account === undefined || e.account === null || (typeof e.account === "string" && e.account.length <= 320))
+		&& (e.client === undefined || e.client === null || (typeof e.client === "string" && e.client.length <= 100));
+}
+
+async function ingest(sql: SQL, body: Record<string, unknown>): Promise<Response> {
+	const events = body.events as IngestEvent[] | undefined;
+	if (!Array.isArray(events) || events.length > MAX_BATCH || !events.every(validEvent)) {
+		return json(400, { error: `events must be an array of at most ${MAX_BATCH} valid events` });
+	}
+	if (events.length === 0) return json(200, { inserted: 0 });
+	const rows = events.map((e) => Object.fromEntries(EVENT_COLUMNS.map((k) => [k, k === "text" ? redact(clean(e.text) as string) : clean(e[k])]))) as Record<(typeof EVENT_COLUMNS)[number], string | null>[];
+	const inserted = await sql.begin(async (tx) => {
+		// Shared with other ingests, exclusive with a delete: a batch in flight cannot bring a deleted session back.
+		await tx`SELECT pg_advisory_xact_lock_shared(${DELETE_LOCK})`;
+		const added = await tx`INSERT INTO xm.events (uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client)
+			SELECT uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client
+			FROM jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) AS r(uuid text, session_id text, ts timestamptz,
+				kind text, tool text, text text, project text, cwd text, machine text, account text, client text)
+			WHERE NOT EXISTS (SELECT 1 FROM xm.deleted_sessions d WHERE d.session_id = r.session_id)
+			ON CONFLICT (uuid) DO NOTHING
+			RETURNING session_id, ts, kind, text, project, cwd, machine, account, client`;
+		// Session rows are folded from only the newly inserted events, so re-ingesting never double counts.
+		await tx`INSERT INTO xm.sessions AS s (session_id, project, cwd, machine, account, client, first_ts, last_ts, first_prompt, last_reply, last_reply_ts, events)
+			SELECT session_id, min(project), min(cwd), min(machine), min(account), min(client), min(ts), max(ts),
+				left((array_agg(text ORDER BY ts) FILTER (WHERE kind = 'prompt'))[1], 2000),
+				left((array_agg(text ORDER BY ts DESC) FILTER (WHERE kind = 'reply'))[1], 4000),
+				max(ts) FILTER (WHERE kind = 'reply'), count(*)
+			FROM jsonb_to_recordset(${JSON.stringify(added)}::text::jsonb) AS a(session_id text, ts timestamptz, kind text,
+				text text, project text, cwd text, machine text, account text, client text)
+			GROUP BY session_id
+			ON CONFLICT (session_id) DO UPDATE SET
+				first_ts = least(s.first_ts, EXCLUDED.first_ts), last_ts = greatest(s.last_ts, EXCLUDED.last_ts),
+				first_prompt = CASE WHEN EXCLUDED.first_ts < s.first_ts OR s.first_prompt IS NULL
+					THEN coalesce(EXCLUDED.first_prompt, s.first_prompt) ELSE s.first_prompt END,
+				last_reply = CASE WHEN EXCLUDED.last_reply_ts IS NOT NULL AND (s.last_reply_ts IS NULL OR EXCLUDED.last_reply_ts >= s.last_reply_ts)
+					THEN EXCLUDED.last_reply ELSE s.last_reply END,
+				last_reply_ts = greatest(s.last_reply_ts, EXCLUDED.last_reply_ts),
+				account = coalesce(s.account, EXCLUDED.account), client = coalesce(s.client, EXCLUDED.client),
+				events = s.events + EXCLUDED.events`;
+		if (body.own === true) {
+			// The machine that ran these events wins the label over a synced copy ingested elsewhere first. Only this
+			// batch's events: earlier turns of the session may have run on another machine or account.
+			const { machine, account } = rows[0];
+			const sessions = [...new Set(rows.map((r) => r.session_id))];
+			await tx`UPDATE xm.events SET machine = ${machine}, account = coalesce(${account}, account)
+				WHERE uuid IN ${tx(rows.map((r) => r.uuid))} AND (machine <> ${machine} OR account IS DISTINCT FROM coalesce(${account}, account))`;
+			await tx`UPDATE xm.sessions SET machine = ${machine}, account = coalesce(${account}, account)
+				WHERE session_id IN ${tx(sessions)} AND (machine <> ${machine} OR account IS DISTINCT FROM coalesce(${account}, account))`;
+		}
+		return added.length;
+	});
+	return json(200, { inserted });
+}
+
+/** A caller's mistake: answered as 400 with this message. */
+class BadRequest extends Error {}
+
+/** A request's JSON object. Anything else (null, a list, a number) is the caller's mistake. */
+async function objectBody(request: Request): Promise<Record<string, unknown>> {
+	const body: unknown = await request.json();
+	if (typeof body !== "object" || body === null || Array.isArray(body)) throw new BadRequest("the body must be a JSON object");
+	return body as Record<string, unknown>;
+}
+
+const optional = (raw: unknown, name: string): string | null => {
+	if (raw === undefined || raw === null) return null;
+	if (typeof raw !== "string") throw new BadRequest(`${name} must be a string`);
+	return clean(raw.trim()) as string || null;
+};
+
+const KINDS = ["prompt", "reply", "tool"];
+const kindOf = (raw: unknown): string | null => {
+	const kind = optional(raw, "kind");
+	if (kind !== null && !KINDS.includes(kind)) throw new BadRequest(`kind must be one of ${KINDS.join(", ")}`);
+	return kind;
+};
+
+const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 7 * 86_400_000 };
+
+/** "7d", "12h", "30m", "2w" ago, or an ISO date/time (UTC when it has no zone) -> ISO timestamp. */
+export function parseTime(raw: unknown, name: string, now = Date.now()): string | null {
+	const value = optional(raw, name);
+	if (value === null) return null;
+	const ago = value.match(/^(\d{1,5})([mhdw])$/);
+	if (ago) return new Date(now - Number(ago[1]) * UNIT_MS[ago[2]]).toISOString();
+	const iso = value.match(/^(\d{4})-(\d\d)-(\d\d)(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?)?$/);
+	const time = iso ? Date.parse(iso[4] && !iso[7] ? `${value}Z` : value) : Number.NaN;
+	// Date.parse rolls 2026-02-30 over to March: the day must exist in its month.
+	const dayExists = iso !== null && Number(iso[3]) >= 1 && Number(iso[3]) <= new Date(Date.UTC(Number(iso[1]), Number(iso[2]), 0)).getUTCDate();
+	if (!Number.isFinite(time) || !dayExists) throw new BadRequest(`${name} must be like 7d, 12h, 2026-01-31 or 2026-01-31T09:00:00Z`);
+	return new Date(time).toISOString();
+}
+
+/** The terms of a websearch query: quoted phrases stay whole, `negated` marks -word and -"a phrase". */
+function termsOf(query: string): { text: string; quoted: boolean; negated: boolean }[] {
+	return [...query.matchAll(/(-?)"([^"]*)"?|(\S+)/g)].map((m) => {
+		if (m[3] === undefined) return { text: m[2], quoted: true, negated: m[1] === "-" };
+		const negated = m[3].length > 1 && m[3].startsWith("-");
+		return { text: negated ? m[3].slice(1) : m[3], quoted: false, negated };
+	});
+}
+
+const HAS_PATH = /[/\\]|\w:\d/;
+const splitPath = (s: string) => s.replace(/[/\\:]/g, " ").trim();
+
+/** Rewrites path terms to phrases of their parts, matching how the fts column indexes them. */
+export function toWebQuery(query: string): string {
+	return termsOf(query).map(({ text, quoted, negated }) => {
+		const isPath = HAS_PATH.test(text);
+		const body = isPath ? splitPath(text) : text;
+		if (!body.trim()) return "";
+		return `${negated ? "-" : ""}${quoted || isPath ? `"${body}"` : body}`;
+	}).filter(Boolean).join(" ");
+}
+
+const SNIPPET = 400;
+
+/** The part of a text that shows most of the query's words: its start when that already does, else a later window. */
+export function snippet(text: string, query: string): string {
+	if (text.length <= SNIPPET) return text;
+	const words = [...new Set(termsOf(query).filter((t) => !t.negated && (t.quoted || t.text !== "OR"))
+		.flatMap((t) => (HAS_PATH.test(t.text) ? splitPath(t.text) : t.text).toLowerCase().split(/\s+/)).filter(Boolean))];
+	// Lower-casing can change the length of rare characters; then positions would be off, so match case-sensitively.
+	const lowered = text.toLowerCase();
+	const lower = lowered.length === text.length ? lowered : text;
+	const countIn = (from: number) => {
+		const part = lower.slice(from, from + SNIPPET);
+		return words.filter((w) => part.includes(w)).length;
+	};
+	let start = 0, best = countIn(0);
+	for (const word of words) {
+		for (let at = lower.indexOf(word), n = 0; at >= 0 && n < 50 && best < words.length; at = lower.indexOf(word, at + word.length), n++) {
+			const from = Math.max(0, at - 80);
+			const count = countIn(from);
+			if (count > best) { best = count; start = from; }
+		}
+	}
+	// A cut through an emoji leaves half a surrogate pair at either end: drop it.
+	const part = text.slice(start, start + SNIPPET).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "");
+	return start > 0 ? `…${part}` : part;
+}
+
+// Relevance is ranked over this many of the newest matches, so a common word cannot make one search rank the whole table.
+const RANK_POOL = 2000;
+
+async function search(sql: SQL, body: Record<string, unknown>): Promise<Response> {
+	const query = optional(body.query, "query");
+	if (!query) return json(400, { error: "query is required" });
+	const limit = clampLimit(body.limit, 20, 50);
+	const project = optional(body.project, "project");
+	const machine = optional(body.machine, "machine");
+	const kind = kindOf(body.kind);
+	const since = parseTime(body.since, "since");
+	const until = parseTime(body.until, "until");
+	const sort = optional(body.sort, "sort") ?? "recent";
+	if (sort !== "recent" && sort !== "relevance") throw new BadRequest("sort must be recent or relevance");
+	const web = toWebQuery(query);
+	const relevance = sort === "relevance";
+	const rows = await sql`WITH q AS (SELECT websearch_to_tsquery('simple', ${web}) AS query),
+		pool AS (
+			SELECT uuid, ts, CASE WHEN ${relevance}::boolean THEN ts_rank_cd(fts, q.query, 1) ELSE 0 END AS score
+			FROM xm.events, q
+			WHERE fts @@ q.query
+			  AND (${project}::text IS NULL OR project = ${project})
+			  AND (${machine}::text IS NULL OR machine = ${machine})
+			  AND (${kind}::text IS NULL OR kind = ${kind})
+			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
+			  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
+			ORDER BY ts DESC LIMIT ${relevance ? RANK_POOL : limit}),
+		top AS (SELECT uuid, score FROM pool ORDER BY score DESC, ts DESC LIMIT ${limit})
+		SELECT e.uuid, e.session_id, e.ts, e.kind, e.tool, e.text, e.project, e.machine, e.account, e.client
+		FROM top JOIN xm.events e USING (uuid) ORDER BY top.score DESC, e.ts DESC`;
+	return json(200, { results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
+}
+
+/** One session's events, a page at a time. next_offset is null on the last page. */
+async function session(sql: SQL, url: URL): Promise<Response> {
+	const id = url.searchParams.get("id")?.trim();
+	if (!id) return json(400, { error: "id is required" });
+	const limit = clampLimit(url.searchParams.get("limit"), 200, 1000);
+	const rawOffset = url.searchParams.get("offset") ?? "0";
+	if (!/^\d{1,9}$/.test(rawOffset)) throw new BadRequest("offset must be a whole number, 0 or more");
+	const offset = Number(rawOffset);
+	const kind = kindOf(url.searchParams.get("kind"));
+	const [meta] = await sql`SELECT * FROM xm.sessions WHERE session_id = ${id}`;
+	if (!meta) return json(404, { error: "session not found" });
+	const [{ total }] = await sql`SELECT count(*)::int AS total FROM xm.events
+		WHERE session_id = ${id} AND (${kind}::text IS NULL OR kind = ${kind})`;
+	// Blocks of one reply share a time and differ by ":<n>": length first keeps :2 before :10.
+	const events = await sql`SELECT ts, kind, tool, left(text, 600) AS text FROM xm.events
+		WHERE session_id = ${id} AND (${kind}::text IS NULL OR kind = ${kind})
+		ORDER BY ts, length(uuid), uuid LIMIT ${limit} OFFSET ${offset}`;
+	const end = offset + events.length;
+	return json(200, { session: meta, total, next_offset: events.length > 0 && end < total ? end : null, events });
+}
+
+/** Removes a session for good, and remembers its id so that a later ingest of its transcript stores nothing. */
+async function deleteSession(sql: SQL, url: URL): Promise<Response> {
+	const id = url.searchParams.get("id")?.trim();
+	if (!id) return json(400, { error: "id is required" });
+	return sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const found = await tx`DELETE FROM xm.sessions WHERE session_id = ${id} RETURNING session_id`;
+		if (found.length === 0) return json(404, { error: "session not found" });
+		const events = await tx`DELETE FROM xm.events WHERE session_id = ${id} RETURNING uuid`;
+		await tx`INSERT INTO xm.deleted_sessions (session_id) VALUES (${id}) ON CONFLICT DO NOTHING`;
+		return json(200, { deleted: id, events: events.length });
+	});
+}
+
+const REDACT_BATCH = 2000;
+
+/**
+ * Applies redact() to text stored before it existed, one batch of events per call: pass `next` back as `after` until it
+ * is null. List entries go with the first batch. Only counts unless dry_run is false.
+ */
+async function redactStored(sql: SQL, body: Record<string, unknown>): Promise<Response> {
+	const after = optional(body.after, "after");
+	if (body.dry_run !== undefined && typeof body.dry_run !== "boolean") throw new BadRequest("dry_run must be true or false");
+	const write = body.dry_run === false;
+	return sql.begin(async (tx) => {
+		const rows: { uuid: string; session_id: string; text: string }[] = await tx`SELECT uuid, session_id, text FROM xm.events
+			WHERE ${after}::text IS NULL OR uuid > ${after} ORDER BY uuid LIMIT ${REDACT_BATCH}`;
+		const events = rows.map((r) => ({ ...r, cleaned: redact(r.text) })).filter((r) => r.cleaned !== r.text);
+		const entries: { id: string; fields: Record<string, unknown> }[] = after === null ? await tx`SELECT id::text, fields FROM xm.work_state` : [];
+		const lists = entries.map((e) => ({ id: e.id, before: JSON.stringify(e.fields),
+			fields: Object.fromEntries(Object.entries(e.fields).map(([k, v]) => [k, typeof v === "string" ? redact(v) : v])) }))
+			.filter((e) => JSON.stringify(e.fields) !== e.before);
+		if (write && events.length > 0) {
+			await tx`UPDATE xm.events e SET text = r.cleaned
+				FROM jsonb_to_recordset(${JSON.stringify(events.map(({ uuid, cleaned }) => ({ uuid, cleaned })))}::text::jsonb) AS r(uuid text, cleaned text)
+				WHERE e.uuid = r.uuid`;
+			// Session rows hold cut copies of these texts. Copy them again: a secret cut in half would not be recognized.
+			await tx`UPDATE xm.sessions s SET
+				first_prompt = (SELECT left(text, 2000) FROM xm.events e WHERE e.session_id = s.session_id AND kind = 'prompt' ORDER BY ts, length(uuid), uuid LIMIT 1),
+				last_reply = (SELECT left(text, 4000) FROM xm.events e WHERE e.session_id = s.session_id AND kind = 'reply' ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT 1)
+				WHERE session_id IN ${tx([...new Set(events.map((e) => e.session_id))])}`;
+		}
+		if (write && lists.length > 0) {
+			await tx`UPDATE xm.work_state w SET fields = r.fields
+				FROM jsonb_to_recordset(${JSON.stringify(lists.map(({ id, fields }) => ({ id, fields })))}::text::jsonb) AS r(id bigint, fields jsonb)
+				WHERE w.id = r.id`;
+		}
+		return json(200, { dry_run: !write, scanned: rows.length, events: events.length, list_entries: lists.length,
+			next: rows.length === REDACT_BATCH ? rows[rows.length - 1].uuid : null });
+	});
+}
+
+/** Sessions active in a time range, newest first: "what was done yesterday". */
+async function sessions(sql: SQL, url: URL): Promise<Response> {
+	const param = (name: string) => optional(url.searchParams.get(name), name);
+	const project = param("project"), machine = param("machine");
+	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
+	const limit = clampLimit(url.searchParams.get("limit"), 20, 100);
+	const rows = await sql`SELECT session_id, project, machine, account, client, first_ts, last_ts, events,
+			left(first_prompt, 240) AS first_prompt, left(last_reply, 400) AS last_reply
+		FROM xm.sessions
+		WHERE first_prompt IS NOT NULL
+		  AND (${project}::text IS NULL OR project = ${project})
+		  AND (${machine}::text IS NULL OR machine = ${machine})
+		  AND (${since}::timestamptz IS NULL OR last_ts >= ${since}::timestamptz)
+		  AND (${until}::timestamptz IS NULL OR first_ts < ${until}::timestamptz)
+		ORDER BY last_ts DESC, session_id LIMIT ${limit}`;
+	return json(200, { sessions: rows });
+}
+
+/** Counts per project, machine and tool since a time (default 7 days), for one project or all. */
+async function stats(sql: SQL, url: URL): Promise<Response> {
+	const project = optional(url.searchParams.get("project"), "project");
+	const since = parseTime(url.searchParams.get("since") ?? "7d", "since");
+	const [row] = await sql`WITH e AS MATERIALIZED (
+			SELECT session_id, kind, tool, project, machine, ts FROM xm.events
+			WHERE ts >= ${since}::timestamptz AND (${project}::text IS NULL OR project = ${project}))
+		SELECT
+			(SELECT json_build_object('events', count(*), 'sessions', count(DISTINCT session_id),
+				'prompts', count(*) FILTER (WHERE kind = 'prompt'), 'newest', max(ts)) FROM e) AS totals,
+			(SELECT coalesce(json_agg(p), '[]') FROM (SELECT project, count(DISTINCT session_id) AS sessions, count(*) AS events
+				FROM e GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 20) p) AS projects,
+			(SELECT coalesce(json_agg(m), '[]') FROM (SELECT machine, count(DISTINCT session_id) AS sessions, count(*) AS events
+				FROM e GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 20) m) AS machines,
+			(SELECT coalesce(json_agg(t), '[]') FROM (SELECT tool, count(*) AS calls
+				FROM e WHERE tool IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20) t) AS tools`;
+	return json(200, { since, project, ...row });
+}
+
+async function context(sql: SQL, url: URL): Promise<Response> {
+	const project = url.searchParams.get("project")?.trim();
+	if (!project) return json(400, { error: "project is required" });
+	const limit = clampLimit(url.searchParams.get("limit"), 8, 30);
+	const sessions = await sql`SELECT session_id, machine, account, client, first_ts, last_ts, left(first_prompt, 240) AS first_prompt,
+			left(last_reply, 400) AS last_reply, events
+		FROM xm.sessions WHERE project = ${project} AND first_prompt IS NOT NULL
+		ORDER BY last_ts DESC LIMIT ${limit}`;
+	return json(200, { project, sessions, work_state: await openWorkState(sql, project, null, false) });
+}
+
+const isClosed = (status: unknown) => ["done", "dropped"].includes(String(status ?? "").toLowerCase());
+
+interface ListEntry { state: Record<string, unknown>; items: Map<string, Record<string, unknown>>; updated: string }
+
+/**
+ * Lists are folded: latest value per key wins (null clears), items keyed by `task`, done/dropped closes.
+ * Most recently updated list first.
+ */
+async function openWorkState(sql: SQL, project: string, list: string | null, includeClosed: boolean) {
+	const rows = await sql`SELECT list_name, fields, created_at FROM xm.work_state
+		WHERE project = ${project} AND (${list}::text IS NULL OR list_name = ${list}) ORDER BY id`;
+	const lists = new Map<string, ListEntry>();
+	for (const r of rows as { list_name: string; fields: Record<string, unknown>; created_at: string }[]) {
+		const entry: ListEntry = lists.get(r.list_name) ?? { state: {}, items: new Map(), updated: r.created_at };
+		entry.updated = r.created_at;
+		const task = typeof r.fields.task === "string" || typeof r.fields.task === "number" ? String(r.fields.task) : null;
+		if (task !== null) {
+			entry.items.set(task, { ...(entry.items.get(task) ?? {}), ...r.fields, updated: r.created_at });
+		} else {
+			for (const [k, v] of Object.entries(r.fields)) v === null ? delete entry.state[k] : (entry.state[k] = v);
+		}
+		lists.set(r.list_name, entry);
+	}
+	return [...lists.entries()]
+		.map(([name, l]) => {
+			const items = [...l.items.values()];
+			const open = items.filter((i) => !isClosed(i.status));
+			// Open: an open item, or a list status that is not done/dropped; a to-do list without a status closes when its last item does.
+			const isOpen = open.length > 0 || (!isClosed(l.state.status) && (items.length === 0 || l.state.status !== undefined));
+			return { list: name, state: l.state, updated: l.updated, items: includeClosed ? items : open, isOpen };
+		})
+		.filter((l) => includeClosed || l.isOpen)
+		.sort((a, b) => new Date(b.updated).getTime() - new Date(a.updated).getTime())
+		.map(({ isOpen: _, ...l }) => l);
+}
+
+async function workState(sql: SQL, request: Request, url: URL): Promise<Response> {
+	if (request.method === "GET") {
+		const project = url.searchParams.get("project")?.trim();
+		if (!project) return json(400, { error: "project is required" });
+		const lists = await openWorkState(sql, project, url.searchParams.get("list")?.trim() || null, url.searchParams.get("include_closed") === "true");
+		return json(200, { project, lists });
+	}
+	const body = await objectBody(request);
+	const project = optional(body.project, "project"), list = optional(body.list, "list");
+	const machine = optional(body.machine, "machine"), account = optional(body.account, "account");
+	const fields = body.fields as Record<string, unknown> | null | undefined;
+	const valid = fields && typeof fields === "object" && !Array.isArray(fields) && Object.keys(fields).length > 0
+		&& Object.values(fields).every((v) => v === null || ["string", "number", "boolean"].includes(typeof v));
+	if (!project || !list || !valid) {
+		return json(400, { error: "project, list and fields (string/number/boolean/null values) are required" });
+	}
+	await sql`INSERT INTO xm.work_state (project, list_name, fields, machine, account)
+		VALUES (${project}, ${list}, ${JSON.stringify(fields, (_k, v) => (typeof v === "string" ? redact(clean(v) as string) : v))}::text::jsonb, ${machine},
+			${account?.slice(0, 320) ?? null})`;
+	return json(200, { project, lists: await openWorkState(sql, project, list, false) });
+}
+
+async function route(sql: SQL, request: Request, pathname: string): Promise<Response> {
+	const url = new URL(request.url);
+	if (pathname === "/x/ingest" && request.method === "POST") return ingest(sql, await objectBody(request));
+	if (pathname === "/x/search" && request.method === "POST") return search(sql, await objectBody(request));
+	if (pathname === "/x/session" && request.method === "GET") return session(sql, url);
+	if (pathname === "/x/session" && request.method === "DELETE") return deleteSession(sql, url);
+	if (pathname === "/x/redact" && request.method === "POST") return redactStored(sql, await objectBody(request));
+	if (pathname === "/x/sessions" && request.method === "GET") return sessions(sql, url);
+	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
+	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
+	if (pathname === "/x/work-state" && (request.method === "GET" || request.method === "POST")) return workState(sql, request, url);
+	return json(404, { error: "not found" });
+}
+
+export async function handleXm(sql: SQL, request: Request, pathname: string): Promise<Response> {
+	try {
+		return await route(sql, request, pathname);
+	} catch (error) {
+		if (error instanceof BadRequest) return json(400, { error: error.message });
+		throw error;
+	}
+}

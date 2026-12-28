@@ -1,0 +1,31 @@
+# Delete stored memory
+
+Use this when a session holds something that should not be kept, such as a pasted password.
+
+1. Find the session's id:
+
+   ```bash
+   bun cli/main.ts search <words> --project '*'
+   ```
+
+2. Delete it from memory. **This cannot be undone.** The command shows the session and asks first:
+
+   ```bash
+   bun cli/main.ts delete <session-id>
+   ```
+
+   The session is not stored again, even if its transcript is read again or the session goes on.
+
+3. The AI tool's own files still hold the text. On every machine that has a copy, list them:
+
+   ```bash
+   find ~/.claude/projects ~/.codex/sessions ~/.gemini/tmp -name '*<session-id>*'
+   ```
+
+   Check the list, then delete those files and folders. Gemini CLI shortens the id in its file names, so search there
+   for the first 8 characters of the id.
+
+4. Backups still hold the session until 7 newer ones exist. Delete the older files in
+   `~/.extra-memory/backups/` if it must be gone sooner.
+
+If the session held a password or a token, change that password or token too.

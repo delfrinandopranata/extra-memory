@@ -1,0 +1,36 @@
+/**
+ * Replaces secrets with "[secret removed: <kind>]" before anything is stored. Only shapes that are almost certainly
+ * secrets are matched: a missed one can still be deleted, but a wrongly removed text is gone from memory.
+ */
+const mark = (kind: string) => `[secret removed: ${kind}]`;
+
+/** Whole match is the secret. */
+const TOKENS: [string, RegExp][] = [
+	// Text can be clipped before the END line: then everything after BEGIN goes.
+	["private-key", /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g],
+	["aws-key-id", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g],
+	["github-token", /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})/g],
+	["gitlab-token", /\bglpat-[A-Za-z0-9_-]{20,}/g],
+	["anthropic-key", /\bsk-ant-[A-Za-z0-9_-]{20,}/g],
+	["api-key", /\bsk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{32,}/g],
+	["stripe-key", /\b(?:[sr]k_(?:live|test)_|whsec_)[A-Za-z0-9]{16,}/g],
+	["slack-token", /\bxox[a-z]-[A-Za-z0-9-]{20,}/g],
+	["google-key", /\bAIza[A-Za-z0-9_-]{35}/g],
+	["npm-token", /\bnpm_[A-Za-z0-9]{36}\b/g],
+	["jwt", /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
+];
+
+/** Group 1 is kept: it says what the secret was for. Values starting with $, < or { are placeholders and stay. */
+const LABELLED: [string, RegExp][] = [
+	["password", /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@"'<>]{0,100}:)(?![$<{[*])[^\s/@"'<>]{3,200}(?=@[\w[])/gi],
+	["token", /(\bauthorization["']?\s*[:=]\s*["']?(?:bearer|basic|token)\s+)[A-Za-z0-9+/_=.~-]{16,}/gi],
+	// NAME_TOKEN=value and NAME_TOKEN: value. The value needs a digit and a letter, so code such as API_TOKEN=getToken stays.
+	["value", /(\b[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY|PRIVATE_KEY)[A-Z0-9_]*\\?["']?\s?[=:]\s?\\?["']?)(?=[A-Za-z+/_=~-]*\d)(?=[\d+/_=~-]*[A-Za-z])[A-Za-z0-9+/_=~-]{12,}/g],
+];
+
+export function redact(text: string): string {
+	let out = text;
+	for (const [kind, pattern] of TOKENS) out = out.replace(pattern, mark(kind));
+	for (const [kind, pattern] of LABELLED) out = out.replace(pattern, (_m, label: string) => label + mark(kind));
+	return out;
+}

@@ -1,0 +1,57 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { version } from "../package.json";
+import { handle } from "./server";
+
+/** A stand-in API that echoes what the MCP server asked it. */
+let api: ReturnType<typeof Bun.serve>;
+beforeAll(() => {
+	api = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+		const url = new URL(request.url);
+		return Response.json({ path: url.pathname, query: Object.fromEntries(url.searchParams), body: request.method === "POST" ? await request.json() : null });
+	} });
+});
+afterAll(() => { api.stop(true); });
+
+const rpc = (method: string, params?: object) =>
+	handle({ url: `http://127.0.0.1:${api.port}`, token: "t" }, { jsonrpc: "2.0", id: 1, method, params }) as Promise<any>;
+const callTool = async (name: string, args: object = {}) => JSON.parse((await rpc("tools/call", { name, arguments: args })).content[0].text);
+
+test("reports the package version and every tool", async () => {
+	expect((await rpc("initialize")).serverInfo).toEqual({ name: "extra-memory", version });
+	expect((await rpc("tools/list")).tools.map((t: { name: string }) => t.name)).toEqual(
+		["search", "session", "sessions", "stats", "context", "remember", "work_state_read", "work_state_write"]);
+});
+test("search passes its filters; * drops the project", async () => {
+	const { body } = await callTool("search", { query: "q", project: "*", since: "7d", machine: "mac", sort: "relevance" });
+	expect(body).toEqual({ query: "q", since: "7d", machine: "mac", sort: "relevance" });
+	expect((await callTool("search", { query: "q", project: "p" })).body.project).toBe("p");
+});
+test("session and sessions send only the arguments given", async () => {
+	expect(await callTool("session", { id: "a b", offset: 200 })).toMatchObject({ path: "/x/session", query: { id: "a b", offset: "200" } });
+	expect(await callTool("sessions", { project: "*", since: "1d" })).toMatchObject({ path: "/x/sessions", query: { since: "1d" } });
+});
+test("stats covers every project unless one is named", async () => {
+	expect((await callTool("stats")).query).toEqual({});
+	expect((await callTool("stats", { project: "p" })).query).toEqual({ project: "p" });
+});
+test("remember stores a request and what came of it, labelled with the client", async () => {
+	await rpc("initialize", { clientInfo: { name: "Cursor" } });
+	const seen: any[] = [];
+	const store = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+		seen.push(await request.json());
+		return Response.json({ inserted: seen.length === 1 ? 0 : 2 }); // the first session was deleted
+	} });
+	const config = { url: `http://127.0.0.1:${store.port}`, token: "t" };
+	await handle(config, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "remember", arguments: { text: "Use port 8082", project: "p" } } });
+	await store.stop(true);
+	expect(seen[1].events).toMatchObject([{ kind: "prompt", text: "Remember: Use port 8082", project: "p", client: "Cursor", account: null }, { kind: "reply", text: "Use port 8082" }]);
+	expect(seen[1].events[0].session_id).not.toBe(seen[0].events[0].session_id);
+	expect((await rpc("tools/call", { name: "remember", arguments: {} })).isError).toBe(true);
+});
+test("the instructions ask only clients without capture to store their work", async () => {
+	expect((await rpc("initialize", { clientInfo: { name: "Cursor" } })).instructions).toContain("not stored by itself");
+	expect((await rpc("initialize", { clientInfo: { name: "codex-mcp-client" } })).instructions).toContain("stored without your help");
+});
+test("an unknown tool is a tool error, not a crash", async () => {
+	expect((await rpc("tools/call", { name: "nope" })).isError).toBe(true);
+});

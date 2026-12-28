@@ -1,0 +1,64 @@
+# Connect an AI tool
+
+Do this on every machine where you use the tool. The machine must already reach the memory: `bun cli/main.ts doctor`
+says so.
+
+## Connect a supported tool
+
+In the repository, see what would change, then do it:
+
+```bash
+bun cli/main.ts install --dry-run
+bun cli/main.ts install
+```
+
+This connects every [supported tool](../reference/supported-tools.md) on the machine. To connect only some, name them:
+`bun cli/main.ts install codex gemini`.
+
+Then restart the tool. Two of them need one more step:
+
+- **Codex CLI:** start `codex`, type `/hooks` and trust the three extra-memory hooks. Codex skips them until you do.
+- **VS Code:** when it asks whether to trust the MCP server extra-memory, allow it.
+
+## Connect another tool
+
+Any tool that can run a local (stdio) MCP server works. Most read a JSON file with this form. Use the full path of Bun
+(`which bun`) and of your copy of the repository:
+
+```json
+{
+  "mcpServers": {
+    "extra-memory": {
+      "command": "/Users/me/.bun/bin/bun",
+      "args": ["/Users/me/extra-memory/mcp/server.ts"]
+    }
+  }
+}
+```
+
+opencode uses another form, for example in an `opencode.jsonc` that `install` leaves alone:
+
+```json
+{
+  "mcp": {
+    "extra-memory": {
+      "type": "local",
+      "command": ["/Users/me/.bun/bin/bun", "/Users/me/extra-memory/mcp/server.ts"],
+      "enabled": true
+    }
+  }
+}
+```
+
+## Check it
+
+Ask the tool: "Search extra-memory for what I did last." It should call the `search`, `sessions` or `context` tool.
+
+## Store work from a tool without hooks
+
+The MCP server asks such a tool to store each finished task with [`remember`](../reference/mcp-tools.md). Not every AI
+follows that. If yours does not, add this line to its rules or instructions file:
+
+```text
+When a task is finished, call the extra-memory tool remember with what was asked, what was done and what was learned.
+```

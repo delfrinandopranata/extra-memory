@@ -1,0 +1,51 @@
+/** Shared client bits: config, project naming, API calls. Config: ~/.extra-memory/client.json {url, token}. */
+import { existsSync } from "node:fs";
+import { homedir, hostname } from "node:os";
+import { join } from "node:path";
+
+/** Before 2.0.0 the project was called claude-extra-mem. Its folder is used until the upgrade script has copied it. */
+export function stateDir(home = homedir()): string {
+	const [current, old] = [join(home, ".extra-memory"), join(home, ".claude-extra-mem")];
+	return !existsSync(join(current, "client.json")) && existsSync(join(old, "client.json")) ? old : current;
+}
+export const STATE_DIR = stateDir();
+export const MACHINE = hostname().replace(/\.local$/, "");
+
+export interface ClientConfig { url: string; token: string }
+
+/** The Claude account running this process: CLAUDE_CONFIG_DIR's .claude.json, else ~/.claude.json. Null if unknown. */
+export async function currentAccount(): Promise<string | null> {
+	const dir = process.env.CLAUDE_CONFIG_DIR;
+	const file = dir ? join(dir, ".claude.json") : join(homedir(), ".claude.json");
+	try {
+		const email = ((await Bun.file(file).json()) as { oauthAccount?: { emailAddress?: string } }).oauthAccount?.emailAddress;
+		return typeof email === "string" && email.includes("@") ? email : null;
+	} catch { return null; }
+}
+
+export async function loadConfig(): Promise<ClientConfig> {
+	if (process.env.XM_URL && process.env.XM_TOKEN) return { url: process.env.XM_URL, token: process.env.XM_TOKEN };
+	const config = await Bun.file(join(STATE_DIR, "client.json")).json() as ClientConfig;
+	if (!config.url || !config.token) throw new Error(`${STATE_DIR}/client.json needs url and token`);
+	return config;
+}
+
+/** Project = first folder under the home directory (~/shop/api/x -> "shop"), else the folder name. */
+export function projectOf(cwd: string | null | undefined): string {
+	if (!cwd) return "unknown";
+	const home = cwd.match(/^\/(?:Users|home)\/[^/]+(?:\/([^/]+))?/);
+	if (home) return home[1] ?? "home";
+	return cwd.split("/").filter(Boolean).pop() ?? "unknown";
+}
+
+export async function api<T>(config: ClientConfig, path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
+	const res = await fetch(`${config.url}${path}`, {
+		method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+		headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
+		body: init.body === undefined ? undefined : JSON.stringify(init.body),
+		signal: AbortSignal.timeout(init.timeoutMs ?? 30_000),
+	});
+	const text = await res.text();
+	if (!res.ok) throw new Error(`${path} ${res.status}: ${text.slice(0, 300)}`);
+	return JSON.parse(text) as T;
+}

@@ -1,0 +1,96 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { version } from "../package.json";
+import { COMMANDS, suggest } from "./main";
+
+const HIT = { session_id: "s1", ts: "2026-01-01T10:20:00.000Z", kind: "tool", tool: "Bash", text: "ssh  tunnel", project: "p", machine: "mac" };
+const requests: { path: string; body: any }[] = [];
+const server = Bun.serve({ port: 0, async fetch(req) {
+	const { pathname, search } = new URL(req.url);
+	requests.push({ path: pathname + search, body: req.method === "POST" ? await req.json() : null });
+	if (req.headers.get("Authorization") !== "Bearer good") return Response.json({ error: "unauthorized" }, { status: 401 });
+	if (pathname === "/x/search") return Response.json({ results: [HIT] });
+	if (pathname === "/x/session" && req.method === "DELETE") return Response.json({ deleted: "s1", events: 3 });
+	if (pathname === "/x/redact") {
+		const { after } = await requests.at(-1)!.body;
+		return Response.json({ scanned: 10, events: 1, list_entries: after ? 0 : 1, next: after ? null : "u1" });
+	}
+	if (pathname === "/x/sessions" && !search.includes("since")) return Response.json({ sessions: [{ ...HIT, last_ts: HIT.ts }] });
+	if (pathname === "/x/sessions") return Response.json({ error: "since must be like 7d" }, { status: 400 });
+	if (pathname === "/x/session") return Response.json({ error: "session not found" }, { status: 404 });
+	return Response.json({ ok: true });
+} });
+afterAll(() => { server.stop(true); });
+
+async function cli(args: string[], env: Record<string, string> = {}) {
+	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), ...args], {
+		env: { ...process.env, XM_URL: `http://127.0.0.1:${server.port}`, XM_TOKEN: "good", ...env }, stdout: "pipe", stderr: "pipe" });
+	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+	return { out, err, code };
+}
+
+describe("help", () => {
+	test("no arguments, --help and help <command> print help on stdout and exit 0", async () => {
+		for (const args of [[], ["--help"], ["-h"], ["help"]]) expect(await cli(args)).toMatchObject({ code: 0, err: "", out: expect.stringContaining("Commands:") });
+		for (const args of [["help", "search"], ["search", "-h"]]) expect((await cli(args)).out).toContain("--kind");
+	});
+	test("--version matches package.json", async () => { expect((await cli(["--version"])).out.trim()).toBe(version); });
+	test("every command has an example", () => { for (const c of Object.values(COMMANDS)) expect(c.examples.length).toBeGreaterThan(0); });
+});
+
+test("delete needs --force without a terminal, and says what it removed", async () => {
+	const before = requests.length;
+	const refused = await cli(["delete", "s1"]);
+	expect(refused.code).toBe(2);
+	expect(refused.err).toContain("--force");
+	expect(requests.length).toBe(before);
+	expect(await cli(["delete", "s1", "--force"])).toMatchObject({ code: 0, out: expect.stringContaining("Deleted session s1 (3 events)") });
+});
+test("search sends its filters, and the API's reason for a 400 is shown", async () => {
+	await cli(["search", "a", "-p", "*", "--since", "7d", "--machine", "mac", "--relevance"]);
+	expect(requests.at(-1)?.body).toEqual({ query: "a", limit: 20, since: "7d", machine: "mac", sort: "relevance" });
+	expect(await cli(["sessions", "--since", "soon"])).toMatchObject({ code: 1, err: expect.stringContaining("since must be like 7d") });
+});
+
+test("redact reads every batch, changes nothing on a dry run, and needs --force without a terminal", async () => {
+	expect((await cli(["redact"])).code).toBe(2);
+	expect((await cli(["redact", "--dry-run"])).out).toBe("Secrets found in 2 events and 1 list entries, of 20 events.\n");
+	expect(requests.at(-1)?.body).toEqual({ after: "u1", dry_run: true });
+	expect((await cli(["redact", "--force"])).out).toContain("Removed secrets from 2 events and 1 list entries.");
+	expect(requests.at(-1)?.body).toEqual({ after: "u1", dry_run: false });
+});
+test("doctor names missing hooks and the newest session", async () => {
+	const { out, code } = await cli(["doctor"], { HOME: "/nonexistent", CLAUDE_CONFIG_DIR: import.meta.dir });
+	expect(code).toBe(0);
+	expect(out).toContain("2026-01-01 10:20 UTC");
+	expect(out).toContain("Problem: Claude Code does not run these hooks: SessionStart, UserPromptSubmit, Stop.");
+});
+
+describe("usage errors exit 2, on stderr, before any request", () => {
+	test.each([[["serch"], 'Did you mean "search"'], [["search"], "usage:"], [["search", "a", "--limit", "0"], "--limit"], [["search", "a", "--kind", "x"], "--kind"],
+		[["context", "--kind", "tool"], "does not apply"], [["search", "a", "--nope"], "--nope"], [["toString"], "unknown command"]])("%p", async (args, message) => {
+		const before = requests.length;
+		const { out, err, code } = await cli(args);
+		expect({ out, code }).toEqual({ out: "", code: 2 });
+		expect(err).toContain(message);
+		expect(requests.length).toBe(before);
+	});
+	test("suggest stays quiet when nothing is close", () => { expect(suggest("zzzzzzzz")).toBeNull(); });
+});
+
+describe("output", () => {
+	test("text for people, without escape codes", async () => {
+		const { out, code } = await cli(["search", "tunnel", "timeout", "-p", "*"]);
+		expect(code).toBe(0);
+		expect(out).toBe("2026-01-01 10:20  mac  p  tool:Bash\n  ssh tunnel\n  session s1\n");
+		expect(requests.at(-1)?.body).toEqual({ query: "tunnel timeout", limit: 20 });
+	});
+	test("--json is the API's answer", async () => { expect(JSON.parse((await cli(["search", "tunnel", "--json"])).out)).toEqual({ results: [HIT] }); });
+});
+
+describe("failures exit 1 and say what to do", () => {
+	test("wrong token", async () => { expect(await cli(["doctor"], { XM_TOKEN: "bad" })).toMatchObject({ code: 1, out: "", err: expect.stringContaining("refused the token") }); });
+	test("unknown session", async () => { expect(await cli(["session", "nope"])).toMatchObject({ code: 1, err: expect.stringContaining("No session has that id") }); });
+	test("API down", async () => { expect(await cli(["doctor"], { XM_URL: "http://127.0.0.1:1" })).toMatchObject({ code: 1, err: expect.stringContaining("Cannot reach") }); });
+	test("no config", async () => { expect(await cli(["doctor"], { XM_URL: "", XM_TOKEN: "", HOME: "/nonexistent" })).toMatchObject({ code: 1, err: expect.stringContaining("client.json") }); });
+});

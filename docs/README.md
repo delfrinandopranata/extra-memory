@@ -1,0 +1,41 @@
+# Documentation
+
+The documentation follows [Diátaxis](https://diataxis.fr/): each page does one of four jobs.
+
+## Tutorials
+
+Lessons to follow from start to end.
+
+- [Set up your first machine](tutorials/first-machine.md)
+
+## How-to guides
+
+Steps for one job, for someone who already runs extra-memory.
+
+- [Connect an AI tool](how-to/connect-an-ai-tool.md)
+- [Connect a Linux box](how-to/connect-a-box.md)
+- [Add another Claude account](how-to/add-an-account.md)
+- [Back up and restore](how-to/back-up-and-restore.md)
+- [Delete stored memory](how-to/delete-memory.md)
+- [Fix common problems](how-to/fix-problems.md)
+- [Upgrade from claude-extra-mem](how-to/upgrade-from-claude-extra-mem.md)
+
+## Reference
+
+Facts to look up.
+
+- [Command line](reference/cli.md)
+- [Supported tools](reference/supported-tools.md)
+- [MCP tools](reference/mcp-tools.md)
+- [Hooks](reference/hooks.md)
+- [HTTP API](reference/http-api.md)
+- [Configuration and files](reference/configuration.md)
+- [Data model](reference/data-model.md)
+- [Repository layout](reference/repository-layout.md)
+
+## Explanation
+
+Background and reasons.
+
+- [How extra-memory works](explanation/how-it-works.md)
+- [Security model](explanation/security-model.md)

@@ -1,0 +1,236 @@
+/**
+ * Ingests session files of Claude Code (~/.claude/projects) and Codex CLI (~/.codex/sessions) into extra-memory, and sends
+ * the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
+ *
+ * Usage: bun client/ingest.ts --help
+ */
+import { readdir, rename, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { codexEvents, codexMeta, codexSessions, isCodexFile } from "./codex";
+import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./common";
+import { clip, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { sendOutbox } from "./outbox";
+
+const PROJECTS = join(homedir(), ".claude", "projects");
+const STATE_FILE = join(STATE_DIR, "ingest-state.json");
+const CHUNK_BYTES = 32 * 1024 * 1024;
+const BATCH = 1000;
+
+type Block = { type?: string; text?: string; name?: string; input?: unknown };
+interface Line {
+	type?: string; uuid?: string; sessionId?: string; timestamp?: string; cwd?: string; isMeta?: boolean; isSidechain?: boolean;
+	message?: { content?: string | Block[] };
+	attachment?: { type?: string; prompt?: unknown };
+}
+
+const HARNESS_BLOCK = /<(system-reminder|task-notification|local-command-(?:stdout|stderr|caveat)|ci-monitor-event)>[\s\S]*?<\/\1>/g;
+
+/** What the person typed: harness blocks removed, a slash command as "/name args", a bare /clear dropped. */
+export function userText(raw: string): string | null {
+	const text = raw.replace(HARNESS_BLOCK, "").trim();
+	const name = text.match(/<command-name>\s*([^<]*?)\s*<\/command-name>/)?.[1];
+	if (name === undefined) return text || null;
+	const args = text.match(/<command-args>([\s\S]*?)<\/command-args>/)?.[1].trim() ?? "";
+	if (!args && name === "/clear") return null;
+	return args ? `${name} ${args}` : name;
+}
+
+/** One transcript line -> zero or more events (thinking, tool results, harness text and system lines are skipped). */
+export function eventsOf(line: Line): XmEvent[] {
+	if (!line.uuid || !line.sessionId || !line.timestamp || line.isMeta) return [];
+	const base = { session_id: line.sessionId, ts: line.timestamp, project: projectOf(line.cwd), cwd: line.cwd ?? null, machine: MACHINE, client: "claude-code" };
+	// A prompt typed while Claude is working is written as a queued_command attachment, not a user line.
+	if (line.type === "attachment") {
+		const a = line.attachment;
+		const text = a?.type === "queued_command" && typeof a.prompt === "string" ? userText(a.prompt) : null;
+		return text ? [{ ...base, uuid: line.uuid, kind: "prompt", tool: null, text: clip(text, MAX_PROMPT) }] : [];
+	}
+	if (line.type !== "user" && line.type !== "assistant") return [];
+	const user = line.type === "user";
+	const textEvent = (uuid: string, raw: string): XmEvent | null => {
+		// Subagent lines carry the parent's sessionId: searchable as tool output, never the session's prompt or reply.
+		if (line.isSidechain) return raw.trim() ? { ...base, uuid, kind: "tool", tool: "subagent", text: clip(raw, MAX_REPLY) } : null;
+		const text = user ? userText(raw) : raw.trim() ? raw : null;
+		if (!text) return null;
+		return { ...base, uuid, kind: user ? "prompt" : "reply", tool: null, text: clip(text, user ? MAX_PROMPT : MAX_REPLY) };
+	};
+	const content = line.message?.content;
+	if (typeof content === "string") {
+		const event = user ? textEvent(line.uuid, content) : null;
+		return event ? [event] : [];
+	}
+	if (!Array.isArray(content)) return [];
+	const out: XmEvent[] = [];
+	content.forEach((block, i) => {
+		const uuid = `${line.uuid}:${i}`;
+		if (block?.type === "text" && typeof block.text === "string") {
+			const event = textEvent(uuid, block.text);
+			if (event) out.push(event);
+		} else if (block?.type === "tool_use" && !user) {
+			out.push({ ...base, uuid, kind: "tool", tool: block.name ?? "unknown", text: clip(JSON.stringify(block.input ?? {}), MAX_TOOL) });
+		}
+	});
+	return out;
+}
+
+type State = Record<string, { offset: number; size: number }>;
+
+async function loadState(): Promise<State> {
+	try { return await Bun.file(STATE_FILE).json() as State; } catch { return {}; }
+}
+
+async function saveState(state: State): Promise<void> {
+	const tmp = `${STATE_FILE}.${process.pid}.tmp`;
+	await Bun.write(tmp, JSON.stringify(state));
+	await rename(tmp, STATE_FILE);
+}
+
+/** Transcripts of claude-mem's own AI runs (observer, My Work) are machine chatter, not work: never ingested. */
+export const SKIP_DIRS = /claude-mem-observer-sessions|extra-memory-replica|claude-mem-work-view|\.claude-mem\//;
+
+async function* transcripts(dir: string, sinceMs: number): AsyncGenerator<string> {
+	for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+		const path = join(dir, entry.name);
+		if (SKIP_DIRS.test(path)) continue;
+		if (entry.isDirectory()) yield* transcripts(path, sinceMs);
+		else if (!entry.name.endsWith(".jsonl")) continue;
+		// A transcript can be deleted mid-walk (Claude Code's cleanup): skip it rather than abort the run.
+		else if (sinceMs === 0 || ((await stat(path).catch(() => null))?.mtimeMs ?? -1) >= sinceMs) yield path;
+	}
+}
+
+/** Sends the new complete lines of one file; returns events sent. State advances only after the API accepted them. */
+export async function ingestFile(config: ClientConfig, path: string, state: State, own = false, account: string | null = null): Promise<number> {
+	if (SKIP_DIRS.test(path)) return 0;
+	const { size } = await stat(path);
+	let offset = state[path]?.offset ?? 0;
+	if (size < offset) offset = 0; // file was rewritten
+	const codex = isCodexFile(path) ? await codexMeta(path) : null;
+	if (codex === null && isCodexFile(path)) return 0; // no complete first line yet
+	const parse = (raw: string) => (codex ? codexEvents(raw, codex) : eventsOf(JSON.parse(raw) as Line));
+	let sent = 0;
+	while (offset < size) {
+		// Offsets are counted in raw bytes: decoding first would shift them on invalid UTF-8 (each bad byte becomes 3).
+		const chunk = await Bun.file(path).slice(offset, Math.min(size, offset + CHUNK_BYTES)).bytes();
+		const end = chunk.lastIndexOf(0x0a);
+		if (end < 0) {
+			if (offset + CHUNK_BYTES < size) throw new Error(`${path}: line longer than ${CHUNK_BYTES} bytes at ${offset}`);
+			break; // trailing partial line: wait for the writer
+		}
+		const complete = new TextDecoder().decode(chunk.subarray(0, end + 1));
+		const events: XmEvent[] = [];
+		for (const raw of complete.split("\n")) {
+			if (!raw.trim()) continue;
+			try { events.push(...parse(raw).map((e) => (own ? { ...e, account } : e))); } catch { /* corrupt line: skip, never block the file */ }
+		}
+		for (let i = 0; i < events.length; i += BATCH) {
+			await api(config, "/x/ingest", { body: { events: events.slice(i, i + BATCH), own }, timeoutMs: 120_000 });
+		}
+		sent += events.length;
+		offset += end + 1;
+		state[path] = { offset, size };
+	}
+	return sent;
+}
+
+const RECENT_MS = 2 * 3_600_000;
+const RECENT_STAMP = join(STATE_DIR, "recent.stamp");
+// Start time of the last --recent pass with no failures; the next pass reaches back to it, so sends that failed while
+// the API was unreachable (Mac asleep, tunnel down) are retried however long the outage was.
+const RECENT_OK = join(STATE_DIR, "recent.ok");
+let recentPassStart: number | null = null;
+
+/** True when no other --recent pass started in the last minute (many sessions stop at once). */
+async function claimRecentPass(): Promise<boolean> {
+	const last = await stat(RECENT_STAMP).then((s) => s.mtimeMs, () => 0);
+	if (Date.now() - last < 60_000) return false;
+	await Bun.write(RECENT_STAMP, String(process.pid));
+	return true;
+}
+
+async function recentSinceMs(): Promise<number> {
+	const lastOk = Number(await Bun.file(RECENT_OK).text().catch(() => ""));
+	const window = Date.now() - RECENT_MS;
+	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
+}
+
+const HELP = `Store Claude Code and Codex CLI sessions in extra-memory. Safe to repeat: nothing is stored twice.
+
+Usage: bun client/ingest.ts [flags] [file.jsonl ...]
+
+Examples:
+  bun client/ingest.ts --since-days 3
+  bun client/ingest.ts --all
+
+Flags:
+  --since-days <n>   Transcripts changed in the last n days
+  --all              Every transcript (first backfill)
+  --recent           Transcripts changed since the last clean pass, at least the last 2 hours; at most once a minute
+  --own              The given files ran on this machine: its label replaces the one from a synced copy
+  --outbox           What Gemini CLI's hook left to send. Every other run sends that too
+  --account <email>  Claude account that ran the --own files (only a label)
+  -h, --help         Show this help`;
+
+export interface IngestArgs { files: string[]; own: boolean; all: boolean; recent: boolean; days: number | null; account: string | null; outbox: boolean; help: boolean }
+
+/** Strict: an unknown flag, a bad number or nothing to do is an error, not a silent no-op. */
+export function parseIngestArgs(argv: string[]): IngestArgs {
+	const { values, positionals: files } = parseArgs({ args: argv, allowPositionals: true, options: {
+		all: { type: "boolean", default: false }, recent: { type: "boolean", default: false }, own: { type: "boolean", default: false },
+		"since-days": { type: "string" }, account: { type: "string" }, outbox: { type: "boolean", default: false },
+		help: { type: "boolean", short: "h", default: false } } });
+	const days = values["since-days"] === undefined ? null : Number(values["since-days"]);
+	if (days !== null && !(days > 0)) throw new Error("--since-days needs a number of days above 0");
+	const wrong = files.find((f) => !f.endsWith(".jsonl"));
+	if (wrong !== undefined) throw new Error(`not a transcript (.jsonl): ${wrong}`);
+	if (!values.help && files.length === 0 && !values.all && !values.recent && !values.outbox && days === null) throw new Error("nothing to ingest: give files, --since-days, --recent, --outbox or --all");
+	return { files, own: values.own, all: values.all, recent: values.recent, days, account: values.account ?? null, outbox: values.outbox, help: values.help };
+}
+
+async function* targetsOf({ files, own, all, recent, days }: IngestArgs): AsyncGenerator<{ path: string; own: boolean }> {
+	for (const path of files) yield { path, own };
+	let sinceMs: number | null = null;
+	if (all) sinceMs = 0;
+	else if (days !== null) sinceMs = Date.now() - days * 86_400_000;
+	else if (recent && await claimRecentPass()) {
+		recentPassStart = Date.now();
+		sinceMs = await recentSinceMs();
+	}
+	if (sinceMs === null) return;
+	for (const dir of [PROJECTS, codexSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
+}
+
+if (import.meta.main) {
+	let args: IngestArgs;
+	try { args = parseIngestArgs(process.argv.slice(2)); } catch (error) {
+		console.error(`${(error as Error).message}\nRun 'bun client/ingest.ts --help' for usage.`);
+		process.exit(2);
+	}
+	if (args.help) { console.log(HELP); process.exit(0); }
+	const { account } = args;
+	const config = await loadConfig();
+	const state = await loadState();
+	let total = 0, count = 0, failed = 0;
+	const started = Date.now();
+	try { total += await sendOutbox(config); } catch (error) {
+		failed++;
+		console.error(`FAIL outbox: ${error instanceof Error ? error.message : error}`);
+	}
+	for await (const { path, own } of targetsOf(args)) {
+		try {
+			total += await ingestFile(config, path, state, own, own ? account : null);
+			count++;
+			if (count % 200 === 0) { await saveState(state); console.log(`${count} files, ${total} events`); }
+		} catch (error) {
+			failed++;
+			console.error(`FAIL ${path}: ${error instanceof Error ? error.message : error}`);
+		}
+	}
+	await saveState(state);
+	if (recentPassStart !== null && failed === 0) await Bun.write(RECENT_OK, String(recentPassStart));
+	console.log(`ingested ${total} events from ${count} files in ${Math.round((Date.now() - started) / 1000)}s, ${failed} failed`);
+	process.exit(failed === 0 ? 0 : 1);
+}

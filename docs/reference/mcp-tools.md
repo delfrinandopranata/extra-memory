@@ -1,0 +1,36 @@
+# MCP tools reference
+
+The MCP server `mcp/server.ts` gives an AI tool these tools. `project` defaults to the project of the folder
+that the server was started in. Tools with a window, such as Cursor, may start it elsewhere: then the AI must name it.
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `search` | `query`, `project`, `machine`, `kind`, `since`, `until`, `sort`, `limit` (1 to 50) | Matching prompts, replies and tool calls. `sort` is `recent` (default) or `relevance` |
+| `session` | `id`, `limit` (up to 1000), `offset`, `kind` | One session's events in order. If `next_offset` is not null, pass it as `offset` to read on |
+| `sessions` | `project`, `machine`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first |
+| `stats` | `project` (default: every project), `since` (default `7d`) | Sessions and events per project and machine, and the most used tools |
+| `context` | `project`, `limit` | Recent sessions and open lists |
+| `remember` | `text`, `request`, `project` | Stores a note as a session of its own, labelled with the AI tool. For tools without hooks |
+| `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
+| `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open |
+
+In `search`, `sessions` and `stats`, `project: "*"` means every project.
+
+## Times
+
+`since` and `until` take a time ago (`30m`, `12h`, `7d`, `2w`) or an ISO date or time (`2026-12-01`, `2026-12-01T09:00`).
+Times without a zone are UTC. `since` is included and `until` is not.
+
+## Search syntax
+
+- Several words must all match.
+- `"a phrase"` matches the words in that order.
+- `OR` between words matches either.
+- `-word` leaves out events that contain it.
+- A path matches by any of its parts in a row: `ingest.ts` and `client/ingest.ts` both find `/work/client/ingest.ts:42`.
+
+## List rules
+
+- An entry with a `task` field is a to-do item. Its `status` is `todo`, `doing`, `done` or `dropped`.
+- Any other field is state of the list. The latest value of each key counts, and `null` clears the key.
+- A list closes when its `status` is `done` or `dropped`, or when its last open item closes. A new open item reopens it.

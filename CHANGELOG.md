@@ -1,0 +1,104 @@
+# Changelog
+
+Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
+is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
+
+## 2.0.0
+
+claude-extra-mem is now extra-memory, and works with more AI tools than Claude Code.
+
+**Upgrade note:** follow [Upgrade from claude-extra-mem](docs/how-to/upgrade-from-claude-extra-mem.md). Stored memory is
+kept.
+
+### Added
+
+- Codex CLI: sessions are stored with their tool calls, and past work is recalled.
+- Gemini CLI: prompts and replies are stored, and past work is recalled.
+- Cursor, VS Code and opencode: search, lists and `remember` through MCP. Other tools that run local MCP servers can be
+  connected by hand.
+- `extra-memory install` connects every supported tool it finds, or the ones you name.
+- `remember` tool: an AI tool without hooks can store its work.
+- The MCP server tells the AI when to search and when to store.
+- Search results and sessions show which AI tool they came from.
+- `extra-memory doctor` checks the hooks of every tool on the machine.
+- `scripts/upgrade-from-claude-extra-mem.sh` moves an installation of 1.x.
+
+### Changed
+
+- The command, the MCP server, the containers, the launchd jobs and the folder `~/.extra-memory` have the new name.
+- `box-connect.sh` runs `install` on the box, so hooks are set up there too.
+- `install` exits with 1 when a tool could not be connected, and still connects the others.
+
+### Removed
+
+- The sync hub for the claude-mem plugin, its importers and its four secrets. Its tables in the database are not touched.
+
+## Earlier versions
+
+Versions up to 1.3.0 had the name claude-extra-mem and were not published in this repository.
+
+## 1.3.0
+
+**Upgrade note:** backups now go to `~/.claude-extra-mem/backups` by default. To keep the folder you use today, set
+`XM_BACKUP_DIR` to it in `.secrets.env` before the next backup.
+
+### Added
+
+- `claude-extra-mem redact` and `POST /x/redact` remove known secrets from text that is already stored. `--dry-run` counts
+  them first.
+- `claude-extra-mem doctor` also reports missing hooks, a memory API that is older than the command, and the newest
+  session stored from this machine.
+
+## 1.2.0
+
+**Upgrade note:** the first start rebuilds the search index once. The memory API is down meanwhile, for about 2.5 minutes
+with 450,000 events. Hooks stay silent, and what they could not store is stored by the next catch-up.
+
+### Added
+
+- Search finds any part of a file path: `ingest.ts`, `client/ingest.ts` and `xm.ts:42` all match.
+- Search filters `machine`, `since` and `until`, and `sort: "relevance"`.
+- `sessions` tool and `GET /x/sessions`: past sessions in a time range.
+- `stats` tool and `GET /x/stats`: sessions, events and most used tools since a time.
+- `session` reads long sessions in pages with `offset` and `next_offset`, and can return one `kind` of event.
+- Known kinds of tokens, keys and passwords are replaced with `[secret removed: <kind>]` before storing. Text that is
+  already stored is unchanged.
+- `claude-extra-mem sessions` and `stats`, and the new filters as flags of `search` and `session`.
+- `claude-extra-mem install` registers the hooks and the MCP server, wherever the repository is.
+- `backup.sh --schedule` sets up the daily backup, and `XM_BACKUP_DIR` chooses the folder.
+- `claude-extra-mem delete` and `DELETE /x/session` remove a session for good and keep it from being stored again.
+
+### Changed
+
+- A search result shows the part of the text that matches, not always its first 400 characters.
+- An unknown `kind` is an error. It used to return no results.
+
+### Fixed
+
+- Malformed requests to the memory API are answered with 400 and the reason. They used to be 503.
+- Events of a session that share a time are always returned in the same order.
+
+## 1.1.0
+
+### Added
+
+- `claude-extra-mem` command: `search`, `session`, `context`, `lists` and `doctor`.
+- `--help` for `client/ingest.ts`, `backup.sh`, `status.sh` and `box-connect.sh`.
+- Tests for the ingester, the memory API and the command, and checks on every pull request.
+- Documentation in four parts, a roadmap, policies, a contributing guide and a code of conduct.
+
+### Changed
+
+- `client/ingest.ts` stops with exit code 2 on an unknown flag or when there is nothing to do. It used to ignore both.
+
+### Fixed
+
+- Setup instructions left out the `UserPromptSubmit` hook, so recall on each prompt was never registered.
+- Recall on each prompt dropped sessions whose matching words came after the first 400 characters.
+- A transcript with invalid UTF-8 could lose the lines after it.
+- `box-connect.sh` registered the MCP server under the host's home folder instead of the box's.
+
+## 1.0.0
+
+First version: capture from transcripts, recall at session start and on each prompt, MCP tools, to-do lists, boxes over
+SSH, several accounts, backups, and imports from claude-mem.

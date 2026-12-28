@@ -1,0 +1,383 @@
+#!/usr/bin/env bun
+/**
+ * extra-memory command line. Follows https://clig.dev: results on stdout, messages on stderr, --json for scripts,
+ * exit 0 = ok, 1 = failed, 2 = wrong usage. Plain text only (no color, no animation), so it reads well in a screen
+ * reader and in a pipe.
+ */
+import { parseArgs } from "node:util";
+import { version } from "../package.json";
+import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "../client/common";
+import { CLIENTS, install, missingHooks } from "./install";
+
+export class UsageError extends Error {}
+
+const DOCS = "https://github.com/delfrinandopranata/extra-memory/blob/main/docs/reference/cli.md";
+const TIMEOUT_MS = 10_000;
+
+const OPTIONS = {
+	help: { type: "boolean", short: "h" },
+	version: { type: "boolean" },
+	json: { type: "boolean" },
+	project: { type: "string", short: "p" },
+	limit: { type: "string", short: "n" },
+	kind: { type: "string" },
+	list: { type: "string" },
+	all: { type: "boolean", short: "a" },
+	machine: { type: "string" },
+	since: { type: "string" },
+	until: { type: "string" },
+	relevance: { type: "boolean" },
+	offset: { type: "string" },
+	"dry-run": { type: "boolean" },
+	force: { type: "boolean", short: "f" },
+} as const;
+type Flag = keyof typeof OPTIONS;
+type Values = { [K in Flag]?: (typeof OPTIONS)[K]["type"] extends "boolean" ? boolean : string };
+
+interface Command {
+	summary: string;
+	usage: string;
+	examples: string[];
+	flags: Partial<Record<Flag, string>>;
+	/** How many positional arguments: [min, max]. */
+	args: [number, number];
+	/** Works without client.json; run then gets no usable config. */
+	local?: boolean;
+	run: (config: ClientConfig, args: string[], values: Values) => Promise<{ data: unknown; text: string }>;
+}
+
+interface Event { ts: string; kind: string; tool: string | null; text: string }
+interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
+interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
+interface Stats {
+	since: string; totals: { events: number; sessions: number; prompts: number };
+	projects: { project: string; sessions: number; events: number }[];
+	machines: { machine: string; sessions: number; events: number }[]; tools: { tool: string; calls: number }[];
+}
+interface List { list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }
+
+const PROJECT_HELP = "Project name (default: the project of the current folder)";
+const SINCE_HELP = "From this time: 12h, 7d or 2w ago, or a UTC date such as 2026-12-01";
+const RANGE_FLAGS = { machine: "Only this machine", since: SINCE_HELP, until: "Before this time, written like --since" };
+/** Every project ("*") is the API's default, so it is left out. */
+const projectFilter = (values: Values) => {
+	const project = values.project ?? projectOf(process.cwd());
+	return project === "*" ? undefined : project;
+};
+const queryOf = (args: Record<string, string | number | undefined>) => new URLSearchParams(Object.entries(args)
+	.filter(([, v]) => v !== undefined).map(([k, v]): [string, string] => [k, String(v)]));
+const time = (ts: string) => ts.slice(0, 16).replace("T", " ");
+const oneLine = (s: string | null, n: number) => {
+	const line = (s ?? "").replace(/\s+/g, " ").trim();
+	return line.length > n ? `${line.slice(0, n)}…` : line;
+};
+/** The machine, and the AI tool when it is known. */
+const where = (s: { machine: string; client?: string | null }) => (s.client ? `${s.machine} (${s.client})` : s.machine);
+const what = (e: Event) => (e.tool ? `${e.kind}:${e.tool}` : e.kind);
+
+function limitOf(values: Values, fallback: number, max: number): number {
+	if (values.limit === undefined) return fallback;
+	const n = Number(values.limit);
+	if (!Number.isInteger(n) || n < 1 || n > max) throw new UsageError(`--limit must be a whole number from 1 to ${max}, not "${values.limit}"`);
+	return n;
+}
+
+function renderLists(lists: List[]): string[] {
+	return lists.flatMap((l) => {
+		const state = Object.entries(l.state).map(([k, v]) => `${k}=${oneLine(String(v), 80)}`).join(", ");
+		return [`${l.list}${state ? ` (${state})` : ""}`, ...l.items.map((i) => `  [${i.status ?? "todo"}] ${oneLine(String(i.task), 160)}`)];
+	});
+}
+
+export const COMMANDS: Record<string, Command> = {
+	search: {
+		summary: "Search past prompts, replies and tool calls, newest first",
+		usage: "search <words...>",
+		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search deploy --kind prompt --json", "search -- tunnel -docker   (leaves out docker)"],
+		flags: { project: `${PROJECT_HELP}; '*' searches every project`, kind: "Only prompt, reply or tool", ...RANGE_FLAGS, relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
+		args: [1, Infinity],
+		async run(config, args, values) {
+			if (values.kind !== undefined && !["prompt", "reply", "tool"].includes(values.kind)) {
+				throw new UsageError(`--kind must be prompt, reply or tool, not "${values.kind}"`);
+			}
+			const limit = limitOf(values, 20, 50);
+			const project = values.project ?? projectOf(process.cwd());
+			const data = await api<{ results: Hit[] }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
+				body: { query: args.join(" "), project: project === "*" ? undefined : project, kind: values.kind, limit,
+					machine: values.machine, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined } });
+			const text = data.results.length === 0
+				? `No matches in ${project === "*" ? "any project" : `project ${project}. Search every project with --project '*'`}.`
+				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}`).join("\n");
+			return { data, text };
+		},
+	},
+	session: {
+		summary: "Show one past session in order",
+		usage: "session <id>",
+		examples: ["session 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "session <id> --limit 1000 --json"],
+		flags: { limit: "How many events, 1 to 1000 (default 200)", offset: "Skip this many events (default 0)" },
+		args: [1, 1],
+		async run(config, [id], values) {
+			const limit = limitOf(values, 200, 1000);
+			const offset = Number(values.offset ?? 0);
+			if (!Number.isInteger(offset) || offset < 0) throw new UsageError(`--offset must be a whole number, 0 or more, not "${values.offset}"`);
+			const data = await api<{ session: Session; total: number; next_offset: number | null; events: Event[] }>(config, `/x/session?${queryOf({ id, limit, offset })}`, { timeoutMs: TIMEOUT_MS });
+			const s = data.session;
+			const lines = [`Session ${s.session_id}, project ${s.project}, on ${where(s)}, ${time(s.first_ts)} to ${time(s.last_ts)} UTC`,
+				...data.events.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
+			if (data.next_offset != null) lines.push(`Events ${offset + 1} to ${data.next_offset} of ${data.total}. Read on with --offset ${data.next_offset}`);
+			return { data, text: lines.join("\n") };
+		},
+	},
+	sessions: {
+		summary: "List past sessions in a time range, newest first",
+		usage: "sessions",
+		examples: ["sessions --since 1d", "sessions --project '*' --since 2026-12-01 --until 2026-12-08"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
+		args: [0, 0],
+		async run(config, _args, values) {
+			const query = queryOf({ project: projectFilter(values), machine: values.machine, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
+			const data = await api<{ sessions: Session[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
+			return { data, text: data.sessions.length === 0 ? "No sessions match."
+				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`).join("\n") };
+		},
+	},
+	stats: {
+		summary: "Count stored sessions and events",
+		usage: "stats",
+		examples: ["stats", "stats --project shop --since 30d"],
+		flags: { project: "Only this project (default: every project)", since: `${SINCE_HELP} (default 7d)` },
+		args: [0, 0],
+		async run(config, _args, values) {
+			const project = values.project === "*" ? undefined : values.project;
+			const data = await api<Stats>(config, `/x/stats?${queryOf({ project, since: values.since })}`, { timeoutMs: TIMEOUT_MS });
+			const rows = (title: string, list: string[]) => (list.length > 0 ? ["", title, ...list.map((l) => `  ${l}`)] : []);
+			return { data, text: [`Since ${time(data.since)} UTC: ${data.totals.sessions} sessions, ${data.totals.prompts} prompts, ${data.totals.events} events`,
+				...rows("Projects", data.projects.map((p) => `${p.project}: ${p.sessions} sessions, ${p.events} events`)),
+				...rows("Machines", data.machines.map((m) => `${m.machine}: ${m.sessions} sessions, ${m.events} events`)),
+				...rows("Most used tools", data.tools.map((t) => `${t.tool}: ${t.calls}`))].join("\n") };
+		},
+	},
+	delete: {
+		summary: "Delete one session from memory for good",
+		usage: "delete <id>",
+		examples: ["delete 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "delete <id> --force"],
+		flags: { force: "Do not ask first" },
+		args: [1, 1],
+		async run(config, [id], values) {
+			const path = `/x/session?id=${encodeURIComponent(id)}`;
+			if (!values.force) {
+				if (!process.stdin.isTTY) throw new UsageError("delete asks before it deletes, and there is no terminal to ask in. Add --force to skip the question");
+				const { session: s } = await api<{ session: Session }>(config, `${path}&limit=1`, { timeoutMs: TIMEOUT_MS });
+				console.error(`Session ${s.session_id}, project ${s.project}, ${time(s.first_ts)} UTC, ${s.events} events\n  ${oneLine(s.first_prompt, 160)}`);
+				if (!confirm("Delete it for good? This cannot be undone.")) return { data: { deleted: null }, text: "Nothing was deleted." };
+			}
+			const data = await api<{ deleted: string; events: number }>(config, path, { method: "DELETE", timeoutMs: TIMEOUT_MS });
+			return { data, text: `Deleted session ${data.deleted} (${data.events} events). Its transcripts and existing backups still hold it.` };
+		},
+	},
+	context: {
+		summary: "Show a project's recent sessions and open lists",
+		usage: "context",
+		examples: ["context", "context --project shop --limit 3"],
+		flags: { project: PROJECT_HELP, limit: "How many sessions, 1 to 30 (default 8)" },
+		args: [0, 0],
+		async run(config, _args, values) {
+			const limit = limitOf(values, 8, 30);
+			const project = values.project ?? projectOf(process.cwd());
+			const data = await api<{ sessions: Session[]; work_state: List[] }>(config, `/x/context?project=${encodeURIComponent(project)}&limit=${limit}`, { timeoutMs: TIMEOUT_MS });
+			if (data.sessions.length === 0 && data.work_state.length === 0) return { data, text: `Nothing stored for project ${project} yet.` };
+			const lines = [`Recent sessions in ${project} (UTC)`,
+				...data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`)];
+			if (data.work_state.length > 0) lines.push("", "Open lists", ...renderLists(data.work_state));
+			return { data, text: lines.join("\n") };
+		},
+	},
+	lists: {
+		summary: "Show to-do lists",
+		usage: "lists",
+		examples: ["lists", "lists --list release --all"],
+		flags: { project: PROJECT_HELP, list: "Only this list", all: "Include finished lists and items" },
+		args: [0, 0],
+		async run(config, _args, values) {
+			const project = values.project ?? projectOf(process.cwd());
+			const query = new URLSearchParams({ project });
+			if (values.list) query.set("list", values.list);
+			if (values.all) query.set("include_closed", "true");
+			const data = await api<{ lists: List[] }>(config, `/x/work-state?${query}`, { timeoutMs: TIMEOUT_MS });
+			return { data, text: data.lists.length === 0 ? `No ${values.all ? "" : "open "}lists in project ${project}.` : renderLists(data.lists).join("\n") };
+		},
+	},
+	redact: {
+		summary: "Remove known secrets from text that is already stored",
+		usage: "redact",
+		examples: ["redact --dry-run", "redact"],
+		flags: { "dry-run": "Count what would change, and change nothing", force: "Do not ask first" },
+		args: [0, 0],
+		async run(config, _args, values) {
+			const pass = async (dry_run: boolean) => {
+				const sum = { scanned: 0, events: 0, list_entries: 0 };
+				for (let after: string | null | undefined; after !== null;) {
+					const batch: typeof sum & { next: string | null } = await api(config, "/x/redact", { body: { after, dry_run }, timeoutMs: 60_000 });
+					for (const key of ["scanned", "events", "list_entries"] as const) sum[key] += batch[key];
+					after = batch.next;
+				}
+				return sum;
+			};
+			const counts = (n: { events: number; list_entries: number }) => `${n.events} events and ${n.list_entries} list entries`;
+			if (!values["dry-run"] && !values.force && !process.stdin.isTTY) {
+				throw new UsageError("redact asks before it changes anything, and there is no terminal to ask in. Add --force to skip the question");
+			}
+			if (values["dry-run"] || !values.force) {
+				const found = await pass(true);
+				const text = `Secrets found in ${counts(found)}, of ${found.scanned} events.`;
+				if (values["dry-run"] || found.events + found.list_entries === 0) return { data: { ...found, dry_run: true }, text };
+				console.error(text);
+				if (!confirm("Remove them for good? This cannot be undone.")) return { data: { ...found, dry_run: true }, text: "Nothing was changed." };
+			}
+			const done = await pass(false);
+			return { data: { ...done, dry_run: false }, text: `Removed secrets from ${counts(done)}. Transcripts and existing backups still hold them, so change those passwords and tokens.` };
+		},
+	},
+	install: {
+		summary: "Connect the AI tools on this machine to the memory",
+		usage: "install [tool...]",
+		examples: ["install --dry-run", "install", "install codex gemini"],
+		flags: { "dry-run": "Say what would change, and change nothing" },
+		args: [0, Infinity],
+		local: true,
+		run(_config, args, values) {
+			const unknown = args.find((name) => !Object.hasOwn(CLIENTS, name));
+			if (unknown !== undefined) throw new UsageError(`unknown tool "${unknown}". Known: ${Object.keys(CLIENTS).join(", ")}`);
+			return install(args, values["dry-run"] === true);
+		},
+	},
+	doctor: {
+		summary: "Check that this machine can reach its memory",
+		usage: "doctor",
+		examples: ["doctor", "doctor --json"],
+		flags: {},
+		args: [0, 0],
+		async run(config) {
+			await api(config, "/health", { timeoutMs: TIMEOUT_MS });
+			await api(config, "/x/context?project=doctor&limit=1", { timeoutMs: TIMEOUT_MS }); // needs the token and the database
+			const { found, problems } = await missingHooks();
+			if (found.length === 0) problems.push("No supported AI tool was found on this machine.");
+			let last: string | null = null;
+			try {
+				last = (await api<{ sessions: Session[] }>(config, `/x/sessions?${queryOf({ machine: MACHINE, limit: 1 })}`, { timeoutMs: TIMEOUT_MS })).sessions[0]?.last_ts ?? null;
+				if (last === null) problems.push(`No session from this machine (${MACHINE}) is stored yet. Store past ones with: bun client/ingest.ts --all`);
+			} catch (error) {
+				if (!/ 404: /.test(String(error))) throw error;
+				problems.push("The memory API is older than this command. On the host, run: docker compose --env-file .secrets.env up -d --build api");
+			}
+			const lines = [`OK: memory API at ${config.url} answers and accepts this machine's token.`];
+			if (found.length > 0) lines.push(`AI tools found here: ${found.map((name) => CLIENTS[name].label).join(", ")}.`);
+			if (last) lines.push(`OK: the newest session stored from this machine (${MACHINE}) is from ${time(last)} UTC.`);
+			return { data: { ok: true, url: config.url, clients: found, last_session: last, problems }, text: [...lines, ...problems.map((p) => `Problem: ${p}`)].join("\n") };
+		},
+	},
+};
+
+const flagLine = (name: Flag, help: string) => {
+	const option = OPTIONS[name];
+	const left = `${"short" in option ? `-${option.short}, ` : "    "}--${name}${option.type === "string" ? " <value>" : ""}`;
+	return `  ${left.padEnd(24)}  ${help}`;
+};
+const COMMON_FLAGS = [flagLine("json", "Print JSON"), flagLine("help", "Show this help")];
+
+export function help(name?: string): string {
+	const command = name === undefined ? undefined : COMMANDS[name];
+	if (!command) {
+		return ["Search and read the shared memory of your AI sessions.", "",
+			"Usage: extra-memory <command> [flags]", "",
+			"Examples:", "  extra-memory search tunnel timeout", "  extra-memory context", "",
+			"Commands:", ...Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(10)}${c.summary}`), "",
+			"Flags:", ...COMMON_FLAGS, flagLine("version", "Show the version"), "",
+			"Run 'extra-memory help <command>' for one command.", `Docs: ${DOCS}`].join("\n");
+	}
+	return [`${command.summary}.`, "", `Usage: extra-memory ${command.usage} [flags]`, "",
+		"Examples:", ...command.examples.map((e) => `  extra-memory ${e}`), "",
+		"Flags:", ...Object.entries(command.flags).map(([n, h]) => flagLine(n as Flag, h!)), ...COMMON_FLAGS, "", `Docs: ${DOCS}#${name}`].join("\n");
+}
+
+/** Closest command for a typo, or null when nothing is near. */
+export function suggest(input: string): string | null {
+	const distance = (a: string, b: string) => {
+		let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+		for (let i = 1; i <= a.length; i++) {
+			const next = [i];
+			for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + Number(a[i - 1] !== b[j - 1]));
+			row = next;
+		}
+		return row[b.length];
+	};
+	const [best] = Object.keys(COMMANDS).map((name) => ({ name, d: distance(input, name) })).sort((a, b) => a.d - b.d);
+	return best.d <= 2 ? best.name : null;
+}
+
+/** Turns an expected failure into what happened plus what to do next. */
+function explain(error: unknown, config?: ClientConfig): string {
+	const message = error instanceof Error ? error.message : String(error);
+	if (!config) return `Cannot read the client config (${message}).\nCreate ${STATE_DIR}/client.json with "url" and "token", or set XM_URL and XM_TOKEN.`;
+	if (/ 401: /.test(message)) return `The memory API refused the token.\nCheck that "token" in ${STATE_DIR}/client.json equals XM_TOKEN on the host.`;
+	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
+	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
+	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;
+	if (/^\/\S* \d{3}: /.test(message)) return `The memory API answered with an error: ${message}\nOn the host, see: docker logs extra-memory-api`;
+	return `Cannot reach the memory API at ${config.url} (${message}).\nOn the host, run ./status.sh. On a box, check that the host is awake and its tunnel is up.`;
+}
+
+export async function main(argv: string[]): Promise<number> {
+	let config: ClientConfig | undefined;
+	try {
+		let parsed;
+		try {
+			parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
+		} catch (error) {
+			throw new UsageError((error as Error).message);
+		}
+		const values = parsed.values as Values;
+		let [name, ...args] = parsed.positionals;
+		if (values.version) { console.log(version); return 0; }
+		if (name === "help") { values.help = true; [name, ...args] = args; }
+		if (name === undefined) {
+			if (values.help || argv.length === 0) { console.log(help()); return 0; }
+			throw new UsageError("a command is required");
+		}
+		if (!Object.hasOwn(COMMANDS, name)) {
+			const near = suggest(name);
+			throw new UsageError(`unknown command "${name}"${near ? `. Did you mean "${near}"?` : ""}`);
+		}
+		if (values.help) { console.log(help(name)); return 0; }
+		const command = COMMANDS[name];
+		for (const flag of Object.keys(values)) {
+			if (flag !== "json" && !(flag in command.flags)) throw new UsageError(`--${flag} does not apply to "${name}"`);
+		}
+		if (args.length < command.args[0] || args.length > command.args[1]) throw new UsageError(`usage: extra-memory ${command.usage}`);
+		if (command.local) {
+			try {
+				const { data, text } = await command.run({ url: "", token: "" }, args, values);
+				console.log(values.json ? JSON.stringify(data, null, 2) : text);
+				return (data as { ok?: boolean }).ok === false ? 1 : 0;
+			} catch (error) {
+				if (error instanceof UsageError) throw error;
+				console.error(error instanceof Error ? error.message : String(error));
+				return 1;
+			}
+		}
+		try { config = await loadConfig(); } catch (error) { console.error(explain(error)); return 1; }
+		const { data, text } = await command.run(config, args, values);
+		console.log(values.json ? JSON.stringify(data, null, 2) : text);
+		return 0;
+	} catch (error) {
+		if (error instanceof UsageError) {
+			console.error(`${error.message}\nRun 'extra-memory --help' for usage.`);
+			return 2;
+		}
+		console.error(explain(error, config));
+		return 1;
+	}
+}
+
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

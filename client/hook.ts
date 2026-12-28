@@ -1,0 +1,104 @@
+/**
+ * Hook of Claude Code, Codex CLI and Gemini CLI. Never blocks or fails a session: every path exits 0.
+ *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
+ *   prompt         searches past work for the prompt's distinctive words, returns the best hits
+ *   stop           stores what is new in this session, in a detached process
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|gemini]
+ */
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { api, currentAccount, loadConfig, projectOf } from "./common";
+import { geminiEvents, putInOutbox, type GeminiTurn } from "./outbox";
+import { keywords, rank, renderRecall, toQueries, type SearchHit } from "./recall";
+
+type Client = "claude-code" | "codex" | "gemini";
+interface HookInput extends GeminiTurn { transcript_path?: string; hook_event_name?: string }
+interface ContextReply {
+	sessions: { session_id: string; machine: string; account: string | null; client?: string | null; last_ts: string; first_prompt: string | null; last_reply: string | null }[];
+	work_state: { list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }[];
+}
+
+const oneLine = (s: string | null, n: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+// Claude Code replaces SessionStart output over 10,000 characters with a short preview, which would drop the lists.
+// Codex cuts it at about 2,500 tokens.
+const MAX_CONTEXT = 9000, MAX_CONTEXT_CODEX = 7000;
+const MAX_ITEMS = 6;
+
+export function renderContext(project: string, ctx: ContextReply, max = MAX_CONTEXT): string {
+	const head = [`# extra-memory: recent work in ${project} (times UTC)`];
+	for (const s of ctx.sessions) {
+		const who = [s.machine, s.client, s.account?.split("@")[0]].filter(Boolean).join(" · ");
+		head.push(`- ${s.last_ts.slice(0, 16).replace("T", " ")} [${who}] ${oneLine(s.first_prompt, 160)}`);
+		if (s.last_reply) head.push(`  last reply: ${oneLine(s.last_reply, 240)}`);
+	}
+	const tail = ["", "Search past work with the extra-memory tools: search, then session for one session."];
+	let size = [...head, ...tail].join("\n").length;
+	const lists: string[] = [];
+	for (const [i, l] of ctx.work_state.entries()) {
+		const state = Object.entries(l.state).map(([k, v]) => `${k}=${oneLine(String(v), 80)}`).join(", ");
+		const block = [`- ${l.list}${state ? `: ${oneLine(state, 240)}` : ""}`,
+			...l.items.slice(0, MAX_ITEMS).map((item) => `  - [${item.status ?? "todo"}] ${oneLine(String(item.task), 140)}`)];
+		if (l.items.length > MAX_ITEMS) block.push(`  - … ${l.items.length - MAX_ITEMS} more`);
+		const blockSize = block.join("\n").length + 1;
+		if (size + blockSize > max) { lists.push(`- … ${ctx.work_state.length - i} more lists (work_state_read)`); break; }
+		lists.push(...block);
+		size += blockSize;
+	}
+	if (lists.length > 0) head.push("", "Open work_state lists, newest first (extra-memory tools: work_state_read, work_state_write):", ...lists);
+	return [...head, ...tail].join("\n");
+}
+
+/** What the hook prints: Gemini CLI reads only JSON, and Codex wants JSON from a Stop hook. */
+export function output(client: Client, mode: string, event: string | undefined, text: string | null): string | null {
+	if (client === "gemini") return JSON.stringify(text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {});
+	return text ?? (client === "codex" && mode === "stop" ? "{}" : null);
+}
+
+async function textFor(mode: string, client: Client, input: HookInput): Promise<string | null> {
+	const project = projectOf(input.cwd ?? process.cwd());
+	if (mode === "session-start") {
+		const config = await loadConfig();
+		const ctx = await api<ContextReply>(config, `/x/context?project=${encodeURIComponent(project)}&limit=6`, { timeoutMs: 3000 });
+		return ctx.sessions.length > 0 || ctx.work_state.length > 0
+			? renderContext(project, ctx, client === "codex" ? MAX_CONTEXT_CODEX : MAX_CONTEXT) : null;
+	}
+	if (mode === "prompt") {
+		const words = keywords((input.prompt ?? "").replace(/<hook_context>[\s\S]*?<\/hook_context>/g, ""));
+		if (words.length < 2) return null;
+		const config = await loadConfig();
+		// Short timeout: this runs before every prompt, so a slow or absent API must cost almost nothing.
+		const queries = toQueries(words);
+		const replies = await Promise.allSettled(queries.map((query) =>
+			api<{ results: SearchHit[] }>(config, "/x/search", { body: { query: query.text, project, limit: 20 }, timeoutMs: 1500 })));
+		const results = replies.flatMap((r, i) =>
+			(r.status === "fulfilled" ? r.value.results.map((hit) => ({ ...hit, matched: queries[i].words })) : []));
+		const hits = rank(results, words, input.session_id);
+		return hits.length > 0 ? renderRecall(hits, words) : null;
+	}
+	if (mode === "stop") {
+		const ingest = (...args: string[]) =>
+			spawn(process.execPath, [join(import.meta.dir, "ingest.ts"), ...args], { stdio: "ignore", detached: true }).unref();
+		if (client === "gemini") {
+			await putInOutbox(geminiEvents(input));
+			ingest("--outbox");
+		} else if (input.transcript_path?.endsWith(".jsonl")) {
+			const account = client === "claude-code" ? await currentAccount() : null;
+			ingest("--own", input.transcript_path, "--recent", ...(account ? ["--account", account] : []));
+		}
+	}
+	return null;
+}
+
+if (import.meta.main) {
+	const [mode = "", flag, name] = process.argv.slice(2);
+	const client: Client = flag === "--client" && (name === "codex" || name === "gemini") ? name : "claude-code";
+	let event: string | undefined, text: string | null = null;
+	try {
+		const input = JSON.parse((await Bun.stdin.text()) || "{}") as HookInput;
+		event = input.hook_event_name;
+		text = await textFor(mode, client, input);
+	} catch { /* memory must never break a session */ }
+	const out = output(client, mode, event, text);
+	if (out !== null) await Bun.write(Bun.stdout, `${out}\n`);
+	process.exit(0);
+}

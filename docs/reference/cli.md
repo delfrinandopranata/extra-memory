@@ -1,0 +1,138 @@
+# Command line reference
+
+Run the command from the repository with `bun cli/main.ts <command>`. To run it as `extra-memory` from any folder:
+
+```bash
+ln -s "$PWD/cli/main.ts" ~/.bun/bin/extra-memory
+```
+
+`extra-memory --help` lists the commands, and `extra-memory help <command>` describes one.
+
+## Common behavior
+
+- Results go to standard output, and messages and errors to standard error.
+- Output is plain text without color or animation. `--json` prints JSON instead.
+- The project defaults to that of the current folder: the first folder under your home folder.
+- Times are UTC.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | It worked. A search without matches also counts. |
+| 1 | It failed, for example because the memory API is unreachable |
+| 2 | The command was typed wrong. Nothing was sent |
+
+| Flag | Meaning |
+|---|---|
+| `--json` | Print JSON |
+| `-h`, `--help` | Show help |
+| `--version` | Show the version |
+
+## search
+
+`extra-memory search <words...>` finds past prompts, replies and tool calls, newest first. Several words must all
+match. `"a phrase"` and `OR` work too. To leave a word out, put `--` first: `search -- tunnel -docker`.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Search this project, or every project with `'*'` |
+| `--kind <kind>` | Only `prompt`, `reply` or `tool` |
+| `--machine <name>` | Only this machine |
+| `--since <time>`, `--until <time>` | A time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
+| `--relevance` | Best match first, not newest first |
+| `-n`, `--limit <n>` | 1 to 50 results, default 20 |
+
+## session
+
+`extra-memory session <id>` shows one session in order.
+
+| Flag | Meaning |
+|---|---|
+| `-n`, `--limit <n>` | 1 to 1000 events, default 200 |
+| `--offset <n>` | Skip this many events, to read a long session in parts |
+
+## sessions
+
+`extra-memory sessions` lists past sessions, newest first.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--machine <name>` | Only this machine |
+| `--since <time>`, `--until <time>` | A time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
+| `-n`, `--limit <n>` | 1 to 100 sessions, default 20 |
+
+## stats
+
+`extra-memory stats` counts sessions and events per project and machine, and the most used tools.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Only this project |
+| `--since <time>` | As for `sessions`, default `7d` |
+
+## delete
+
+`extra-memory delete <id>` shows a session, asks, and deletes it from memory for good. Its id is remembered, so
+reading its transcript again stores nothing.
+
+| Flag | Meaning |
+|---|---|
+| `-f`, `--force` | Do not ask first. Needed when there is no terminal |
+
+## context
+
+`extra-memory context` shows a project's recent sessions and open lists.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project |
+| `-n`, `--limit <n>` | 1 to 30 sessions, default 8 |
+
+## lists
+
+`extra-memory lists` shows to-do lists. The AI writes them with [`work_state_write`](mcp-tools.md).
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project |
+| `--list <name>` | Only this list |
+| `-a`, `--all` | Include finished lists and items |
+
+## redact
+
+`extra-memory redact` removes known [secrets](../explanation/security-model.md) from text that is already stored.
+New text is cleaned when it arrives. It counts first, then asks.
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | Count what would change, and change nothing |
+| `-f`, `--force` | Do not ask first. Needed when there is no terminal |
+
+## install
+
+`extra-memory install [tool...]` connects AI tools to this copy of the repository: it registers the hooks and the MCP
+server. Without a name it connects every [supported tool](supported-tools.md) it finds. Run it again after moving the
+repository. It keeps your other settings and hooks, and saves the old file beside each file it changes, with
+`.bak-extra-memory` at the end.
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | Say what would change, and change nothing |
+
+## doctor
+
+`extra-memory doctor` checks that the memory API answers, that it accepts this machine's token, and that its
+database works. It also shows the newest session stored from this machine, and lines that start with `Problem:` for
+missing hooks of an AI tool or an outdated memory API.
+
+## Scripts
+
+Each one prints its usage with `--help`.
+
+| Script | Purpose |
+|---|---|
+| `bun client/ingest.ts` | Store sessions of Claude Code and Codex CLI by hand |
+| `./status.sh` | Health of the host on one screen |
+| `./backup.sh` | Back up the database, or schedule that with `--schedule` |
+| `./box-connect.sh` | Connect or disconnect a box |
+| `./scripts/upgrade-from-claude-extra-mem.sh` | Move an installation of claude-extra-mem 1.x |

@@ -1,0 +1,19 @@
+{
+	"name": "extra-memory",
+	"version": "2.0.0",
+	"description": "One memory for all your AI coding tools, on your own machine",
+	"private": true,
+	"type": "module",
+	"bin": {
+		"extra-memory": "cli/main.ts"
+	},
+	"scripts": {
+		"check:docs": "bun scripts/check-docs.ts",
+		"test": "bun test",
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.3.13",
+		"typescript": "^5.9.0"
+	}
+}

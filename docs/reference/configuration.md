@@ -1,0 +1,51 @@
+# Configuration and files reference
+
+## Host secrets: `.secrets.env`
+
+In the repository on the host only. Mode `600`, ignored by git.
+
+| Key | Used for |
+|---|---|
+| `PG_PASSWORD` | Postgres user `cm` |
+| `XM_TOKEN` | Token of the memory API |
+| `XM_BACKUP_DIR` | Optional. Where `backup.sh` keeps backups |
+| `XM_PG_VOLUME`, `XM_PG_VOLUME_EXTERNAL` | Written by the upgrade from claude-extra-mem: keep using its database volume |
+
+## Client: `~/.extra-memory/`
+
+| File | Content |
+|---|---|
+| `client.json` | `url` and `token` of the memory API. Mode `600` |
+| `ingest-state.json` | How far each transcript has been read, in bytes |
+| `outbox/` | Turns of Gemini CLI that still have to be sent |
+| `recent.ok` | Start of the last catch-up pass without failures |
+| `recent.stamp` | Start of the last catch-up pass |
+
+If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`, that folder is used instead.
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `XM_URL` and `XM_TOKEN` | Used instead of `client.json` when both are set. Codex CLI and Gemini CLI do not pass them on to the MCP server |
+| `XM_BACKUP_DIR` | Where `backup.sh` keeps backups. Can also be set in `.secrets.env`. Default `~/.extra-memory/backups` |
+| `CLAUDE_CONFIG_DIR` | Where the account label is read from (`.claude.json` in that folder), and which Claude Code `install` connects |
+| `CODEX_HOME` | Where Codex CLI keeps its hooks and sessions. Default `~/.codex` |
+
+## Ports
+
+All of them are open on `127.0.0.1` only.
+
+| Port | Service |
+|---|---|
+| 37791 | Memory API |
+| 5442 | Postgres |
+
+## Limits on stored text
+
+| Kind | Stored up to |
+|---|---|
+| Prompt | 20,000 characters |
+| Reply | 8,000 characters |
+| Tool input | 1,500 characters |
+| Subagent text | 8,000 characters |

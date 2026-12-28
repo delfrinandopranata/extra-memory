@@ -1,0 +1,20 @@
+# Repository layout reference
+
+| Path | Purpose |
+|---|---|
+| `cli/` | The `extra-memory` command |
+| `client/ingest.ts` | Reads session files and sends them to the API |
+| `client/codex.ts` | Reads the session files of Codex CLI |
+| `client/outbox.ts` | Keeps turns of Gemini CLI until they are sent |
+| `client/hook.ts` | Hooks of Claude Code, Codex CLI and Gemini CLI |
+| `client/recall.ts` | Picks a prompt's words, builds the queries and ranks the matches |
+| `client/common.ts` | Client config, project names and API calls |
+| `mcp/server.ts` | MCP server, without dependencies |
+| `server/main.ts` | API server and its token check |
+| `server/xm.ts` | Memory API and the `xm` tables |
+| `server/redact.ts` | Removes known secrets before text is stored |
+| `compose.yml` | Postgres and memory API containers |
+| `box-connect.sh`, `backup.sh`, `status.sh` | Scripts for the host |
+| `scripts/` | Checks that run on every pull request, the release, and the upgrade from claude-extra-mem |
+| `test/` | API tests and a test of the whole chain |
+| `policies/` | Privacy, security and accessibility policies |

@@ -1,0 +1,30 @@
+# Security model
+
+## What is protected
+
+The memory holds prompts, replies and tool inputs as they were typed, including the content of files that the AI wrote.
+A password in plain words, such as "the password is ...", is not recognized and can be in it. Treat the database and its backups as sensitive.
+
+## How it is protected
+
+- **Nothing listens on the network.** Every port is open on `127.0.0.1` only. A box reaches the API through its SSH tunnel.
+- **One token guards the API.** Only `/health` works without it. The comparison takes the same time for every wrong
+  token, so timing reveals nothing.
+- **Secrets stay on the host.** `.secrets.env` is not in git. A box gets only the API token, sent over SSH standard input
+  so that it never shows in a process list.
+- **Known secrets are not stored.** Private keys, passwords in URLs, and tokens with a known form (AWS, GitHub, GitLab,
+  Anthropic, Slack, Stripe, Google, npm, JWT) become `[secret removed: <kind>]`. So do values set to names such as
+  `DB_PASSWORD` or `API_TOKEN`. This happens when text arrives, so text stored by
+  versions before 1.2.0 needs [`redact`](../reference/cli.md#redact) once.
+- **Backups are private.** They have mode `600` in a folder with mode `700`. They are not encrypted.
+
+## What is not protected
+
+- **Whoever has the token has everything.** There is no access control per account, machine or project. This is by
+  design: the memory has one owner.
+- **Every connected AI tool can read everything.** What it reads goes to the company that runs its model.
+- **Every user of a connected machine can reach the port**, although not without the token.
+- **Memory is not checked.** Text from a past session enters new sessions as context. If a past session contained
+  misleading instructions, for example from a web page, recall can show them again.
+
+To report a problem, see the [security policy](../../policies/security.md).

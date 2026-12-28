@@ -1,0 +1,55 @@
+# extra-memory
+
+One memory for all your AI coding tools, on your own machine.
+
+extra-memory stores your AI sessions in one Postgres database that you run. A later session can search them, in any
+connected tool and on any connected machine. What you worked out in Codex yesterday, Claude Code knows today. It never
+calls a model, so it costs no tokens to store or search, and it sends nothing to third-party services.
+
+- **Capture:** prompts, replies and tool calls are stored as they are. Nothing is stored twice.
+- **Recall:** a new session starts with the project's recent work, and each prompt brings up matching past sessions.
+- **Search:** from your AI tool through [MCP](https://modelcontextprotocol.io), or from a terminal with the
+  `extra-memory` command.
+- **To-do lists:** lists that outlive a session and are shared by every tool and machine.
+
+## Which AI tools work
+
+| Tool | Search and lists (MCP) | Recall without asking | Sessions stored without asking |
+|---|---|---|---|
+| Claude Code | Yes | Yes | Yes, with tool calls |
+| Codex CLI | Yes | Yes, after you trust the hooks | Yes, with tool calls |
+| Gemini CLI | Yes | Yes | Yes, prompts and replies |
+| Cursor, VS Code, opencode | Yes | No | No: the AI is asked to store results with the `remember` tool |
+| Any other tool that runs local MCP servers | Yes, [added by hand](docs/how-to/connect-an-ai-tool.md#connect-another-tool) | No | No: as above |
+
+[What was tested](docs/reference/supported-tools.md) lists the versions, and what has not been tried yet.
+
+## Start here
+
+The memory runs on a Mac with Docker Desktop and [Bun](https://bun.sh) 1.4 or later. Follow
+[Set up your first machine](docs/tutorials/first-machine.md). Linux machines can then
+[connect to it](docs/how-to/connect-a-box.md).
+
+```bash
+bun cli/main.ts install                # connect the AI tools on this machine
+bun cli/main.ts doctor                 # is memory reachable?
+bun cli/main.ts search tunnel timeout  # search past work
+```
+
+If you use claude-extra-mem, the earlier name of this project, [upgrade](docs/how-to/upgrade-from-claude-extra-mem.md)
+and keep your memory.
+
+## Documentation
+
+| If you want to | Read |
+|---|---|
+| Learn by setting it up once | [Tutorial: set up your first machine](docs/tutorials/first-machine.md) |
+| Get one job done | [How-to guides](docs/README.md#how-to-guides) |
+| Look up a command, tool, setting or table | [Reference](docs/README.md#reference) |
+| Understand how and why it works | [Explanation](docs/README.md#explanation) |
+
+## Project
+
+- [Roadmap](ROADMAP.md) and [changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md)
+- [Policies](policies/README.md): privacy, security and accessibility

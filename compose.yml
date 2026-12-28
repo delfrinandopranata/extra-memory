@@ -1,0 +1,36 @@
+# extra-memory: Postgres and the memory API. Start: docker compose --env-file .secrets.env up -d --build
+# Ports bind to 127.0.0.1 only; boxes reach the API through an ssh -R tunnel from the host.
+name: extra-memory
+
+services:
+  pg:
+    image: postgres:17-alpine
+    container_name: extra-memory-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cm
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?PG_PASSWORD missing}
+      POSTGRES_DB: claude_mem
+    ports: ["127.0.0.1:5442:5432"]
+    volumes: ["pg-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cm -d claude_mem"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ./server
+    container_name: extra-memory-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://cm:${PG_PASSWORD}@pg:5432/claude_mem
+      XM_TOKEN: ${XM_TOKEN:?XM_TOKEN missing}
+    ports: ["127.0.0.1:37791:8082"]
+    depends_on:
+      pg: { condition: service_healthy }
+
+volumes:
+  pg-data:
+    # An upgrade from claude-extra-mem keeps its volume. External: Compose must never offer to recreate it.
+    name: ${XM_PG_VOLUME:-extra-memory-pg-data}
+    external: ${XM_PG_VOLUME_EXTERNAL:-false}

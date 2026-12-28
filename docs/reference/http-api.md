@@ -1,0 +1,43 @@
+# HTTP API reference
+
+The memory API listens on `127.0.0.1:37791`. Every route except `/health` needs `Authorization: Bearer <XM_TOKEN>`.
+Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
+
+| Route | Input | Answer |
+|---|---|---|
+| `GET /health` | None | `{"ok": true}` |
+| `POST /x/ingest` | `events` (at most 2,000), `own` | `inserted`: how many events were new |
+| `POST /x/search` | `query`, `project`, `machine`, `kind`, `since`, `until`, `sort` (`recent` or `relevance`), `limit` (1 to 50, default 20) | `results`, each with the 400 characters of text that match best |
+| `GET /x/session` | `id`, `limit` (1 to 1,000, default 200), `offset`, `kind` | `session`, `total`, `next_offset` (null on the last page) and `events`, text clipped to 600 characters |
+| `DELETE /x/session` | `id` | `deleted` and `events`: how many were removed. The session is never stored again |
+| `POST /x/redact` | `dry_run` (default true), `after` | `scanned`, `events` and `list_entries` with secrets, and `next`: pass it as `after` until it is null |
+| `GET /x/sessions` | `project`, `machine`, `since`, `until`, `limit` (1 to 100, default 20) | `sessions`, newest first |
+| `GET /x/stats` | `project`, `since` (default `7d`) | `totals`, `projects`, `machines` and `tools` |
+| `GET /x/context` | `project`, `limit` (1 to 30, default 8) | `sessions` and `work_state` |
+| `GET /x/work-state` | `project`, `list`, `include_closed=true` | `lists` |
+| `POST /x/work-state` | `project`, `list`, `fields`, `machine`, `account` | `lists`: the changed list, if still open |
+
+Times and search syntax are the same as in the [MCP tools](mcp-tools.md). Relevance ranks the newest 2,000 matches.
+
+| Status | Meaning |
+|---|---|
+| 400 | The request is not valid |
+| 401 | The token is missing or wrong |
+| 404 | Unknown route or session |
+| 503 | The API could not do it now, for example because the database is down |
+
+## Events
+
+| Field | Type | Notes |
+|---|---|---|
+| `uuid` | Text, 1 to 100 characters | Key. An event with a known key is ignored |
+| `session_id`, `project`, `machine` | Text | Required |
+| `ts` | ISO 8601 time | Required |
+| `kind` | `prompt`, `reply` or `tool` | Required |
+| `text` | Text | Required |
+| `tool`, `cwd`, `account` | Text or null | Optional |
+| `client` | Text or null, at most 100 characters | Optional. The AI tool, such as `claude-code`, `codex` or `gemini` |
+
+Known kinds of [secrets](../explanation/security-model.md) in `text` and in list `fields` are replaced before storing.
+
+`own: true` means that the events ran on the sending machine, so its label replaces that of a synced copy.

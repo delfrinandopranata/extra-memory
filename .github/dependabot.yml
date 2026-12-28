@@ -1,0 +1,13 @@
+# Weekly updates, one pull request per kind. The prefixes follow Conventional Commits.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    commit-message: { prefix: ci }
+    groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: bun
+    directory: /
+    schedule: { interval: weekly }
+    commit-message: { prefix: build }
+    groups: { packages: { patterns: ["*"] } }
