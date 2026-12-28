@@ -39,7 +39,7 @@ Tool results, thinking and text that the tool itself adds are left out. They are
 Each run also reads every transcript that changed since the last run without failures. This picks up subagents,
 sessions without hooks, and whatever could not be sent while the host was asleep.
 
-Gemini CLI hands the prompt and the reply to its hook, and opencode hands its messages to a plugin, so they are taken from
+Gemini CLI and Cursor hand the prompt and the reply to their hooks, and opencode hands its messages to a plugin, so they are taken from
 there. They wait in a small folder until the
 API has them.
 

@@ -20,7 +20,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | `ingest-state.json` | How far each transcript has been read, in bytes |
 | `db/` | The built-in database, on the machine that runs it. Only one process can use it |
 | `backups/` | Daily backups of the built-in database |
-| `outbox/` | Turns of Gemini CLI and opencode that still have to be sent |
+| `outbox/` | Turns of Gemini CLI, Cursor and opencode that still have to be sent |
 | `recent.ok` | Start of the last catch-up pass without failures |
 | `recent.stamp` | Start of the last catch-up pass |
 

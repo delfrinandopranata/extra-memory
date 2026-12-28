@@ -2,8 +2,7 @@
  * extra-memory MCP server (stdio, MCP 2025-06-18, no dependencies, no AI), for any AI tool that supports MCP. Default project = the session's cwd (same rule as the hooks).
  * Registered by `cli/main.ts install`.
  */
-import { existsSync } from "node:fs";
-import { api, currentAccount, loadConfig, MACHINE, opencodePlugin, projectAt, projectOf, type ClientConfig } from "../client/common";
+import { api, callsUs, currentAccount, cursorHooks, loadConfig, MACHINE, opencodePlugin, projectAt, projectOf, type ClientConfig } from "../client/common";
 import { clip, MAX_PROMPT, type XmEvent } from "../client/events";
 import { version } from "../package.json";
 
@@ -79,7 +78,7 @@ const TOOLS = [
 
 /** Tools whose sessions are stored by hooks or from their session files. Others store with `remember`. */
 const CAPTURED = /^(claude-code|codex|gemini|github-copilot|copilot)/i;
-const isCaptured = (client: string) => CAPTURED.test(client) || (/^opencode/i.test(client) && existsSync(opencodePlugin()));
+const isCaptured = (client: string) => CAPTURED.test(client) || (/^opencode/i.test(client) && callsUs(opencodePlugin())) || (/^cursor/i.test(client) && callsUs(cursorHooks()));
 /** Set by `initialize`: a stdio server has one client for its whole life. */
 let clientName: string | null = null;
 let noteSession = `mcp:${crypto.randomUUID()}`;

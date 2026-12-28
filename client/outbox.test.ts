@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stateDir } from "./common";
 import { output } from "./hook";
-import { geminiEvents, putInOutbox, sendOutbox } from "./outbox";
+import { cursorEvents, geminiEvents, putInOutbox, sendOutbox } from "./outbox";
 
 const turn = { session_id: "s", cwd: "/home/me/shop", timestamp: "2026-01-01T00:00:00.000Z", prompt: "<hook_context>old</hook_context>\n\nhi", prompt_response: "hello" };
 
@@ -40,4 +40,13 @@ test("the folder of claude-extra-mem is used until its config has been copied", 
 	await Bun.write(join(home, ".extra-memory/client.json"), "{}");
 	expect(stateDir(home)).toBe(join(home, ".extra-memory"));
 	await rm(home, { recursive: true });
+});
+test("Cursor's prompt and reply become one event each", () => {
+	const base = { conversation_id: "c", generation_id: "g", workspace_roots: ["/home/me/shop"] };
+	const [prompt] = cursorEvents({ ...base, hook_event_name: "beforeSubmitPrompt", prompt: "fix it" });
+	expect(prompt).toMatchObject({ session_id: "c", kind: "prompt", text: "fix it", project: "shop", client: "cursor" });
+	expect(cursorEvents({ ...base, hook_event_name: "beforeSubmitPrompt", prompt: "fix it" })[0].uuid).toBe(prompt.uuid);
+	expect(cursorEvents({ ...base, hook_event_name: "afterAgentResponse", text: "done" })).toMatchObject([{ kind: "reply", text: "done" }]);
+	expect(cursorEvents({ ...base, hook_event_name: "stop" })).toEqual([]);
+	expect(cursorEvents({ ...base, hook_event_name: "beforeSubmitPrompt", prompt: " " })).toEqual([]);
 });
