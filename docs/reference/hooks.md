@@ -1,15 +1,15 @@
 # Hooks reference
 
-`client/hook.ts` handles the hooks of three AI tools. It always exits with code 0, so a memory outage never breaks a session.
+`client/hook.ts` handles the hooks of four AI tools. It always exits with code 0, so a memory outage never breaks a session.
 
-| Argument | Claude Code and Codex CLI | Gemini CLI | What it does | API timeout |
+| Argument | Claude Code, Codex CLI and Copilot CLI | Gemini CLI | What it does | API timeout |
 |---|---|---|---|---|
 | `session-start` | `SessionStart` | `SessionStart` | Gives up to 6 recent sessions of the project and its open lists: at most about 9,000 characters, or 7,000 in Codex CLI | 3 s |
 | `prompt` | `UserPromptSubmit` | `BeforeAgent` | Searches for the prompt's distinctive words and gives up to 5 matching past sessions, at most 2,000 characters | 1.5 s |
 | `stop` | `Stop` | `AfterAgent` | Stores what is new, in the background | None: it does not wait |
 
-`--client codex` or `--client gemini` after the argument chooses the output that the tool reads: plain text for Claude
-Code and Codex CLI, JSON for Gemini CLI.
+`--client codex`, `--client copilot` or `--client gemini` after the argument chooses the output that the tool reads: plain text for Claude
+Code and Codex CLI, JSON for Copilot CLI and Gemini CLI.
 
 ## Registration
 
@@ -29,7 +29,7 @@ the repository:
 }
 ```
 
-`~/.codex/hooks.json` has the same form. `~/.gemini/settings.json` uses the event names above, and its timeouts are in
+`~/.codex/hooks.json` has the same form, and so has `~/.copilot/hooks/extra-memory.json`, a file of its own. `~/.gemini/settings.json` uses the event names above, and its timeouts are in
 milliseconds.
 
 ## Which words a prompt searches for

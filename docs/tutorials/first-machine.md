@@ -52,7 +52,7 @@ one, and it begins with a short list of recent work that includes this one.
 bun client/ingest.ts --all
 ```
 
-This stores every Claude Code and Codex CLI session that is still on this machine. You can run it again at any time without storing anything twice.
+This stores every Claude Code, Codex CLI and Copilot CLI session that is still on this machine. You can run it again at any time without storing anything twice.
 
 ## Next steps
 

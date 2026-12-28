@@ -3,6 +3,18 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.3.0
+
+### Added
+
+- GitHub Copilot CLI: sessions are stored with their tool calls, and past work is recalled.
+- `install` connects Copilot CLI, Claude Desktop and Zed.
+- `extra-memory update` gets the newest version, and restarts the memory if it runs on this machine.
+
+### Changed
+
+- A command that needs a newer memory now says to run `extra-memory update` on the host.
+
 ## 2.2.0
 
 **Upgrade note:** update the memory itself too, not only the command: run `extra-memory setup` again, or with Docker

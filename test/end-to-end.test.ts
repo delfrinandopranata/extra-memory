@@ -28,6 +28,7 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		env = { ...process.env as Record<string, string>, HOME: home, XM_URL: `http://127.0.0.1:${port}`, XM_TOKEN: TOKEN };
 		delete env.CLAUDE_CONFIG_DIR;
 		delete env.CODEX_HOME;
+		delete env.COPILOT_HOME;
 		const [command, extra] = kind === "Postgres" ? ["server/main.ts", { DATABASE_URL: url!, XM_PORT: String(port) }] : ["cli/main.ts", {}];
 		api = Bun.spawn([process.execPath, command, ...(kind === "Postgres" ? [] : ["serve"])], { cwd: root, stdout: "ignore", stderr: "inherit", env: { ...env, ...extra } });
 		for (let i = 0; i < 200; i++) {
@@ -86,6 +87,24 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		expect(context.hookSpecificOutput).toMatchObject({ hookEventName: "SessionStart", additionalContext: expect.stringContaining(`codex question ${word}`) });
 		expect((await hook("stop", "codex", {})).out).toBe("{}\n");
 		expect((await hook("session-start", "codex", { cwd: "/home/u/empty" })).out).toBe("");
+	}, 20_000);
+
+	test("Copilot CLI's Stop hook stores its session, and its other hooks answer in JSON", async () => {
+		const session = `copilot${word}`, transcript = join(home, `.copilot/session-state/${session}/events.jsonl`);
+		const line = (type: string, data: object) => JSON.stringify({ type, data, id: crypto.randomUUID(), timestamp: new Date().toISOString() });
+		await Bun.write(transcript, `${[line("session.start", { sessionId: session, context: { cwd: "/home/u/pilot" } }),
+			line("user.message", { content: `copilot question ${word}` }),
+			line("assistant.message", { content: "copilot answer", toolRequests: [{ name: "bash", arguments: { command: "ls" } }] })].join("\n")}\n`);
+		const hook = (mode: string) => run(["client/hook.ts", mode, "--client", "copilot"], JSON.stringify({ cwd: "/home/u/pilot", session_id: session, transcript_path: transcript }));
+		expect((await hook("session-start")).out).toBe("{}\n");
+		expect((await hook("stop")).out).toBe("{}\n");
+		let found = "";
+		for (let i = 0; i < 50 && !found.includes(session); i++) { // the hook sends in the background
+			await Bun.sleep(100);
+			found = (await run(["cli/main.ts", "search", word, "--project", "pilot"])).out;
+		}
+		expect(found).toContain(`(copilot)  pilot  prompt\n  copilot question ${word}\n`);
+		expect(JSON.parse((await hook("session-start")).out).additionalContext).toContain(`copilot question ${word}`);
 	}, 20_000);
 
 	test("a folder can be named as one that holds projects, from any machine", async () => {

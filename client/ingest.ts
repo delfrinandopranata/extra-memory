@@ -1,6 +1,6 @@
 /**
- * Ingests session files of Claude Code (~/.claude/projects) and Codex CLI (~/.codex/sessions) into extra-memory, and sends
- * the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions) and Copilot CLI
+ * (~/.copilot/session-state) into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
  * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
  *
  * Usage: bun client/ingest.ts --help
@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { codexEvents, codexMeta, codexSessions, isCodexFile } from "./codex";
 import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./common";
+import { copilotEvents, copilotMeta, copilotSessions, isCopilotFile } from "./copilot";
 import { clip, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
 import { sendOutbox } from "./outbox";
 
@@ -102,15 +103,21 @@ async function* transcripts(dir: string, sinceMs: number): AsyncGenerator<string
 	}
 }
 
+/** How to read one line of this file. Null when the file does not have its complete first line yet. */
+async function readerOf(path: string): Promise<((raw: string) => XmEvent[]) | null> {
+	if (isCodexFile(path)) { const meta = await codexMeta(path); return meta && ((raw) => codexEvents(raw, meta)); }
+	if (isCopilotFile(path)) { const meta = await copilotMeta(path); return meta && ((raw) => copilotEvents(raw, meta)); }
+	return (raw) => eventsOf(JSON.parse(raw) as Line);
+}
+
 /** Sends the new complete lines of one file; returns events sent. State advances only after the API accepted them. */
 export async function ingestFile(config: ClientConfig, path: string, state: State, own = false, account: string | null = null): Promise<number> {
 	if (SKIP_DIRS.test(path)) return 0;
 	const { size } = await stat(path);
 	let offset = state[path]?.offset ?? 0;
 	if (size < offset) offset = 0; // file was rewritten
-	const codex = isCodexFile(path) ? await codexMeta(path) : null;
-	if (codex === null && isCodexFile(path)) return 0; // no complete first line yet
-	const parse = (raw: string) => (codex ? codexEvents(raw, codex) : eventsOf(JSON.parse(raw) as Line));
+	const parse = await readerOf(path);
+	if (parse === null) return 0;
 	let sent = 0;
 	while (offset < size) {
 		// Offsets are counted in raw bytes: decoding first would shift them on invalid UTF-8 (each bad byte becomes 3).
@@ -157,7 +164,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code and Codex CLI sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI and Copilot CLI sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -200,7 +207,7 @@ async function* targetsOf({ files, own, all, recent, days }: IngestArgs): AsyncG
 		sinceMs = await recentSinceMs();
 	}
 	if (sinceMs === null) return;
-	for (const dir of [PROJECTS, codexSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
+	for (const dir of [PROJECTS, codexSessions(), copilotSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
 }
 
 if (import.meta.main) {

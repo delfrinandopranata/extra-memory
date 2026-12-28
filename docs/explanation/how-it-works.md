@@ -26,7 +26,7 @@ Only the memory API talks to Postgres.
 
 ## Capture reads transcripts, not the conversation
 
-Claude Code and Codex CLI already write every session to a file on your disk. extra-memory reads those files instead of
+Claude Code, Codex CLI and Copilot CLI already write every session to a file on your disk. extra-memory reads those files instead of
 watching the session. That has three effects:
 
 - It needs no AI. Text is stored as it is, only shortened when it is very long.

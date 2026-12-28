@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { copilotDir } from "../client/copilot";
 
 const REPO = resolve(import.meta.dir, "..");
 const BUN = process.execPath;
@@ -30,7 +31,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codex" | "gemini"; timeout: number }
+export interface HookSet { hooks: Hooks; client?: "codex" | "copilot" | "gemini"; timeout: number }
 
 const hookCommand = (repo: string, mode: Mode, client: HookSet["client"], home?: string) =>
 	`${shellPath(join(repo, "client", "hook.ts"), home)} ${mode}${client ? ` --client ${client}` : ""}`;
@@ -190,6 +191,8 @@ const inHome = (...parts: string[]) => join(homedir(), ...parts);
 const claudeDir = () => process.env.CLAUDE_CONFIG_DIR || inHome(".claude");
 const codexDir = () => process.env.CODEX_HOME || inHome(".codex");
 const opencodeDir = () => join(process.env.XDG_CONFIG_HOME || inHome(".config"), "opencode");
+const zedSettings = () => join((process.platform === "linux" && process.env.XDG_CONFIG_HOME) || inHome(".config"), "zed", "settings.json");
+const claudeDesktopDir = () => (process.platform === "darwin" ? inHome("Library", "Application Support", "Claude") : join(process.env.XDG_CONFIG_HOME || inHome(".config"), "Claude"));
 const has = (program: string) => Bun.which(program) !== null;
 const STDIO = { command: BUN, args: [SERVER] };
 
@@ -199,6 +202,14 @@ const installHooks = (set: HookSet & { file: () => string }, dryRun: boolean) =>
 const claudeHooks = { hooks: CLAUDE_HOOKS, timeout: 5, file: () => join(claudeDir(), "settings.json") };
 const codexHooks = { hooks: CLAUDE_HOOKS, client: "codex" as const, timeout: 5, file: () => join(codexDir(), "hooks.json") };
 const geminiHooks = { hooks: GEMINI_HOOKS, client: "gemini" as const, timeout: 5000, file: () => inHome(".gemini", "settings.json") }; // milliseconds
+
+const copilotHooks = { hooks: CLAUDE_HOOKS, client: "copilot" as const, timeout: 5, file: () => join(copilotDir(), "hooks", `${NAME}.json`) };
+
+/** Adds the MCP server to a JSON file that may hold comments. */
+const editCommented = (file: string, dryRun: boolean, key: string, entry: Record<string, unknown>) => editFile(file, dryRun, async (path) => {
+	const text = existsSync(path) ? await Bun.file(path).text() : null;
+	return { text, next: addToCommented(text?.trim() ? text : "{}\n", key, entry) };
+});
 
 export const CLIENTS: Record<string, Client> = {
 	"claude-code": {
@@ -240,11 +251,27 @@ export const CLIENTS: Record<string, Client> = {
 			const commented = join(opencodeDir(), "opencode.jsonc");
 			const entry = { type: "local", command: [BUN, SERVER], enabled: true };
 			if (!existsSync(commented)) return editJson(join(opencodeDir(), "opencode.json"), dryRun, (s) => withServer(s, "mcp", entry));
-			return editFile(commented, dryRun, async (file) => {
-				const text = await Bun.file(file).text();
-				return { text, next: addToCommented(text.trim() ? text : "{}\n", "mcp", entry) };
-			});
+			return editCommented(commented, dryRun, "mcp", entry);
 		},
+	},
+	copilot: {
+		label: "Copilot CLI",
+		found: () => has("copilot") || existsSync(copilotDir()),
+		hooks: copilotHooks,
+		install: async (dryRun) => [
+			...await editJson(copilotHooks.file(), dryRun, (s) => ({ version: 1, ...withHooks(s, copilotHooks, BUN, REPO).settings })),
+			...await editJson(join(copilotDir(), "mcp-config.json"), dryRun, (s) => withServer(s, "mcpServers", { type: "local", ...STDIO, tools: ["*"] }))],
+	},
+	"claude-desktop": {
+		label: "Claude Desktop",
+		found: () => existsSync(claudeDesktopDir()),
+		install: async (dryRun) => [...await editJson(join(claudeDesktopDir(), "claude_desktop_config.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO)),
+			"Quit Claude Desktop completely and start it again"],
+	},
+	zed: {
+		label: "Zed",
+		found: () => existsSync(dirname(zedSettings())),
+		install: (dryRun) => editCommented(zedSettings(), dryRun, "context_servers", { ...STDIO, env: {} }),
 	},
 };
 
