@@ -41,6 +41,18 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/search", { query: "prompt", project: `${project}-other` })).body.results).toHaveLength(0);
 	});
 
+	test("search finds the newest of many matches, and a single old one behind thousands of newer events", async () => {
+		const mine = `${project}-many`, start = Date.parse("2026-02-01T00:00:00Z"), total = 5200;
+		const all = Array.from({ length: total }, (_, n) => event(10_000 + n, { project: mine, session_id: `many-${run}`, ts: new Date(start + n * 1000).toISOString(), text: n === 0 ? "everywhere needle" : `everywhere ${n}` }));
+		for (let i = 0; i < total; i += 1000) await call("/x/ingest", { events: all.slice(i, i + 1000) });
+		const found = async (query: string, more = {}) => (await call("/x/search", { query, project: mine, ...more })).body.results.map((r: any) => r.text);
+		expect(await found("everywhere", { limit: 3 })).toEqual(["everywhere 5199", "everywhere 5198", "everywhere 5197"]);
+		expect(await found("needle")).toEqual(["everywhere needle"]);
+		expect(await found("needle OR everywhere", { limit: 2, until: "2026-02-01T00:00:02Z" })).toEqual(["everywhere 1", "everywhere needle"]);
+		expect(await found("needle", { sort: "relevance" })).toEqual(["everywhere needle"]);
+		expect(await found("needle", { kind: "reply" })).toEqual([]);
+	}, 30_000);
+
 	test("one AI tool's work can be searched, listed and counted, whatever the case of its name", async () => {
 		const mine = `${project}-tools`, of = (n: number, client: string | null) => event(n, { project: mine, session_id: `${client}-${run}`, client, text: "same words", ts: new Date().toISOString() });
 		await call("/x/ingest", { events: [of(91, "codex"), of(92, "Cursor"), of(93, null)] });

@@ -3,6 +3,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.10.1
+
+**Upgrade note:** update the memory itself, with `extra-memory update` on the host. Its first start adds an index.
+
+### Fixed
+
+- Searching for common words is fast in a large memory: 2 ms instead of 2 seconds with a million events. Recall gives up
+  after 1.5 seconds, so with common words in the prompt it could find nothing.
+
 ## 2.10.0
 
 ### Added
