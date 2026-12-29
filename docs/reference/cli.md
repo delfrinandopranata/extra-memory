@@ -162,6 +162,16 @@ partly in this one: these stay.
 | `--list <name>` | Only show this list |
 | `-a`, `--all` | Include finished lists and items |
 
+## note
+
+`extra-memory note <text...>` stores a note of your own, as a session with one prompt. New sessions of the project see it
+among the recent work, and `search --client note` finds only notes. `note -` reads the text from standard input. A note
+has at most 20,000 characters. Known [secrets](../explanation/security-model.md) in it are removed.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project |
+
 ## redact
 
 `extra-memory redact` removes known [secrets](../explanation/security-model.md) from text that is already stored.

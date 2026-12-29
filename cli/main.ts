@@ -15,6 +15,7 @@ import { CLIENTS, install, missingHooks } from "./install";
 import { transcript } from "./transcript";
 import { OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
+import { note, NoteError } from "./note";
 import { privacy } from "./private";
 import { projects } from "./projects";
 import { remove } from "./remove";
@@ -266,6 +267,14 @@ export const COMMANDS: Record<string, Command> = {
 			return { data, text: data.lists.length === 0 ? `No ${values.all ? "" : "open "}lists in project ${data.project}.` : renderLists(data.lists).join("\n") };
 		},
 	},
+	note: {
+		summary: "Store a note of your own, which later sessions and searches find",
+		usage: "note <text...>",
+		examples: ["note Port 8082 is taken by the old proxy", "note --project shop Deploy only after 18:00", "note - < decision.md"],
+		flags: { project: PROJECT_HELP },
+		args: [1, Infinity],
+		run: (config, args, values) => note(config, args, values.project),
+	},
 	redact: {
 		summary: "Remove known secrets from text that is already stored",
 		usage: "redact",
@@ -453,7 +462,7 @@ function explain(error: unknown, config?: ClientConfig, stopped: string | null =
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
 	if (error instanceof OldMemoryError || message.includes('404: {"error":"not found"}') || message.includes('400: {"error":"id is required"}')) return "The memory is older than this command. On the host, run: extra-memory update";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
-	if (error instanceof FileError || error instanceof ListError) return message;
+	if (error instanceof FileError || error instanceof ListError || error instanceof NoteError) return message;
 	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;
 	if (/^\/\S* \d{3}: /.test(message)) return `The memory API answered with an error: ${message}\nSee its log on the host: docs/how-to/fix-problems.md`;
 	if (stopped) return `Cannot reach the memory API at ${config.url}. The memory on this machine does not run.\n${stopped}`;

@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.26.0
+
+### Added
+
+- `extra-memory note <text>` stores a note of your own, so that later sessions and searches find it.
+  `extra-memory note - < decision.md` takes it from a file.
+
 ## 2.25.0
 
 ### Added
