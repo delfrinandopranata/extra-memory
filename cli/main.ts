@@ -14,12 +14,13 @@ import { demo } from "./demo";
 import { fileHistory } from "./history";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
-import { resumeCommand } from "./resume";
+import { resume, resumeCommand } from "./resume";
 import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
 import { note } from "./note";
 import { printResult, warn } from "./print";
+import { pin } from "./pin";
 import { privacy } from "./private";
 import { projects } from "./projects";
 import { remove } from "./remove";
@@ -50,6 +51,7 @@ const OPTIONS = {
 	"dry-run": { type: "boolean" },
 	force: { type: "boolean", short: "f" },
 	remove: { type: "boolean" },
+	pin: { type: "boolean" },
 	"password-file": { type: "string" },
 } as const;
 type Flag = keyof typeof OPTIONS;
@@ -177,9 +179,21 @@ export const COMMANDS: Record<string, Command> = {
 			const lines = [`Session ${s.session_id}, project ${s.project}, on ${where(s)}, ${time(s.first_ts)} to ${time(s.last_ts)} UTC`,
 				...data.events.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
 			if (data.next_offset != null) lines.push(`Events ${offset + 1} to ${data.next_offset} of ${data.total}. Read on with --offset ${data.next_offset}`);
-			const resume = resumeCommand(s);
-			if (resume) lines.push(`Go on with this session${s.machine === MACHINE ? "" : ` on ${s.machine}`}: ${resume}`);
-			return { data: { ...data, resume }, text: lines.join("\n") };
+			const command = resumeCommand(s);
+			if (command) lines.push(`Go on with this session${s.machine === MACHINE ? "" : ` on ${s.machine}`}: ${command}`);
+			return { data: { ...data, resume: command }, text: lines.join("\n") };
+		},
+	},
+	resume: {
+		summary: "Go on with the newest session of this folder, in its own AI tool",
+		usage: "resume [id]",
+		examples: ["resume", "resume 0b9c2f6e", "resume --client codex", "resume --dry-run"],
+		flags: { project: "Without an id: the newest session of this project, or of any with '*' (default: the project of the current folder)", client: "Without an id: only this AI tool, such as claude-code or codex",
+			"dry-run": "Print the command, and start nothing" },
+		args: [0, 1],
+		run(config, [id], values) {
+			if (id !== undefined && (values.project !== undefined || values.client !== undefined)) throw new UsageError("give a session id, or --project and --client, not both");
+			return resume(config, id, { ...projectFilter(values), client: values.client }, values["dry-run"] === true);
 		},
 	},
 	sessions: {
@@ -263,10 +277,11 @@ export const COMMANDS: Record<string, Command> = {
 		args: [0, 0],
 		async run(config, _args, values) {
 			const limit = limitOf(values, 8, 30);
-			const data = await api<{ project: string; sessions: Session[]; work_state: List[] }>(config, `/x/context?${queryOf({ ...projectIn(values), limit })}`, { timeoutMs: TIMEOUT_MS });
+			const data = await api<{ project: string; /** Missing from an API before 2.36.0. */ pinned?: Session[]; sessions: Session[]; work_state: List[] }>(config, `/x/context?${queryOf({ ...projectIn(values), limit })}`, { timeoutMs: TIMEOUT_MS });
 			const { project } = data;
 			if (data.sessions.length === 0 && data.work_state.length === 0) return { data, text: `Nothing stored for project ${project} yet.` };
-			const lines = [`Recent sessions in ${project} (UTC)`,
+			const pinned = (data.pinned ?? []).map((s) => `${time(s.last_ts)}  ${where(s)}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`);
+			const lines = [...(pinned.length > 0 ? ["Pinned", ...pinned, ""] : []), `Recent sessions in ${project} (UTC)`,
 				...data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`)];
 			if (data.work_state.length > 0) lines.push("", "Open lists", ...renderLists(data.work_state));
 			return { data, text: lines.join("\n") };
@@ -294,10 +309,22 @@ export const COMMANDS: Record<string, Command> = {
 	note: {
 		summary: "Store a note of your own, which later sessions and searches find",
 		usage: "note <text...>",
-		examples: ["note Port 8082 is taken by the old proxy", "note --project shop Deploy only after 18:00", "note - < decision.md"],
-		flags: { project: PROJECT_HELP },
+		examples: ["note Port 8082 is taken by the old proxy", "note --project shop Deploy only after 18:00", "note --pin Never deploy on a Friday", "note - < decision.md"],
+		flags: { project: PROJECT_HELP, pin: "Also pin it, so that every new session of the project sees it" },
 		args: [1, Infinity],
-		run: (config, args, values) => note(config, args, values.project),
+		run: (config, args, values) => note(config, args, values.project, values.pin === true),
+	},
+	pin: {
+		summary: "Show a session or note to every new session of its project",
+		usage: "pin [id]",
+		examples: ["pin", "pin 0b9c2f6e", "pin 0b9c2f6e --remove"],
+		flags: { project: `Without an id: ${PROJECT_HELP[0].toLowerCase()}${PROJECT_HELP.slice(1)}; '*' lists the pins of every project`, remove: "Take the pin off. The session stays stored" },
+		args: [0, 1],
+		run: (config, [id], values) => {
+			if (id !== undefined && values.project !== undefined) throw new UsageError("give a session id or --project, not both");
+			if (id === undefined && values.remove) throw new UsageError("say which pin to take off: pin <id> --remove. See the ids with: extra-memory pin");
+			return pin(config, id, values.remove === true, projectFilter(values));
+		},
 	},
 	redact: {
 		summary: "Remove known secrets from text that is already stored",
@@ -366,12 +393,12 @@ export const COMMANDS: Record<string, Command> = {
 		run: (config, [file], values) => exportTo(config, file ?? `${exportName()}${passwordFile(values) ? ".enc" : ""}`, values.force === true, passwordFile(values)),
 	},
 	import: {
-		summary: "Add the content of an exported file to the memory",
+		summary: "Add an exported file, or your chats of ChatGPT and Claude, to the memory",
 		usage: "import <file>",
-		examples: ["import extra-memory-20261228T100000Z.jsonl.gz", "import --dry-run memory.jsonl"],
-		flags: { "dry-run": "Check the file, and import nothing", "password-file": "The password of an encrypted file is in this file" },
+		examples: ["import extra-memory-20261228T100000Z.jsonl.gz", "import --dry-run memory.jsonl", "import ~/Downloads/chatgpt-export.zip", "import ~/Downloads/claude-export.zip --project ideas"],
+		flags: { project: "Store the chats of ChatGPT or Claude under this project (default: chatgpt or claude-ai)", "dry-run": "Check the file, and import nothing", "password-file": "The password of an encrypted file is in this file" },
 		args: [1, 1],
-		run: (config, [file], values) => importFrom(config, file, passwordFile(values), values["dry-run"] === true),
+		run: (config, [file], values) => importFrom(config, file, passwordFile(values), values["dry-run"] === true, values.project),
 	},
 	restore: {
 		summary: "Replace a damaged database with the newest backup",

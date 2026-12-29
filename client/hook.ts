@@ -16,6 +16,8 @@ type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string }
 interface ContextReply {
 	project: string;
+	/** Missing from an API before 2.36.0. */
+	pinned?: { session_id: string; client?: string | null; last_ts: string; first_prompt: string | null; last_reply: string | null }[];
 	sessions: { session_id: string; machine: string; account: string | null; client?: string | null; last_ts: string; first_prompt: string | null; last_reply: string | null }[];
 	work_state: { list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }[];
 }
@@ -25,10 +27,28 @@ const oneLine = (s: string | null, n: number) => (s ?? "").replace(/\s+/g, " ").
 // Codex cuts it at about 2,500 tokens.
 const MAX_CONTEXT = 9000, MAX_CONTEXT_CODEX = 7000;
 const MAX_ITEMS = 6;
+/** Pins must leave room for the recent sessions and the lists. */
+const MAX_PINNED = 3000, MAX_PIN = 600;
+
+function renderPins(pinned: NonNullable<ContextReply["pinned"]>): string[] {
+	const lines: string[] = [];
+	let size = 0;
+	for (const [i, s] of pinned.entries()) {
+		const text = s.client === "note" ? oneLine(s.first_prompt, MAX_PIN)
+			: `${oneLine(s.first_prompt, 160)}${s.last_reply ? `\n  last reply: ${oneLine(s.last_reply, MAX_PIN - 200)}` : ""}`;
+		const line = `- ${s.last_ts.slice(0, 10)} ${text}`;
+		if (size + line.length > MAX_PINNED) { lines.push(`- … ${pinned.length - i} more (context)`); break; }
+		lines.push(line);
+		size += line.length + 1;
+	}
+	return lines.length > 0 ? ["Pinned by the user:", ...lines, "", "Recent sessions:"] : [];
+}
 
 export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 	const head = [`# extra-memory: recent work in ${ctx.project} (times UTC)`];
-	for (const s of ctx.sessions) {
+	const pinned = ctx.pinned ?? [];
+	head.push(...renderPins(pinned));
+	for (const s of ctx.sessions.filter((s) => !pinned.some((p) => p.session_id === s.session_id))) {
 		const who = [s.machine, s.client, s.account?.split("@")[0]].filter(Boolean).join(" · ");
 		head.push(`- ${s.last_ts.slice(0, 16).replace("T", " ")} [${who}] ${oneLine(s.first_prompt, 160)}`);
 		if (s.last_reply) head.push(`  last reply: ${oneLine(s.last_reply, 240)}`);
@@ -63,7 +83,7 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 	if (mode === "session-start") {
 		const config = await loadConfig();
 		const ctx = await api<ContextReply>(config, `/x/context?${new URLSearchParams({ ...here, limit: "6" })}`, { timeoutMs: 3000 });
-		return ctx.sessions.length > 0 || ctx.work_state.length > 0
+		return ctx.sessions.length > 0 || (ctx.pinned ?? []).length > 0 || ctx.work_state.length > 0
 			? renderContext(ctx, client === "codex" ? MAX_CONTEXT_CODEX : MAX_CONTEXT) : null;
 	}
 	if (mode === "prompt") {

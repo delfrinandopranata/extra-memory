@@ -13,7 +13,7 @@ that the server was started in. Tools with a window, such as Cursor, may start i
 | `file` | `path`, `changed`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions that changed or named a file, newest first, with the first prompt. `event` opens with `session` as `around` |
 | `stats` | `project` (default: every project), `since` (default `7d`) | Sessions and events per project, machine and AI tool, and the most used tool calls |
 | `recap` | `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `timezone` | What was done on each day, per project and session |
-| `context` | `project`, `limit` | Recent sessions and open lists |
+| `context` | `project`, `limit` | Pinned sessions, recent sessions and open lists |
 | `remember` | `text`, `request`, `project` | Stores a note as a session of its own, labelled with the AI tool. For tools without hooks |
 | `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
 | `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open |
@@ -30,7 +30,8 @@ Times without a zone are UTC. `since` is included and `until` is not.
 - Several words must all match.
 - `"a phrase"` matches the words in that order.
 - Upper and lower case are the same. Accents count: `cafe` does not find `café`.
-- Chinese and Japanese text has no spaces between words, so only a whole run of characters matches, not a part of it.
+- Chinese, Japanese, Thai, Lao, Khmer and Burmese have no spaces between words, so any part of a text in them matches. Such a
+  search reads the texts instead of the index, and is slower on a large memory.
 - `OR` between words matches either.
 - `-word` leaves out events that contain it.
 - A path matches by any of its parts in a row: `ingest.ts` and `client/ingest.ts` both find `/work/client/ingest.ts:42`.

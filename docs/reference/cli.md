@@ -78,6 +78,20 @@ Copilot CLI, Gemini CLI and opencode have this line. Sessions of Cursor and Zed 
 stored as `copilot`, so its line can name a session that Copilot CLI does not have. With `--json` the command is in `resume`,
 or null. `--markdown` leaves it out.
 
+## resume
+
+`extra-memory resume` goes on with the newest session of the project on this machine: it starts the AI tool where that session
+ran, in the folder where it began. `extra-memory resume <id>` does so for one session.
+
+It opens sessions of the tools that [`session`](#session) names a command for, and skips others. A session of another machine is
+not opened: the answer gives the command to run there. It needs a terminal, except with `--dry-run`.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Without an id: another project, or every project with `'*'` |
+| `--client <name>` | Without an id: only this AI tool, by its [name](supported-tools.md) |
+| `--dry-run` | Print the command, and start nothing |
+
 ## sessions
 
 `extra-memory sessions` lists past sessions, newest first.
@@ -176,7 +190,7 @@ partly in this one: these stay.
 
 ## context
 
-`extra-memory context` shows a project's recent sessions and open lists.
+`extra-memory context` shows a project's [pinned](#pin) sessions, recent sessions and open lists.
 
 | Flag | Meaning |
 |---|---|
@@ -205,6 +219,18 @@ has at most 20,000 characters. Known [secrets](../explanation/security-model.md)
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project |
+| `--pin` | Also [pin](#pin) it |
+
+## pin
+
+`extra-memory pin <id>` shows a session or note to every new session of its project, before the recent ones. The first
+characters of the id are enough. Without an id it lists the pins of the project, newest pin first. At most 100 sessions can
+be pinned. [Keep something in view](../how-to/keep-something-in-view.md) says what a new session sees.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Without an id: the pins of another project, or of every project with `'*'` |
+| `--remove` | Take the pin off. The session stays stored |
 
 ## redact
 
@@ -255,8 +281,12 @@ its name, in the current folder.
 [memory file](memory-file.md). It reads the whole file first: with a mistake in it, it names the line and imports nothing. What is already there is not added again, and deleted
 sessions stay deleted.
 
+It also reads the data export of ChatGPT and of Claude: the zip file, the unpacked folder or its `conversations.json`. See
+[Add your ChatGPT and Claude chats](../how-to/add-chatgpt-and-claude-chats.md).
+
 | Flag | Meaning |
 |---|---|
+| `-p`, `--project <name>` | Store the chats of ChatGPT or Claude under this project. Default: `chatgpt` or `claude-ai` |
 | `--dry-run` | Check the file, and import nothing |
 | `--password-file <file>` | The file with the password, for an encrypted file. Default: the file in `XM_BACKUP_PASSWORD_FILE` |
 

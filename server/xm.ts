@@ -3,7 +3,7 @@
  * Events come from the session files and hooks of AI tools (client/); work_state is the agents' to-do lists.
  * All routes need `Authorization: Bearer <XM_TOKEN>`.
  */
-import type { Db } from "./db";
+import type { Db, Query } from "./db";
 import { type IngestEvent, validEvent } from "./event";
 import { cleanPath, EDIT_TOOLS, editPattern } from "./file";
 import { isAutomatic, isPrivate, privateFolder, projectFolder, projectOf } from "./project";
@@ -228,6 +228,26 @@ export function toWebQuery(query: string): string {
 	}).filter(Boolean).join(" ");
 }
 
+/** Scripts written without spaces between words. The full-text index holds a whole run of them as one word. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const RUNS = new RegExp(`${UNSPACED.source}+`, "gu");
+
+/**
+ * A query with words in such a script, as alternatives (OR) that each need `web` in the index, every text of `has` and none
+ * of `not`. Null when the index alone can answer, as for most queries.
+ */
+export function unspacedQuery(query: string): { web: string; has: string[]; not: string[] }[] | null {
+	if (!UNSPACED.test(query)) return null;
+	const groups: { terms: string[]; has: string[]; not: string[] }[] = [{ terms: [], has: [], not: [] }];
+	for (const { text, quoted, negated } of termsOf(query)) {
+		const group = groups.at(-1)!;
+		if (!quoted && !negated && text.toUpperCase() === "OR") groups.push({ terms: [], has: [], not: [] });
+		else if (UNSPACED.test(text)) group[negated ? "not" : "has"].push(text.trim().toLowerCase());
+		else group.terms.push(`${negated ? "-" : ""}${quoted ? `"${text}"` : text}`);
+	}
+	return groups.map(({ terms, has, not }) => ({ web: toWebQuery(terms.join(" ")), has, not })).filter((g) => g.web || g.has.length + g.not.length > 0);
+}
+
 const SNIPPET = 400;
 
 /** The part of a text that shows most of the query's words: its start when that already does, else a later window. */
@@ -260,6 +280,39 @@ const RANK_POOL = 2000;
 
 const MAX_QUERY = 2000;
 
+/**
+ * Looks through the texts themselves, the newest first, because the index cannot find a part of a run. Slower than the index, so
+ * it reads in steps and stops as soon as there are enough matches.
+ */
+async function searchUnspaced(sql: Db, query: string, groups: { web: string; has: string[]; not: string[] }[], f: { limit: number; project: string | null; machine: string | null;
+	client: string | null; kind: string | null; since: string | null; until: string | null; relevance: boolean }) {
+	const wants = JSON.stringify(groups);
+	const words = JSON.stringify([...new Set(groups.flatMap((g) => g.has))]);
+	// Most texts hold none of the words. One plain comparison leaves those out, far faster than the exact check below. These scripts have no upper case.
+	const runs = groups.map((g) => g.has.flatMap((w) => w.match(RUNS) ?? []).sort((a, b) => b.length - a.length)[0]);
+	const rough = JSON.stringify(runs.includes(undefined!) ? ["%"] : runs.map((run) => `%${run}%`));
+	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, text, project, machine, account, client FROM (
+			SELECT * FROM xm.events
+			WHERE (${f.project}::text IS NULL OR project = ${f.project})
+			  AND (${f.since}::timestamptz IS NULL OR ts >= ${f.since}::timestamptz)
+			  AND (${f.until}::timestamptz IS NULL OR ts < ${f.until}::timestamptz)
+			ORDER BY ts DESC LIMIT ${newest}::bigint) e
+		WHERE text LIKE ANY (ARRAY(SELECT jsonb_array_elements_text(${rough}::text::jsonb)))
+		  AND (${f.machine}::text IS NULL OR machine = ${f.machine})
+		  AND (${f.client}::text IS NULL OR lower(client) = lower(${f.client}))
+		  AND (${f.kind}::text IS NULL OR kind = ${f.kind})
+		  AND EXISTS (SELECT 1 FROM jsonb_to_recordset(${wants}::text::jsonb) AS g(web text, has jsonb, "not" jsonb)
+			WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.has) w WHERE strpos(lower(e.text), w) = 0)
+			  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g."not") w WHERE strpos(lower(e.text), w) > 0)
+			  AND (g.web = '' OR e.fts @@ websearch_to_tsquery('simple', g.web)))
+		ORDER BY CASE WHEN ${f.relevance}::boolean THEN (SELECT sum((length(e.text) - length(replace(lower(e.text), w, '')))::float8 / length(w))
+			FROM jsonb_array_elements_text(${words}::text::jsonb) w) / (1 + ln(1 + length(e.text))) ELSE 0 END DESC NULLS LAST, ts DESC LIMIT ${f.limit}`;
+	// The best match may be old, so only a search for the newest can stop early.
+	const newest = f.relevance ? [] : await match(5000);
+	const rows = newest.length === f.limit ? newest : await match(null);
+	return rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) }));
+}
+
 async function search(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	// The database fails on a query of many thousand words, such as a pasted file.
 	const query = optional(body.query, "query")?.slice(0, MAX_QUERY).trimEnd();
@@ -273,6 +326,8 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 	const sort = optional(body.sort, "sort") ?? "recent";
 	if (sort !== "recent" && sort !== "relevance") throw new BadRequest("sort must be recent or relevance");
 	const web = toWebQuery(query);
+	const unspaced = unspacedQuery(query);
+	if (unspaced) return json(200, { project, results: await searchUnspaced(sql, query, unspaced, { limit, project, machine, client, kind, since, until, relevance: sort === "relevance" }) });
 	const relevance = sort === "relevance";
 	const wanted = relevance ? RANK_POOL : limit;
 	// A common word is in most events, so the newest ones hold enough matches. For a rare word they do not, and the
@@ -347,7 +402,7 @@ const CLIPPED = 600;
 const MIN_PREFIX = 4;
 
 /** The session with this id, or the only one whose id starts with it. */
-async function findSession(sql: Db, id: string) {
+async function findSession(sql: Query, id: string) {
 	const [exact] = await sql`SELECT * FROM xm.sessions WHERE session_id = ${id}`;
 	if (exact || id.length < MIN_PREFIX) return exact;
 	const found = await sql`SELECT * FROM xm.sessions WHERE starts_with(session_id, ${id}) ORDER BY last_ts DESC LIMIT 2`;
@@ -406,6 +461,7 @@ async function deleteSession(sql: Db, url: URL): Promise<Response> {
 		if (found.length === 0) return json(404, { error: "session not found" });
 		const events = await tx`DELETE FROM xm.events WHERE session_id = ${id} RETURNING uuid`;
 		await tx`INSERT INTO xm.deleted_sessions (session_id) VALUES (${id}) ON CONFLICT DO NOTHING`;
+		await tx`UPDATE xm.settings SET value = value - ${id}::text WHERE key = 'pinned_sessions'`;
 		return json(200, { deleted: id, events: events.length });
 	});
 }
@@ -450,6 +506,7 @@ async function deleteProject(sql: Db, url: URL): Promise<Response> {
 		if (counts.sessions + counts.list_entries + others.length === 0) return json(404, { error: "project not found" });
 		if (!dry_run) {
 			await tx`INSERT INTO xm.deleted_sessions (session_id) SELECT session_id FROM xm.sessions WHERE project = ${project} ON CONFLICT DO NOTHING`;
+			await tx`UPDATE xm.settings SET value = value - ARRAY(SELECT session_id FROM xm.sessions WHERE project = ${project}) WHERE key = 'pinned_sessions'`;
 			await tx`DELETE FROM xm.events WHERE session_id IN (SELECT session_id FROM xm.sessions WHERE project = ${project})`;
 			await tx`DELETE FROM xm.sessions WHERE project = ${project}`;
 			await tx`DELETE FROM xm.work_state WHERE project = ${project}`;
@@ -574,7 +631,7 @@ async function context(sql: Db, url: URL): Promise<Response> {
 			left(last_reply, 400) AS last_reply, events
 		FROM xm.sessions WHERE project = ${project} AND first_prompt IS NOT NULL
 		ORDER BY last_ts DESC LIMIT ${limit}`;
-	return json(200, { project, sessions, work_state: await openWorkState(sql, project, null, false) });
+	return json(200, { project, pinned: await pinnedSessions(sql, project), sessions, work_state: await openWorkState(sql, project, null, false) });
 }
 
 const isClosed = (status: unknown) => ["done", "dropped"].includes(String(status ?? "").toLowerCase());
@@ -673,6 +730,40 @@ async function projects(sql: Db, request: Request): Promise<Response> {
 	return json(200, { folders: await projectFolders(sql), projects: rows });
 }
 
+const MAX_PINS = 100;
+
+/** Newest pin first. A pin belongs to the project that its session has now. */
+async function pinnedSessions(sql: Db, project: string | null) {
+	return sql`SELECT s.session_id, s.project, s.machine, s.client, s.first_ts, s.last_ts, s.events, s.first_prompt, left(s.last_reply, 1000) AS last_reply
+		FROM xm.settings, jsonb_array_elements_text(value) WITH ORDINALITY AS p(session_id, n) JOIN xm.sessions s USING (session_id)
+		WHERE key = 'pinned_sessions' AND s.first_prompt IS NOT NULL AND (${project}::text IS NULL OR s.project = ${project}) ORDER BY p.n DESC`;
+}
+
+/** Sessions that every new session of their project gets to see. GET: all, or those of a project. POST: pins one, or takes its pin off. */
+async function pins(sql: Db, request: Request, url: URL): Promise<Response> {
+	if (request.method === "GET") {
+		const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd"));
+		return json(200, { project, pinned: await pinnedSessions(sql, project) });
+	}
+	const body = await objectBody(request), given = optional(body.id, "id"), pinned = body.pinned ?? true;
+	if (given === null) throw new BadRequest("id is required");
+	if (typeof pinned !== "boolean") throw new BadRequest("pinned must be true or false");
+	return sql.begin(async (tx) => {
+		// Not while a delete runs: its session must not be pinned again.
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const found = await findSession(tx, given);
+		if (!found) return json(404, { error: "session not found" });
+		if (pinned && found.first_prompt === null) throw new BadRequest("this session has no prompt, so there is nothing to show");
+		const id: string = found.session_id;
+		const [row] = await tx`SELECT value FROM xm.settings WHERE key = 'pinned_sessions'`;
+		const others = ((row?.value ?? []) as string[]).filter((other) => other !== id);
+		if (pinned && others.length >= MAX_PINS) throw new BadRequest(`at most ${MAX_PINS} sessions can be pinned: take a pin off first`);
+		await tx`INSERT INTO xm.settings (key, value) VALUES ('pinned_sessions', ${JSON.stringify(pinned ? [...others, id] : others)}::text::jsonb)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+		return json(200, { session_id: id, project: found.project, pinned });
+	});
+}
+
 const SORT_BATCH = 5000;
 
 /** Moves stored work to the project that its folder has now, one batch of events per call: pass `next` back as `after`. */
@@ -754,6 +845,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/restored" && request.method === "GET") return json(200, { restored: (await sql`SELECT value FROM xm.settings WHERE key = 'restored'`)[0]?.value ?? null });
 	if (pathname === "/x/projects" && (request.method === "GET" || request.method === "POST")) return projects(sql, request);
 	if (pathname === "/x/private" && (request.method === "GET" || request.method === "POST")) return privacy(sql, request);
+	if (pathname === "/x/pins" && (request.method === "GET" || request.method === "POST")) return pins(sql, request, url);
 	if (pathname === "/x/projects/sort" && request.method === "POST") return sortProjects(sql, await objectBody(request));
 	if (pathname === "/x/projects/rename" && request.method === "POST") return renameProject(sql, await objectBody(request));
 	if (pathname === "/x/export" && request.method === "GET") return transfer(sql, request, url);

@@ -53,7 +53,7 @@ results with the `remember` tool. This depends on the AI doing so.
 
 ## Recall happens twice
 
-When a session starts, it gets the project's recent sessions and open lists. This answers "where were we?".
+When a session starts, it gets what you [pinned](../how-to/keep-something-in-view.md), the project's recent sessions and open lists. This answers "where were we?".
 
 On each prompt, the hook looks for past sessions that share several of its distinctive words. This answers "have we seen
 this before?". The search asks for all words first, then the best three, then the best two. Asking for any one word

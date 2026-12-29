@@ -15,7 +15,8 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-latest
+    # The same macOS as macos-latest, on Intel. On many tries no Apple silicon Mac was free, so the job was cancelled before it began.
+    runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

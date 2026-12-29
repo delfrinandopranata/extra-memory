@@ -6,6 +6,26 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.36.0
+
+### Added
+
+- `extra-memory resume` goes on with the newest session of the folder you are in: it
+  [starts the AI tool](docs/reference/cli.md#resume) where that session ran. `extra-memory resume <id>` opens one that you found.
+- `extra-memory pin <id>` shows a session or note to every new session of its project, also when newer work would push it
+  out of the recent sessions. `note --pin <text>` stores a note and pins it at once.
+  See [Keep something in view](docs/how-to/keep-something-in-view.md).
+- Exports and backups hold the pins.
+- `extra-memory import` reads the data export of ChatGPT and of Claude, as a zip file or an unpacked folder, so that
+  searches find those chats too. See [Add your ChatGPT and Claude chats](docs/how-to/add-chatgpt-and-claude-chats.md).
+
+### Fixed
+
+- Search finds a part of a Chinese, Japanese, Thai, Lao, Khmer or Burmese text. These have no spaces between words, so
+  before only a whole run of characters matched. Such a search reads the texts instead of the index, so it is slower on a
+  large memory. Nothing has to be rebuilt.
+- Prompts in these languages bring up past work.
+
 ## 2.33.0
 
 ### Added

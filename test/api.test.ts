@@ -84,6 +84,24 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		for (const wrong of ["", `?around=${id}:1&offset=5`, `?around=${id}:1&kind=reply`, `?around=${id}:1&id=s-${run}`]) expect((await call(`/x/session${wrong}`)).status).toBe(400);
 	});
 
+	test("search finds a part of a text without spaces, with every filter", async () => {
+		const mine = `${project}-cjk`, texts = ["修复数据库连接超时的问题", "数据库备份 done", "WiFi設定を変更", "เชื่อมต่อฐานข้อมูล", "plain words"];
+		await call("/x/ingest", { events: [...texts.map((text, n) => event(950 + n, { project: mine, text })), event(955, { project: mine, kind: "tool", tool: "Bash", text: `${"x ".repeat(500)}数据库 数据库` })] });
+		const found = async (query: string, more = {}) => (await call("/x/search", { query, project: mine, ...more })).body.results.map((r: any) => Number(r.uuid.split("-").at(-1)) - 950);
+		expect(await found("数据库")).toEqual([5, 1, 0]);
+		expect(await found("数据库 连接")).toEqual([0]);
+		expect(await found("数据库 -连接", { kind: "prompt" })).toEqual([1]);
+		expect(await found("数据库 done")).toEqual([1]);
+		expect(await found("连接 OR plain")).toEqual([4, 0]);
+		expect(await found('"wifi設定"')).toEqual([2]);
+		expect(await found("ฐานข้อมูล")).toEqual([3]);
+		expect(await found("数据库", { limit: 1 })).toEqual([5]);
+		expect((await found("数据库", { sort: "relevance" })).sort()).toEqual([0, 1, 5]);
+		expect(await found("没有")).toEqual([]);
+		expect(await found("100%数")).toEqual([]);
+		expect((await call("/x/search", { query: "数据库", project: mine, limit: 1 })).body.results[0].text).toContain("数据库");
+	});
+
 	test("file finds the sessions that changed or named a file, and does not take a mention for a change", async () => {
 		const mine = `${project}-file`;
 		const calls: [string, string, string][] = [
@@ -171,6 +189,28 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call(`/x/context?project=${now}`)).body.sessions).toHaveLength(2);
 		for (const to of [old, "*", " ", undefined, 1]) expect((await rename({ to })).status).toBe(400);
 		expect((await rename({ dry_run: "yes" })).status).toBe(400);
+	});
+
+	test("a pinned session is shown by its project, moves with it, and loses its pin when it is deleted", async () => {
+		const mine = `${project}-pins`, id = (n: number) => `pin${n}-${run}`;
+		const pinned = async (name = mine) => (await call(`/x/pins?project=${name}`)).body.pinned.map((s: any) => s.session_id);
+		await call("/x/ingest", { events: [1, 2, 3].map((n) => event(900 + n, { project: mine, session_id: id(n) })) });
+		await call("/x/ingest", { events: [event(904, { project: mine, session_id: id(4), kind: "tool", tool: "Bash" })] });
+		expect((await call("/x/pins", { id: `pin1-${run.slice(0, 7)}` })).body).toEqual({ session_id: id(1), project: mine, pinned: true });
+		for (const n of [2, 3, 1]) await call("/x/pins", { id: id(n) });
+		expect(await pinned()).toEqual([id(1), id(3), id(2)]);
+		expect((await call(`/x/context?project=${mine}&limit=1`)).body.pinned[0]).toMatchObject({ session_id: id(1), first_prompt: "event number901" });
+		expect(await pinned(`${mine}-other`)).toEqual([]);
+		for (const body of [{}, { id: id(1), pinned: "no" }, { id: id(4) }]) expect((await call("/x/pins", body)).status).toBe(400);
+		expect((await call("/x/pins", { id: `none-${run}` })).status).toBe(404);
+		expect((await call("/x/pins", { id: id(3), pinned: false })).body.pinned).toBe(false);
+		await call("/x/projects/rename", { project: mine, to: `${mine}-new` });
+		expect(await pinned(`${mine}-new`)).toEqual([id(1), id(2)]);
+		const stored = async () => (await sql`SELECT value FROM xm.settings WHERE key = 'pinned_sessions'`)[0].value.filter((s: string) => s.endsWith(run));
+		await handleXm(sql, new Request(`http://test/x/session?id=${id(1)}`, { method: "DELETE" }), "/x/session");
+		expect(await stored()).toEqual([id(2)]);
+		await handleXm(sql, new Request(`http://test/x/project?project=${mine}-new`, { method: "DELETE" }), "/x/project");
+		expect(await stored()).toEqual([]);
 	});
 
 	test("a list and a whole project can be deleted, and nothing else goes with them", async () => {
