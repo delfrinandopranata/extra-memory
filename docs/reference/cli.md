@@ -170,11 +170,13 @@ its name, in the current folder.
 
 ## import
 
-`extra-memory import <file>` adds the content of an exported file. What is already there is not added again, and deleted
+`extra-memory import <file>` adds the content of an exported file, or of any other
+[memory file](memory-file.md). It reads the whole file first: with a mistake in it, it names the line and imports nothing. What is already there is not added again, and deleted
 sessions stay deleted.
 
 | Flag | Meaning |
 |---|---|
+| `--dry-run` | Check the file, and import nothing |
 | `--password-file <file>` | The file with the password, for an encrypted file. Default: the file in `XM_BACKUP_PASSWORD_FILE` |
 
 ## restore

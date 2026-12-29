@@ -307,10 +307,10 @@ export const COMMANDS: Record<string, Command> = {
 	import: {
 		summary: "Add the content of an exported file to the memory",
 		usage: "import <file>",
-		examples: ["import extra-memory-20261228T100000Z.jsonl.gz"],
-		flags: { "password-file": "The password of an encrypted file is in this file" },
+		examples: ["import extra-memory-20261228T100000Z.jsonl.gz", "import --dry-run memory.jsonl"],
+		flags: { "dry-run": "Check the file, and import nothing", "password-file": "The password of an encrypted file is in this file" },
 		args: [1, 1],
-		run: (config, [file], values) => importFrom(config, file, passwordFile(values)),
+		run: (config, [file], values) => importFrom(config, file, passwordFile(values), values["dry-run"] === true),
 	},
 	restore: {
 		summary: "Replace a damaged database with the newest backup",
