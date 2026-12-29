@@ -6,6 +6,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.32.0
+
+### Security
+
+- Stored text can no longer control your terminal. Commands such as `show` and `session` printed control codes as they were
+  stored, so text from a page or file that an AI tool once read could change the window title, clear the screen or hide
+  other text. Now colors are left out, and any other control character is shown as a symbol, such as ␛. With `--json` they
+  are escaped, so a script still reads the same text.
+
 ## 2.31.0
 
 ### Added

@@ -1,3 +1,4 @@
+import { warn } from "./print";
 import { resolve } from "node:path";
 import { api, type ClientConfig } from "../client/common";
 import { projectFolder } from "../server/project";
@@ -19,7 +20,7 @@ async function rename(config: ClientConfig, project: string, to: string, { dryRu
 		if (dryRun) return { data: plan, text };
 		if (plan.merged) {
 			if (!process.stdin.isTTY) throw new UsageError(`project ${plan.to} exists already, and there is no terminal to ask in. Add --force to make the two one project`);
-			console.error(text);
+			warn(text);
 			if (!confirm("Make the two one project? This cannot be undone.")) return { data: plan, text: "Nothing was changed." };
 		}
 	}
@@ -47,7 +48,7 @@ export async function projects(config: ClientConfig, [action, path, to]: string[
 	if (action === "remove" && !now.folders.includes(folder)) throw new UsageError(`~/${folder} is not one of the folders that hold projects`);
 	const folders = action === "add" ? [...now.folders.filter((f) => f !== folder), folder] : now.folders.filter((f) => f !== folder);
 	await api(config, "/x/projects", { body: { folders }, timeoutMs: 10_000 });
-	console.error("Sorting stored work. This can take some minutes for a large memory ...");
+	warn("Sorting stored work. This can take some minutes for a large memory ...");
 	const moved = { events: 0, sessions: 0 };
 	for (let after: string | null | undefined; after !== null;) {
 		const batch: typeof moved & { next: string | null } = await api(config, "/x/projects/sort", { body: { after }, timeoutMs: 120_000 });
