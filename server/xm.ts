@@ -399,19 +399,21 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 async function stats(sql: Db, url: URL): Promise<Response> {
 	const project = optional(url.searchParams.get("project"), "project");
 	const since = parseTime(url.searchParams.get("since") ?? "7d", "since");
+	// Counted once per session and tool first: far fewer rows than events, so a long time stays fast.
 	const [row] = await sql`WITH e AS MATERIALIZED (
-			SELECT session_id, kind, tool, project, machine, client, ts FROM xm.events
-			WHERE ts >= ${since}::timestamptz AND (${project}::text IS NULL OR project = ${project}))
+			SELECT session_id, kind, tool, project, machine, client, count(*) AS n, max(ts) AS ts FROM xm.events
+			WHERE ts >= ${since}::timestamptz AND (${project}::text IS NULL OR project = ${project})
+			GROUP BY 1, 2, 3, 4, 5, 6)
 		SELECT
-			(SELECT json_build_object('events', count(*), 'sessions', count(DISTINCT session_id),
-				'prompts', count(*) FILTER (WHERE kind = 'prompt'), 'newest', max(ts)) FROM e) AS totals,
-			(SELECT coalesce(json_agg(p), '[]') FROM (SELECT project, count(DISTINCT session_id) AS sessions, count(*) AS events
+			(SELECT json_build_object('events', coalesce(sum(n), 0), 'sessions', count(DISTINCT session_id),
+				'prompts', coalesce(sum(n) FILTER (WHERE kind = 'prompt'), 0), 'newest', max(ts)) FROM e) AS totals,
+			(SELECT coalesce(json_agg(p), '[]') FROM (SELECT project, count(DISTINCT session_id) AS sessions, sum(n) AS events
 				FROM e GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 20) p) AS projects,
-			(SELECT coalesce(json_agg(m), '[]') FROM (SELECT machine, count(DISTINCT session_id) AS sessions, count(*) AS events
+			(SELECT coalesce(json_agg(m), '[]') FROM (SELECT machine, count(DISTINCT session_id) AS sessions, sum(n) AS events
 				FROM e GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 20) m) AS machines,
-			(SELECT coalesce(json_agg(c), '[]') FROM (SELECT lower(client) AS client, count(DISTINCT session_id) AS sessions, count(*) AS events
+			(SELECT coalesce(json_agg(c), '[]') FROM (SELECT lower(client) AS client, count(DISTINCT session_id) AS sessions, sum(n) AS events
 				FROM e WHERE client IS NOT NULL GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 20) c) AS clients,
-			(SELECT coalesce(json_agg(t), '[]') FROM (SELECT tool, count(*) AS calls
+			(SELECT coalesce(json_agg(t), '[]') FROM (SELECT tool, sum(n) AS calls
 				FROM e WHERE tool IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20) t) AS tools`;
 	return json(200, { since, project, ...row });
 }
