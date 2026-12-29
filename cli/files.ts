@@ -24,10 +24,16 @@ export async function exportTo(config: ClientConfig, file: string, force: boolea
 		? "Anyone who has this file can read your memory. To encrypt it, add --password-file" : "It is encrypted. Without the password nobody can read it, so keep that somewhere else too."}` };
 }
 
-export async function importFrom(config: ClientConfig, file: string, passwordFile?: string) {
+/** Reads the whole file before it sends anything, so that a file with a mistake changes nothing. */
+export async function importFrom(config: ClientConfig, file: string, passwordFile?: string, dryRun = false) {
 	if (!existsSync(file)) throw new FileError(`There is no file ${file}`);
 	if (passwordFile) await passwordOf(passwordFile);
 	const read: Counts = { deleted: 0, lists: 0, events: 0 }, added: Counts = { ...read };
+	const holds: Counts = { ...read };
+	try { for await (const { part, rows } of readExport(file, passwordFile)) if (part !== "project_folders") holds[part] += rows.length; } catch (error) {
+		throw new FileError(`${file}: ${(error as Error).message}\nNothing was imported.`);
+	}
+	if (dryRun) return { data: { file, dry_run: true, read: holds, added }, text: `The file is valid. It holds ${words(holds)}. Nothing was imported.` };
 	try {
 		for await (const { part, rows } of readExport(file, passwordFile)) {
 			if (part === "project_folders") {
@@ -44,5 +50,5 @@ export async function importFrom(config: ClientConfig, file: string, passwordFil
 		if (error instanceof Error && !error.message.startsWith("/x/") && !/connect|timed out|fetch/i.test(error.message)) throw new FileError(`${file}: ${error.message}`);
 		throw error;
 	}
-	return { data: { file, read, added }, text: `Read ${words(read)}.\nAdded ${words(added)}. The rest was already there, or belongs to deleted sessions.` };
+	return { data: { file, dry_run: false, read, added }, text: `Read ${words(read)}.\nAdded ${words(added)}. The rest was already there, or belongs to deleted sessions.` };
 }

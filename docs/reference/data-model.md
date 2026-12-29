@@ -34,12 +34,4 @@ ORDER BY ts DESC LIMIT 20;
 
 ## Export file
 
-`extra-memory export` writes gzipped JSON lines, in this order:
-
-| Line | Content |
-|---|---|
-| First | `format` (`extra-memory`), `version` (1), `created` and `project_folders` |
-| `part: "deleted"` | `session_id` and `deleted_at` of a deleted session |
-| `part: "lists"` | One list entry: `project`, `list_name`, `fields`, `machine`, `account`, `created_at` |
-| `part: "events"` | One event, with the fields of the [HTTP API](http-api.md#events) |
-| Last | `end`, with the number of lines of each part. A file without it is not complete |
+`extra-memory export` writes the [memory file format](memory-file.md).

@@ -37,6 +37,7 @@ Facts to look up.
 - [HTTP API](reference/http-api.md)
 - [Configuration and files](reference/configuration.md)
 - [Data model](reference/data-model.md)
+- [Memory file format](reference/memory-file.md)
 - [Repository layout](reference/repository-layout.md)
 
 ## Explanation

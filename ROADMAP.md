@@ -24,7 +24,7 @@ Each item has a phase, an area and a time.
 | Sessions of tools without hooks are stored without asking the AI. Zed is done in 2.15.0 | In progress | Clients | Q2 2027 |
 | The MCP release planned for 30 March 2027 | Exploring | MCP | Q2 2027 |
 | Connect other machines from a Linux host | Shipped | Setup | 2.8.0 |
-| Draft of a public memory file format, starting from the export file | Exploring | Data | Q4 2027 |
+| [Draft of a public memory file format](docs/reference/memory-file.md), starting from the export file | Shipped | Data | 2.19.0 |
 
 ## 2028 to 2036
 

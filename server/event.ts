@@ -4,16 +4,24 @@ export interface IngestEvent {
 	tool?: string | null; text: string; project: string; cwd?: string | null; machine: string; account?: string | null; client?: string | null;
 }
 
-/** The API refuses a batch with one event that is not valid, so the clients leave such events out before they send. */
-export function validEvent(e: IngestEvent): boolean {
-	return typeof e?.uuid === "string" && e.uuid.length > 0 && e.uuid.length <= 100
-		&& typeof e.session_id === "string" && e.session_id.length > 0
-		// JavaScript also reads "1" as a date, Postgres does not.
-		&& typeof e.ts === "string" && /^[1-9]\d{3}-\d\d-\d\d/.test(e.ts) && Number.isFinite(Date.parse(e.ts))
-		&& ["prompt", "reply", "tool"].includes(e.kind)
-		&& typeof e.text === "string" && typeof e.project === "string" && e.project.length > 0
-		&& typeof e.machine === "string" && e.machine.length > 0
-		&& [e.tool, e.cwd].every((v) => v === undefined || v === null || typeof v === "string")
-		&& (e.account === undefined || e.account === null || (typeof e.account === "string" && e.account.length <= 320))
-		&& (e.client === undefined || e.client === null || (typeof e.client === "string" && e.client.length <= 100));
+const text = (v: unknown, max = Infinity) => typeof v === "string" && v.length > 0 && v.length <= max;
+const optional = (v: unknown, max = Infinity) => v === undefined || v === null || (typeof v === "string" && v.length <= max);
+/** JavaScript also reads "1" as a date, Postgres does not. */
+export const isTime = (v: unknown) => typeof v === "string" && /^[1-9]\d{3}-\d\d-\d\d/.test(v) && Number.isFinite(Date.parse(v));
+
+/** What is wrong with an event, or null. */
+export function eventProblem(e: IngestEvent): string | null {
+	if (typeof e !== "object" || e === null) return "an event must be an object";
+	if (!text(e.uuid, 100)) return "uuid must be a text of 1 to 100 characters";
+	for (const field of ["session_id", "project", "machine"] as const) if (!text(e[field])) return `${field} must be a text that is not empty`;
+	if (!isTime(e.ts)) return "ts must be a time such as 2026-12-31T09:30:00Z";
+	if (!["prompt", "reply", "tool"].includes(e.kind)) return "kind must be prompt, reply or tool";
+	if (typeof e.text !== "string") return "text must be a text";
+	for (const [field, max] of [["tool", Infinity], ["cwd", Infinity], ["account", 320], ["client", 100]] as const) {
+		if (!optional(e[field], max)) return `${field} must be a text${max === Infinity ? "" : ` of at most ${max} characters`} or null`;
+	}
+	return null;
 }
+
+/** The API refuses a batch with one event that is not valid, so the clients leave such events out before they send. */
+export const validEvent = (e: IngestEvent): boolean => eventProblem(e) === null;

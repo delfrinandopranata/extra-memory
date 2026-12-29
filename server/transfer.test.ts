@@ -115,7 +115,7 @@ test("an encrypted export needs its password, and any change is an error", async
 	const file = join(dir, "secret.enc"), password = join(dir, "password"), wrong = join(dir, "wrong");
 	await Bun.write(password, "correct horse battery\n");
 	await Bun.write(wrong, "another password");
-	const ids = Array.from({ length: 10_000 }, () => ({ session_id: crypto.randomUUID() }));
+	const ids = Array.from({ length: 10_000 }, () => ({ session_id: crypto.randomUUID(), deleted_at: "2026-01-01T00:00:00.000Z" }));
 	await writeExport(file, async (part) => ({ rows: part === "deleted" ? ids : [], next: null }), [], "correct horse battery");
 	const read = async (path: string, passwordFile?: string) => (await Array.fromAsync(readExport(path, passwordFile))).flatMap(({ rows }) => rows as unknown[]);
 	expect(await read(file, password)).toEqual(ids);
@@ -163,15 +163,31 @@ test("the folders that hold projects come first", async () => {
 });
 test("a cut or foreign file is an error", async () => {
 	const file = join(dir, "whole.gz"), read = async (path: string) => { for await (const _ of readExport(path)); };
-	await writeExport(file, async (part) => ({ rows: part === "deleted" ? [{ session_id: crypto.randomUUID() }] : [], next: null }));
+	await writeExport(file, async (part) => ({ rows: part === "deleted" ? [{ session_id: crypto.randomUUID(), deleted_at: "2026-01-01T00:00:00.000Z" }] : [], next: null }));
 	await read(file);
 	const bytes = await Bun.file(file).bytes();
 	await Bun.write(join(dir, "cut.gz"), bytes.slice(0, bytes.length - 20));
 	await expect(read(join(dir, "cut.gz"))).rejects.toThrow();
 	await Bun.write(join(dir, "other.gz"), Bun.gzipSync('{"a":1}\n'));
-	await expect(read(join(dir, "other.gz"))).rejects.toThrow("not an extra-memory export");
+	await expect(read(join(dir, "other.gz"))).rejects.toThrow("not an extra-memory file");
 	await Bun.write(join(dir, "text.gz"), "hello");
 	await expect(read(join(dir, "text.gz"))).rejects.toThrow();
+});
+test("the example of the format's reference is a valid file, also without compression", async () => {
+	const example = (await Bun.file(join(import.meta.dir, "..", "docs", "reference", "memory-file.md")).text()).match(/```json\n([^]*?)```/)![1];
+	const lines = example.trimEnd().split("\n"), read = async (text: string) => {
+		const file = join(dir, "example.jsonl");
+		await Bun.write(file, text);
+		return (await Array.fromAsync(readExport(file))).map(({ part, rows }) => [part, rows.length]);
+	};
+	expect(await read(example)).toEqual([["project_folders", 1], ["deleted", 1], ["lists", 1], ["events", 3]]);
+	const [head, deleted, list, event, , , end] = lines;
+	for (const [text, message] of [
+		[[head, deleted, list], '"end", is missing'], [[head, event, end], "should hold 1 lines of deleted, and holds 0"], [[head, "{", end], "line 2 is not valid JSON"],
+		[[head, "null", end], "line 2 is not a JSON object"], [[head, deleted, event.replace("2026-", "in "), end], "line 3: ts must"], [[head, event.replace('"prompt"', '"question"')], "line 2: kind must"],
+		[[head, event.replace('"events"', '"notes"')], "line 2: part must"], [[head, list.replace(/"fields":\{.*?\}/, '"fields":[]')], "line 2: fields must"], [[head, '{"end":{}}', event], "line 3 comes after"],
+		[[head.replace(":1,", ":2,"), end], "from a newer version"], [[event], "not an extra-memory file"],
+	] as const) await expect(read(text.join("\n"))).rejects.toThrow(message);
 });
 test("a failed export leaves no file behind", async () => {
 	const file = join(dir, "failed.gz");

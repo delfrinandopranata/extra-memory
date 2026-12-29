@@ -6,10 +6,11 @@
 import { createReadStream, createWriteStream } from "node:fs";
 import { chmod, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 import type { Db } from "./db";
+import { eventProblem, isTime, type IngestEvent } from "./event";
 import { decrypt, encrypt, isEncrypted, passwordFrom } from "./encrypt";
 
 const PAGE = 1000;
@@ -74,25 +75,46 @@ async function* linesOf(source: AsyncIterable<Uint8Array>): AsyncGenerator<strin
 	if (last !== "") yield last;
 }
 
-/** Reads a file of writeExport in batches of one part. Throws when the file is something else or was cut short. */
+/** What is wrong with a line between the first and the last one, or null. */
+function rowProblem(part: unknown, row: Record<string, unknown>): string | null {
+	if (part === "events") return eventProblem(row as unknown as IngestEvent);
+	if (part === "deleted") return typeof row.session_id !== "string" || !row.session_id ? "session_id must be a text that is not empty" : isTime(row.deleted_at) ? null : "deleted_at must be a time such as 2026-12-31T09:30:00Z";
+	if (part !== "lists") return `part must be ${PARTS.join(", ")}`;
+	for (const field of ["project", "list_name"]) if (typeof row[field] !== "string" || !row[field]) return `${field} must be a text that is not empty`;
+	if (typeof row.fields !== "object" || row.fields === null || Array.isArray(row.fields)) return "fields must be an object";
+	return isTime(row.created_at) ? null : "created_at must be a time such as 2026-12-31T09:30:00Z";
+}
+
+/** Reads a memory file in batches of one part. Throws, with the line, when something in it is not as docs/reference/memory-file.md says. */
 export async function* readExport(file: string, passwordFile?: string): AsyncGenerator<{ part: Part; rows: Record<string, unknown>[] } | { part: "project_folders"; rows: string[] }> {
-	const encrypted = isEncrypted(await startOf(file));
+	const start = await startOf(file), encrypted = isEncrypted(start);
 	if (encrypted && !passwordFile) throw new Error("the file is encrypted. Name the file that holds its password with --password-file");
 	const password = encrypted ? await passwordFrom(passwordFile!) : "";
-	const source = createReadStream(file), gunzip = createGunzip();
+	const source = createReadStream(file), gunzip = encrypted || (start[0] === 0x1f && start[1] === 0x8b) ? createGunzip() : new PassThrough();
 	const reading = encrypted ? pipeline(source, (data: AsyncIterable<Uint8Array>) => decrypt(data, password), gunzip) : pipeline(source, gunzip);
 	reading.catch(() => {}); // reported below, after the lines that could still be read
-	let first = true, ended = false, part: Part | null = null, rows: Record<string, unknown>[] = [], size = 0;
+	let n = 0, ended = false, part: Part | null = null, rows: Record<string, unknown>[] = [], size = 0;
+	const read: Record<string, number> = { deleted: 0, lists: 0, events: 0 };
 	for await (const line of linesOf(gunzip)) {
-		const value = JSON.parse(line) as Record<string, unknown>;
-		if (first) {
-			if (value.format !== "extra-memory" || value.version !== 1) throw new Error("not an extra-memory export, or one from a newer version");
-			first = false;
+		n++;
+		if (n > 1 && line.trim() === "") continue;
+		let value: Record<string, unknown>;
+		try { value = JSON.parse(line); } catch { throw new Error(n === 1 ? "not an extra-memory file" : `line ${n} is not valid JSON`); }
+		if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`line ${n} is not a JSON object`);
+		if (n === 1) {
+			if (value.format !== "extra-memory" || value.version !== 1) throw new Error("not an extra-memory file, or one from a newer version");
 			if (Array.isArray(value.project_folders) && value.project_folders.length > 0) yield { part: "project_folders", rows: value.project_folders as string[] };
 			continue;
 		}
-		if (value.end) { ended = true; continue; }
-		const { part: p, ...row } = value;
+		if (ended) throw new Error(`line ${n} comes after the line with "end"`);
+		if (value.end) {
+			ended = true;
+			for (const [name, count] of Object.entries(value.end)) if (name in read && read[name] !== count) throw new Error(`the file is not complete: it should hold ${count} lines of ${name}, and holds ${read[name]}`);
+			continue;
+		}
+		const { part: p, ...row } = value, problem = rowProblem(p, row);
+		if (problem !== null) throw new Error(`line ${n}: ${problem}`);
+		read[p as Part]++;
 		if (part !== null && (p !== part || rows.length >= PAGE || size > 8_000_000)) { yield { part, rows }; rows = []; size = 0; }
 		part = p as Part;
 		rows.push(row);
@@ -100,7 +122,7 @@ export async function* readExport(file: string, passwordFile?: string): AsyncGen
 	}
 	await reading;
 	if (part !== null && rows.length > 0) yield { part, rows };
-	if (!ended) throw new Error("the file is not complete. What it held was imported");
+	if (!ended) throw new Error('the file is not complete: the last line, with "end", is missing');
 }
 
 /** Deleted ids and list entries of an export. Repeating it changes nothing. Events go through /x/ingest. */

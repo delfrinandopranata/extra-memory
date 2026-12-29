@@ -6,6 +6,19 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.19.0
+
+### Added
+
+- The format of exports and daily backups is a [documented draft](docs/reference/memory-file.md), so other programs can
+  write and read it. `import` also takes such a file without compression.
+- `import --dry-run` checks a file and imports nothing.
+
+### Changed
+
+- `import` reads the whole file before it stores anything. For a mistake it names the line and the field. Before, it stored
+  what came before the mistake, and the message did not say where it was.
+
 ## 2.18.0
 
 ### Added
