@@ -16,8 +16,25 @@ const TOKENS: [string, RegExp][] = [
 	["api-key", /\bsk-(?=[A-Za-z_-]{0,100}\d)[A-Za-z0-9_-]{32,}/g],
 	["stripe-key", /\b(?:[sr]k_(?:live|test)_|whsec_)[A-Za-z0-9]{16,}/g],
 	["slack-token", /\bxox[a-z]-[A-Za-z0-9-]{20,}/g],
+	["slack-webhook", /\bhttps:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9/_-]{20,}/g],
+	["discord-webhook", /\bhttps:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d{15,}\/[A-Za-z0-9_-]{40,}/g],
 	["google-key", /\bAIza[A-Za-z0-9_-]{35}/g],
+	["google-secret", /\bGOCSPX-[A-Za-z0-9_-]{20,}/g],
 	["npm-token", /\bnpm_[A-Za-z0-9]{36}\b/g],
+	["pypi-token", /\bpypi-[A-Za-z0-9_-]{50,}/g],
+	["huggingface-token", /\bhf_[A-Za-z0-9]{30,}/g],
+	["groq-key", /\bgsk_[A-Za-z0-9]{40,}/g],
+	["xai-key", /\bxai-[A-Za-z0-9]{60,}/g],
+	["docker-token", /\bdckr_(?:pat|oat)_[A-Za-z0-9_-]{20,}/g],
+	["digitalocean-token", /\bdo[opr]_v1_[a-f0-9]{64}/g],
+	["sendgrid-key", /\bSG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{32,64}/g],
+	["notion-token", /\bntn_[A-Za-z0-9]{40,}/g],
+	["linear-key", /\blin_(?:api|oauth)_[A-Za-z0-9]{32,}/g],
+	["shopify-token", /\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}/g],
+	["supabase-key", /\bsb(?:p|_secret)_[A-Za-z0-9_-]{30,}/g],
+	["tailscale-key", /\btskey-[a-z]{2,20}-[A-Za-z0-9]{8,}-[A-Za-z0-9]{16,}/g],
+	["telegram-token", /\b\d{8,10}:AA[A-Za-z0-9_-]{33}(?![A-Za-z0-9_-])/g],
+	["age-key", /\bAGE-SECRET-KEY-1[0-9A-Z]{58}/g],
 	["jwt", /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
 ];
 
@@ -25,6 +42,7 @@ const TOKENS: [string, RegExp][] = [
 const LABELLED: [string, RegExp][] = [
 	["password", /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@"'<>]{0,100}:)(?![$<{[*])[^\s/@"'<>]{3,200}(?=@[\w[])/gi],
 	["token", /(\bauthorization["']?\s*[:=]\s*["']?(?:bearer|basic|token)\s+)[A-Za-z0-9+/_=.~-]{16,}/gi],
+	["token", /(\bx-(?:api-key|auth-token)["']?\s{0,5}[:=]\s{0,5}["']?)(?![$<{[*])(?=[A-Za-z_.-]{0,200}\d)[A-Za-z0-9+/_=.~-]{16,}/gi],
 	// NAME_TOKEN=value and NAME_TOKEN: value. The value needs a digit and a letter, so code such as API_TOKEN=getToken stays.
 	["value", /(\b[A-Z0-9_]{0,100}(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY|PRIVATE_KEY)[A-Z0-9_]{0,100}\\?["']?\s?[=:]\s?\\?["']?)(?=[A-Za-z+/_=~-]{0,200}\d)(?=[\d+/_=~-]{0,200}[A-Za-z])[A-Za-z0-9+/_=~-]{12,}/g],
 ];

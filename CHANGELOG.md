@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.30.0
+
+### Added
+
+- More kinds of secrets are removed before text is stored: tokens of Discord, Docker, DigitalOcean, Groq, Hugging Face,
+  Linear, Notion, PyPI, SendGrid, Shopify, Supabase, Tailscale, Telegram and xAI, Slack webhooks, Google client secrets,
+  age keys and the header `X-Api-Key`. To remove them from text that is already stored, run `extra-memory redact`.
+
 ## 2.29.0
 
 ### Added
