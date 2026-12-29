@@ -32,7 +32,7 @@ const TOOLS = [
 		name: "session",
 		description: "One past session in order: its prompts, replies and tool calls, each cut to 600 characters (`length` is the full length). Pass `around` for one event in full, with the events before and after it, or `id` for the session from its start. A long session comes in pages: pass id and next_offset as offset.",
 		inputSchema: { type: "object", properties: {
-			id: { ...str, description: "session_id. Not needed with around" },
+			id: { ...str, description: "session_id, or its first characters. Not needed with around" },
 			around: { ...str, description: "uuid of an event, from `search` or `session`. Not together with offset or kind" },
 			limit: { type: "number", description: "max events, 1-1000, default 200, or 21 with around" },
 			offset: { type: "number", description: "skip this many events, default 0" },

@@ -14,9 +14,9 @@ import { demo } from "./demo";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
 import { transcript } from "./transcript";
-import { OldMemoryError, UsageError } from "./usage";
+import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
-import { note, NoteError } from "./note";
+import { note } from "./note";
 import { privacy } from "./private";
 import { projects } from "./projects";
 import { remove } from "./remove";
@@ -114,6 +114,12 @@ function renderLists(lists: List[]): string[] {
 /** An empty variable counts as not set. */
 const passwordFile = (values: Values) => values["password-file"] ?? (process.env.XM_BACKUP_PASSWORD_FILE || undefined);
 
+async function newestSession(config: ClientConfig, values: Values): Promise<string> {
+	const { sessions } = await api<{ sessions: Session[] }>(config, `/x/sessions?${queryOf({ ...projectFilter(values), limit: 1 })}`, { timeoutMs: TIMEOUT_MS });
+	if (sessions.length === 0) throw new InputError("This project has no session yet.\nFind names with: extra-memory projects");
+	return sessions[0].session_id;
+}
+
 export const COMMANDS: Record<string, Command> = {
 	search: {
 		summary: "Search past prompts, replies and tool calls, newest first",
@@ -146,13 +152,15 @@ export const COMMANDS: Record<string, Command> = {
 		},
 	},
 	session: {
-		summary: "Show one past session in order",
-		usage: "session <id>",
-		examples: ["session 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "session <id> --kind prompt", "session <id> --markdown > session.md"],
-		flags: { markdown: "Print the whole session as Markdown, with every text in full", kind: "Only prompt, reply or tool", limit: "How many events, 1 to 1000 (default 200)", offset: "Skip this many events (default 0)" },
-		args: [1, 1],
-		async run(config, [id], values) {
+		summary: "Show one past session in order, or the newest of a project",
+		usage: "session [id]",
+		examples: ["session", "session 0b9c2f6e   (the start of an id is enough)", "session <id> --kind prompt", "session <id> --markdown > session.md"],
+		flags: { project: "Without an id: the newest session of this project, or of any with '*' (default: the project of the current folder)", markdown: "Print the whole session as Markdown, with every text in full", kind: "Only prompt, reply or tool", limit: "How many events, 1 to 1000 (default 200)", offset: "Skip this many events (default 0)" },
+		args: [0, 1],
+		async run(config, [given], values) {
 			const kind = kindOf(values);
+			if (given !== undefined && values.project !== undefined) throw new UsageError("give a session id or --project, not both");
+			const id = given ?? await newestSession(config, values);
 			if (values.markdown) {
 				if (values.limit !== undefined || values.offset !== undefined) throw new UsageError("--markdown prints the whole session, so --limit and --offset do not apply");
 				return transcript(config, id, kind);
@@ -481,7 +489,7 @@ function explain(error: unknown, config?: ClientConfig, stopped: string | null =
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
 	if (error instanceof OldMemoryError || message.includes('404: {"error":"not found"}') || message.includes('400: {"error":"id is required"}')) return "The memory is older than this command. On the host, run: extra-memory update";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
-	if (error instanceof FileError || error instanceof ListError || error instanceof NoteError) return message;
+	if (error instanceof FileError || error instanceof ListError || error instanceof InputError) return message;
 	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;
 	if (/^\/\S* \d{3}: /.test(message)) return `The memory API answered with an error: ${message}\nSee its log on the host: docs/how-to/fix-problems.md`;
 	if (stopped) return `Cannot reach the memory API at ${config.url}. The memory on this machine does not run.\n${stopped}`;

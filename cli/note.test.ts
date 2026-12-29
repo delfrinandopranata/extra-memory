@@ -18,6 +18,6 @@ test("a note is one prompt of its own session, in the project of the folder or t
 		expect(await failure(["x"], "*")).toBe("UsageError");
 		expect(sent).toHaveLength(2);
 		answer = { inserted: 0, private: 1 };
-		expect(await failure(["x"])).toBe("NoteError");
+		expect(await failure(["x"])).toBe("InputError");
 	} finally { await server.stop(true); }
 });

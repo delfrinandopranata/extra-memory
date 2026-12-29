@@ -36,6 +36,7 @@ export async function transcript(config: ClientConfig, id: string, kind?: string
 		const page: Page = await api(config, `/x/session?${query}`, { timeoutMs: 60_000 });
 		if (page.events.some(isCut)) throw new OldMemoryError();
 		session = page.session;
+		id = page.session.session_id; // the start of an id could fit a second session by the next page
 		events.push(...page.events);
 		offset = page.next_offset;
 	}
