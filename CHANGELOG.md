@@ -6,6 +6,18 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.27.0
+
+### Added
+
+- `extra-memory update` no longer hangs at the Docker build when Docker's password helper gives no answer. It builds
+  without the helper, because it only needs public images. This counts from the update after this one.
+
+### Changed
+
+- `install` and the guides say what Codex CLI does before you trust its hooks: it recalls nothing, and its sessions are
+  stored only when another tool finishes a turn on that machine.
+
 ## 2.26.1
 
 ### Added

@@ -256,7 +256,8 @@ built-in database it runs [`setup`](#setup) again, with Docker it builds the API
 changed files of the repository yourself.
 
 When a step fails, or you stop it, the next `update` repeats the steps, and `doctor` says that the update is not finished.
-A step that takes more than 2 minutes is explained, and one that takes 20 minutes is stopped.
+When Docker's password helper gives no answer within 10 seconds, the build goes on without it: it only gets public images.
+Your Docker settings are not changed. A step that takes more than 2 minutes is explained, and one that takes 20 minutes is stopped.
 
 | Flag | Meaning |
 |---|---|
