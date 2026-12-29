@@ -14,6 +14,7 @@
 | `cli/restore.ts` | Replaces a damaged database with a backup |
 | `cli/waiting.ts` | Finds sessions that are not stored yet, for `doctor` |
 | `cli/recap.ts` | What was done on each day, as Markdown |
+| `cli/history.ts` | Which past sessions changed or read a file |
 | `cli/completion.ts` | Scripts that complete commands and flags in bash, zsh and fish |
 | `cli/docker.ts` | Lets `update` build when Docker's password helper hangs |
 | `cli/demo.ts` | The demo, in a temporary database |
@@ -26,6 +27,7 @@
 | `server/xm.ts` | Memory API and the `xm` tables |
 | `server/event.ts` | What one stored event must look like |
 | `server/project.ts` | Which project a folder belongs to |
+| `server/file.ts` | How a tool call that changes a file is recognized |
 | `server/db.ts` | Opens the built-in database or a Postgres server |
 | `server/transfer.ts` | Export, import and the daily backup |
 | `server/encrypt.ts` | Encrypts exports and backups with a password |

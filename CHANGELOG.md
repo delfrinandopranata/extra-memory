@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.33.0
+
+### Added
+
+- `extra-memory file <path>` shows [which past sessions changed or read a file](docs/reference/cli.md#file), on every machine
+  and in every AI tool, with what was asked then. `--changed` leaves out sessions that only read or named it. AI tools have
+  it as the MCP tool `file`, to learn why a file is as it is before they change it.
+
 ## 2.32.0
 
 ### Security

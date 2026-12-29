@@ -5,6 +5,7 @@
  */
 import type { Db } from "./db";
 import { type IngestEvent, validEvent } from "./event";
+import { cleanPath, EDIT_TOOLS, editPattern } from "./file";
 import { isAutomatic, isPrivate, privateFolder, projectFolder, projectOf } from "./project";
 import { redact } from "./redact";
 import { exportPage, importRows, PARTS, type Part } from "./transfer";
@@ -305,6 +306,40 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 		SELECT e.uuid, e.session_id, e.ts, e.kind, e.tool, e.text, e.project, e.machine, e.account, e.client
 		FROM top JOIN xm.events e USING (uuid) ORDER BY top.score DESC, e.ts DESC`;
 	return json(200, { project, results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
+}
+
+const FILE_POOL = 2000;
+
+/** Sessions with a tool call that changed or named a file, the latest first. A call that only names it may read it, run it or list it. */
+async function file(sql: Db, url: URL): Promise<Response> {
+	const param = (name: string) => optional(url.searchParams.get(name), name);
+	const path = cleanPath(param("path") ?? "");
+	// A quote would end the phrase that is searched for.
+	if (!/[\p{L}\p{N}]/u.test(path) || path.includes('"') || path.length > 1000) throw new BadRequest("path must be a file name or path, such as src/main.ts");
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
+	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
+	const changed = param("changed") ?? "false";
+	if (changed !== "true" && changed !== "false") throw new BadRequest("changed must be true or false");
+	const limit = clampLimit(param("limit"), 20, 100);
+	const rows = await sql`WITH named AS MATERIALIZED (
+			SELECT uuid, session_id, ts, tool, text FROM xm.events
+			WHERE kind = 'tool' AND tool IS DISTINCT FROM 'subagent' AND fts @@ websearch_to_tsquery('simple', ${`"${splitPath(path)}"`})
+			  AND (${project}::text IS NULL OR project = ${project})
+			  AND (${machine}::text IS NULL OR machine = ${machine})
+			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
+			  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
+			ORDER BY ts + interval '0' DESC LIMIT ${FILE_POOL}),
+		calls AS (SELECT uuid, session_id, ts, lower(tool) IN (SELECT jsonb_array_elements_text(${JSON.stringify(EDIT_TOOLS)}::text::jsonb))
+			AND text ~* ${editPattern(path)} AS edit FROM named),
+		found AS (SELECT session_id, min(ts) AS first_ts, max(ts) AS last_ts, count(*)::int AS calls, (count(*) FILTER (WHERE edit))::int AS changes,
+				(array_agg(uuid ORDER BY edit DESC, ts DESC, length(uuid) DESC, uuid DESC))[1] AS event
+			FROM calls GROUP BY session_id)
+		SELECT f.*, s.project, s.machine, s.client, left(s.first_prompt, 240) AS first_prompt, (SELECT count(*)::int FROM named) AS pool
+		FROM found f JOIN xm.sessions s USING (session_id)
+		WHERE NOT ${changed === "true"}::boolean OR f.changes > 0
+		ORDER BY f.last_ts DESC, session_id LIMIT ${limit}`;
+	return json(200, { project, path, truncated: rows[0]?.pool === FILE_POOL, sessions: rows.map(({ pool: _, ...r }: Record<string, unknown>) => r) });
 }
 
 const CLIPPED = 600;
@@ -709,6 +744,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/session" && request.method === "DELETE") return deleteSession(sql, url);
 	if (pathname === "/x/redact" && request.method === "POST") return redactStored(sql, await objectBody(request));
 	if (pathname === "/x/sessions" && request.method === "GET") return sessions(sql, url);
+	if (pathname === "/x/file" && request.method === "GET") return file(sql, url);
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);

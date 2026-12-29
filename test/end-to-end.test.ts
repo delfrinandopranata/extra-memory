@@ -42,8 +42,9 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 	test("a transcript is ingested, then found by the MCP server and the command line", async () => {
 		const transcript = join(home, ".claude/projects/p/s.jsonl");
 		await Bun.write(transcript, `${JSON.stringify({ type: "user", uuid: word, sessionId: `s-${word}`, timestamp: new Date().toISOString(),
-			cwd: "/home/u/e2e/x", message: { content: `please remember ${word}` } })}\n`);
-		expect(await run(["client/ingest.ts", "--all"])).toMatchObject({ code: 0, out: expect.stringContaining("ingested 1 events") });
+			cwd: "/home/u/e2e/x", message: { content: `please remember ${word}` } })}\n${JSON.stringify({ type: "assistant", uuid: `${word}-a`, sessionId: `s-${word}`,
+			timestamp: new Date().toISOString(), cwd: "/home/u/e2e/x", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: `/home/u/e2e/x/server/${word}.ts` } }] } })}\n`);
+		expect(await run(["client/ingest.ts", "--all"])).toMatchObject({ code: 0, out: expect.stringContaining("ingested 2 events") });
 
 		const request = (id: number, method: string, params: object) => JSON.stringify({ jsonrpc: "2.0", id, method, params });
 		const { out } = await run(["mcp/server.ts"], [
@@ -54,10 +55,11 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		].join("\n"));
 		const [init, list, search] = out.trim().split("\n").map((line) => JSON.parse(line).result);
 		expect(init.serverInfo.version).toBe(version);
-		expect(list.tools).toHaveLength(9);
+		expect(list.tools).toHaveLength(10);
 		expect(JSON.parse(search.content[0].text).results[0].session_id).toBe(`s-${word}`);
 
 		expect((await run(["cli/main.ts", "search", word, "--project", "*"])).out).toContain(`session s-${word}`);
+		expect((await run(["cli/main.ts", "file", `server/${word}.ts`, "--project", "e2e"])).out).toContain(`changed it 1 time\n  please remember ${word}\n`);
 		expect((await run(["cli/main.ts", "recap"])).out).toContain(`please remember ${word}`);
 		expect((await run(["cli/main.ts", "doctor"])).code).toBe(0);
 	}, 20_000);

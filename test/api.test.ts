@@ -84,6 +84,35 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		for (const wrong of ["", `?around=${id}:1&offset=5`, `?around=${id}:1&kind=reply`, `?around=${id}:1&id=s-${run}`]) expect((await call(`/x/session${wrong}`)).status).toBe(400);
 	});
 
+	test("file finds the sessions that changed or named a file, and does not take a mention for a change", async () => {
+		const mine = `${project}-file`;
+		const calls: [string, string, string][] = [
+			["claude", "Edit", JSON.stringify({ file_path: "/Users/x/shop/src/main.ts", old_string: "a", new_string: "b" })],
+			["claude", "Read", JSON.stringify({ file_path: "/Users/x/shop/src/main.ts" })],
+			["codex", "apply_patch", "*** Begin Patch\n*** Update File: src/main.ts\n@@\n-a\n+b\n*** End Patch"],
+			["codex-json", "apply_patch", JSON.stringify({ input: "*** Begin Patch\n*** Add File: src/main.ts\n+b" })],
+			["windows", "write", JSON.stringify({ filePath: "C:\\shop\\src\\main.ts", content: "x" })],
+			["reader", "Bash", JSON.stringify({ command: "cat src/main.ts" })],
+			["docs", "Edit", JSON.stringify({ file_path: "/w/README.md", new_string: "see src/main.ts" })],
+			["docs-patch", "apply_patch", "*** Update File: README.md\n+see src/main.ts"],
+			["other", "Edit", JSON.stringify({ file_path: "/w/src/main.tsx", new_string: "" })],
+			["other", "Edit", JSON.stringify({ file_path: "/w/lib/main.ts", new_string: "" })],
+		];
+		await call("/x/ingest", { events: calls.flatMap(([session, tool, text], n) => [
+			event(500 + n * 2, { project: mine, session_id: `${session}-${run}`, text: `ask ${session} about src/main.ts` }), event(501 + n * 2, { project: mine, session_id: `${session}-${run}`, kind: "tool", tool, text })]) });
+		const find = (path: string, more = {}) => call(`/x/file?${new URLSearchParams({ project: mine, path, ...more })}`);
+		const found = async (path: string, more = {}) => (await find(path, more)).body.sessions.map((s: any) => [s.session_id.replace(`-${run}`, ""), s.changes, s.calls]);
+		expect(await found("src/main.ts")).toEqual([["docs-patch", 0, 1], ["docs", 0, 1], ["reader", 0, 1], ["windows", 1, 1], ["codex-json", 1, 1], ["codex", 1, 1], ["claude", 1, 2]]);
+		expect(await found("./src/main.ts", { changed: "true", limit: 2 })).toEqual([["windows", 1, 1], ["codex-json", 1, 1]]);
+		expect(await found("main.ts", { changed: "true" })).toHaveLength(5);
+		expect(await found("ain.ts")).toEqual([]);
+		// The change is opened, not the later read.
+		expect((await find("src/main.ts", { changed: "true" })).body.sessions.at(-1)).toMatchObject({ event: `${run}-501`, first_prompt: "ask claude about src/main.ts", project: mine });
+		for (const wrong of ["", "/", 'a"b']) expect((await find(wrong)).status).toBe(400);
+		expect((await find("a", { changed: "yes" })).status).toBe(400);
+		for (const odd of ["a(b[c.ts", "src/[id]/page.tsx", "a b/ü-1.md", "-x.ts", "$a^{2}|*.ts"]) expect((await find(odd)).body.sessions).toEqual([]);
+	});
+
 	test("recap gives one entry per day and session, with days of the given time zone", async () => {
 		const mine = `${project}-recap`, at = (n: number, ts: string, over = {}) => event(n, { project: mine, session_id: `recap-${run}`, ts, ...over });
 		await call("/x/ingest", { events: [at(201, "2026-03-01T10:00:00Z", { text: "one" }), at(202, "2026-03-01T16:00:00Z", { kind: "reply", text: "early" }),
