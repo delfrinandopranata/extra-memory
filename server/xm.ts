@@ -228,6 +228,26 @@ export function toWebQuery(query: string): string {
 	}).filter(Boolean).join(" ");
 }
 
+/** Scripts written without spaces between words. The full-text index holds a whole run of them as one word. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const RUNS = new RegExp(`${UNSPACED.source}+`, "gu");
+
+/**
+ * A query with words in such a script, as alternatives (OR) that each need `web` in the index, every text of `has` and none
+ * of `not`. Null when the index alone can answer, as for most queries.
+ */
+export function unspacedQuery(query: string): { web: string; has: string[]; not: string[] }[] | null {
+	if (!UNSPACED.test(query)) return null;
+	const groups: { terms: string[]; has: string[]; not: string[] }[] = [{ terms: [], has: [], not: [] }];
+	for (const { text, quoted, negated } of termsOf(query)) {
+		const group = groups.at(-1)!;
+		if (!quoted && !negated && text.toUpperCase() === "OR") groups.push({ terms: [], has: [], not: [] });
+		else if (UNSPACED.test(text)) group[negated ? "not" : "has"].push(text.trim().toLowerCase());
+		else group.terms.push(`${negated ? "-" : ""}${quoted ? `"${text}"` : text}`);
+	}
+	return groups.map(({ terms, has, not }) => ({ web: toWebQuery(terms.join(" ")), has, not })).filter((g) => g.web || g.has.length + g.not.length > 0);
+}
+
 const SNIPPET = 400;
 
 /** The part of a text that shows most of the query's words: its start when that already does, else a later window. */
@@ -260,6 +280,39 @@ const RANK_POOL = 2000;
 
 const MAX_QUERY = 2000;
 
+/**
+ * Looks through the texts themselves, the newest first, because the index cannot find a part of a run. Slower than the index, so
+ * it reads in steps and stops as soon as there are enough matches.
+ */
+async function searchUnspaced(sql: Db, query: string, groups: { web: string; has: string[]; not: string[] }[], f: { limit: number; project: string | null; machine: string | null;
+	client: string | null; kind: string | null; since: string | null; until: string | null; relevance: boolean }) {
+	const wants = JSON.stringify(groups);
+	const words = JSON.stringify([...new Set(groups.flatMap((g) => g.has))]);
+	// Most texts hold none of the words. One plain comparison leaves those out, far faster than the exact check below. These scripts have no upper case.
+	const runs = groups.map((g) => g.has.flatMap((w) => w.match(RUNS) ?? []).sort((a, b) => b.length - a.length)[0]);
+	const rough = JSON.stringify(runs.includes(undefined!) ? ["%"] : runs.map((run) => `%${run}%`));
+	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, text, project, machine, account, client FROM (
+			SELECT * FROM xm.events
+			WHERE (${f.project}::text IS NULL OR project = ${f.project})
+			  AND (${f.since}::timestamptz IS NULL OR ts >= ${f.since}::timestamptz)
+			  AND (${f.until}::timestamptz IS NULL OR ts < ${f.until}::timestamptz)
+			ORDER BY ts DESC LIMIT ${newest}::bigint) e
+		WHERE text LIKE ANY (ARRAY(SELECT jsonb_array_elements_text(${rough}::text::jsonb)))
+		  AND (${f.machine}::text IS NULL OR machine = ${f.machine})
+		  AND (${f.client}::text IS NULL OR lower(client) = lower(${f.client}))
+		  AND (${f.kind}::text IS NULL OR kind = ${f.kind})
+		  AND EXISTS (SELECT 1 FROM jsonb_to_recordset(${wants}::text::jsonb) AS g(web text, has jsonb, "not" jsonb)
+			WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.has) w WHERE strpos(lower(e.text), w) = 0)
+			  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g."not") w WHERE strpos(lower(e.text), w) > 0)
+			  AND (g.web = '' OR e.fts @@ websearch_to_tsquery('simple', g.web)))
+		ORDER BY CASE WHEN ${f.relevance}::boolean THEN (SELECT sum((length(e.text) - length(replace(lower(e.text), w, '')))::float8 / length(w))
+			FROM jsonb_array_elements_text(${words}::text::jsonb) w) / (1 + ln(1 + length(e.text))) ELSE 0 END DESC NULLS LAST, ts DESC LIMIT ${f.limit}`;
+	// The best match may be old, so only a search for the newest can stop early.
+	const newest = f.relevance ? [] : await match(5000);
+	const rows = newest.length === f.limit ? newest : await match(null);
+	return rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) }));
+}
+
 async function search(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	// The database fails on a query of many thousand words, such as a pasted file.
 	const query = optional(body.query, "query")?.slice(0, MAX_QUERY).trimEnd();
@@ -273,6 +326,8 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 	const sort = optional(body.sort, "sort") ?? "recent";
 	if (sort !== "recent" && sort !== "relevance") throw new BadRequest("sort must be recent or relevance");
 	const web = toWebQuery(query);
+	const unspaced = unspacedQuery(query);
+	if (unspaced) return json(200, { project, results: await searchUnspaced(sql, query, unspaced, { limit, project, machine, client, kind, since, until, relevance: sort === "relevance" }) });
 	const relevance = sort === "relevance";
 	const wanted = relevance ? RANK_POOL : limit;
 	// A common word is in most events, so the newest ones hold enough matches. For a rare word they do not, and the

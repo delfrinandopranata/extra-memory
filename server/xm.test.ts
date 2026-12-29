@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { databases } from "../test/databases";
 import type { Db } from "./db";
-import { handleXm, migrateXm, parseTime, snippet, toWebQuery } from "./xm";
+import { handleXm, migrateXm, parseTime, snippet, toWebQuery, unspacedQuery } from "./xm";
 
 describe("toWebQuery", () => {
 	test("turns paths and file:line into phrases, also when quoted or excluded", () => {
@@ -18,6 +18,12 @@ describe("toWebQuery", () => {
 		expect(toWebQuery('"two words" OR other -not note:')).toBe('"two words" OR other -not note:');
 	});
 	test("a query of only separators becomes empty", () => expect(toWebQuery("/ //")).toBe(""));
+});
+
+test("unspacedQuery takes words without spaces out of the index query, per alternative", () => {
+	expect(unspacedQuery("tunnel OR \"a b\" -c")).toBeNull();
+	expect(unspacedQuery("터널 시간")).toBeNull(); // Korean has spaces
+	expect(unspacedQuery('連接 src/a.ts -"資料 庫" OR WiFi設定 OR')).toEqual([{ web: '"src a.ts"', has: ["連接"], not: ["資料 庫"] }, { web: "", has: ["wifi設定"], not: [] }]);
 });
 
 describe("parseTime", () => {

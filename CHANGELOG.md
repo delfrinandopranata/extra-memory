@@ -6,6 +6,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.35.0
+
+### Fixed
+
+- Search finds a part of a Chinese, Japanese, Thai, Lao, Khmer or Burmese text. These have no spaces between words, so
+  before only a whole run of characters matched. Such a search reads the texts instead of the index, so it is slower on a
+  large memory. Nothing has to be rebuilt.
+- Prompts in these languages bring up past work.
+
 ## 2.34.0
 
 ### Added

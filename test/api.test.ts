@@ -84,6 +84,24 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		for (const wrong of ["", `?around=${id}:1&offset=5`, `?around=${id}:1&kind=reply`, `?around=${id}:1&id=s-${run}`]) expect((await call(`/x/session${wrong}`)).status).toBe(400);
 	});
 
+	test("search finds a part of a text without spaces, with every filter", async () => {
+		const mine = `${project}-cjk`, texts = ["修复数据库连接超时的问题", "数据库备份 done", "WiFi設定を変更", "เชื่อมต่อฐานข้อมูล", "plain words"];
+		await call("/x/ingest", { events: [...texts.map((text, n) => event(950 + n, { project: mine, text })), event(955, { project: mine, kind: "tool", tool: "Bash", text: `${"x ".repeat(500)}数据库 数据库` })] });
+		const found = async (query: string, more = {}) => (await call("/x/search", { query, project: mine, ...more })).body.results.map((r: any) => Number(r.uuid.split("-").at(-1)) - 950);
+		expect(await found("数据库")).toEqual([5, 1, 0]);
+		expect(await found("数据库 连接")).toEqual([0]);
+		expect(await found("数据库 -连接", { kind: "prompt" })).toEqual([1]);
+		expect(await found("数据库 done")).toEqual([1]);
+		expect(await found("连接 OR plain")).toEqual([4, 0]);
+		expect(await found('"wifi設定"')).toEqual([2]);
+		expect(await found("ฐานข้อมูล")).toEqual([3]);
+		expect(await found("数据库", { limit: 1 })).toEqual([5]);
+		expect((await found("数据库", { sort: "relevance" })).sort()).toEqual([0, 1, 5]);
+		expect(await found("没有")).toEqual([]);
+		expect(await found("100%数")).toEqual([]);
+		expect((await call("/x/search", { query: "数据库", project: mine, limit: 1 })).body.results[0].text).toContain("数据库");
+	});
+
 	test("file finds the sessions that changed or named a file, and does not take a mention for a change", async () => {
 		const mine = `${project}-file`;
 		const calls: [string, string, string][] = [
