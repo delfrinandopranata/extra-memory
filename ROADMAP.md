@@ -19,9 +19,9 @@ Each item has a phase, an area and a time.
 
 | Item | Phase | Area | Time |
 |---|---|---|---|
-| Tested support for Cursor, VS Code, Zed, Claude Desktop and opencode, next to Claude Code, Codex, Copilot and Gemini CLI | In progress | Clients | Q1 2027 |
+| Tested support for Cursor, VS Code and Claude Desktop, next to Claude Code, Codex, Copilot CLI, Gemini CLI, opencode and Zed | In progress | Clients | Q1 2027 |
 | A first-run demo with made-up text, which leaves nothing behind | Shipped | Setup | 2.12.0 |
-| Sessions of tools without hooks are stored without asking the AI | Exploring | Clients | Q2 2027 |
+| Sessions of tools without hooks are stored without asking the AI. Zed is done in 2.15.0 | In progress | Clients | Q2 2027 |
 | The MCP release planned for 30 March 2027 | Exploring | MCP | Q2 2027 |
 | Connect other machines from a Linux host | Shipped | Setup | 2.8.0 |
 | Draft of a public memory file format, starting from the export file | Exploring | Data | Q4 2027 |

@@ -8,6 +8,7 @@
 | `client/ingest.ts` | Reads session files and sends them to the API |
 | `client/codex.ts` | Reads the session files of Codex CLI |
 | `client/copilot.ts` | Reads the session files of Copilot CLI |
+| `client/zed.ts` | Reads the threads of Zed |
 | `client/opencode.ts` | Plugin of opencode |
 | `cli/backups.ts` | Finds the newest backup, for `doctor` |
 | `cli/waiting.ts` | Finds sessions that are not stored yet, for `doctor` |

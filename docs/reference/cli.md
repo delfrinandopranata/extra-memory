@@ -212,7 +212,7 @@ Each one except `encrypt.ts` prints its usage with `--help`.
 
 | Script | Purpose |
 |---|---|
-| `bun client/ingest.ts` | Store sessions of Claude Code, Codex CLI and Copilot CLI by hand |
+| `bun client/ingest.ts` | Store sessions of Claude Code, Codex CLI, Copilot CLI and Zed by hand |
 | `./status.sh` | Docker setup: health of the host on one screen |
 | `./backup.sh` | Docker setup: back up the database, or schedule that with `--schedule` |
 | `bun server/encrypt.ts` | Encrypt or decrypt a file, such as an encrypted backup of `backup.sh` |
