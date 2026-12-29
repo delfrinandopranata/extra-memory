@@ -173,6 +173,28 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await rename({ dry_run: "yes" })).status).toBe(400);
 	});
 
+	test("a pinned session is shown by its project, moves with it, and loses its pin when it is deleted", async () => {
+		const mine = `${project}-pins`, id = (n: number) => `pin${n}-${run}`;
+		const pinned = async (name = mine) => (await call(`/x/pins?project=${name}`)).body.pinned.map((s: any) => s.session_id);
+		await call("/x/ingest", { events: [1, 2, 3].map((n) => event(900 + n, { project: mine, session_id: id(n) })) });
+		await call("/x/ingest", { events: [event(904, { project: mine, session_id: id(4), kind: "tool", tool: "Bash" })] });
+		expect((await call("/x/pins", { id: `pin1-${run.slice(0, 7)}` })).body).toEqual({ session_id: id(1), project: mine, pinned: true });
+		for (const n of [2, 3, 1]) await call("/x/pins", { id: id(n) });
+		expect(await pinned()).toEqual([id(1), id(3), id(2)]);
+		expect((await call(`/x/context?project=${mine}&limit=1`)).body.pinned[0]).toMatchObject({ session_id: id(1), first_prompt: "event number901" });
+		expect(await pinned(`${mine}-other`)).toEqual([]);
+		for (const body of [{}, { id: id(1), pinned: "no" }, { id: id(4) }]) expect((await call("/x/pins", body)).status).toBe(400);
+		expect((await call("/x/pins", { id: `none-${run}` })).status).toBe(404);
+		expect((await call("/x/pins", { id: id(3), pinned: false })).body.pinned).toBe(false);
+		await call("/x/projects/rename", { project: mine, to: `${mine}-new` });
+		expect(await pinned(`${mine}-new`)).toEqual([id(1), id(2)]);
+		const stored = async () => (await sql`SELECT value FROM xm.settings WHERE key = 'pinned_sessions'`)[0].value.filter((s: string) => s.endsWith(run));
+		await handleXm(sql, new Request(`http://test/x/session?id=${id(1)}`, { method: "DELETE" }), "/x/session");
+		expect(await stored()).toEqual([id(2)]);
+		await handleXm(sql, new Request(`http://test/x/project?project=${mine}-new`, { method: "DELETE" }), "/x/project");
+		expect(await stored()).toEqual([]);
+	});
+
 	test("a list and a whole project can be deleted, and nothing else goes with them", async () => {
 		const gone = `${project}-gone`, kept = `${project}-kept`, of = (n: number, session: string, over = {}) => event(n, { project: gone, session_id: `${session}-${run}`, ...over });
 		const events = [of(301, "x"), of(302, "x", { project: kept }), of(303, "y"), of(304, "z", { project: kept }), of(305, "z")];

@@ -1,6 +1,6 @@
 /**
  * Export and import of the whole memory. The file is gzipped JSON lines: a head with the
- * folders that hold projects and those that are private, deleted session ids, list entries,
+ * folders that hold projects, those that are private and the pinned sessions, deleted session ids, list entries,
  * events, and an end line with the counts. With a password it is encrypted as a whole. Sessions are not in it: the API builds them from the events.
  */
 import { createReadStream, createWriteStream } from "node:fs";
@@ -15,6 +15,10 @@ import { decrypt, encrypt, isEncrypted, passwordFrom } from "./encrypt";
 
 const PAGE = 1000;
 export const PARTS = ["deleted", "lists", "events"] as const;
+/** Lists of texts in the first line. */
+export const SETTINGS = ["project_folders", "private_folders", "pinned_sessions"] as const;
+export type Setting = (typeof SETTINGS)[number];
+export const isSetting = (part: Part | Setting): part is Setting => (SETTINGS as readonly string[]).includes(part);
 export type Part = (typeof PARTS)[number];
 export interface Page { rows: Record<string, unknown>[]; next: string | null }
 export type Counts = Record<Part, number>;
@@ -31,10 +35,10 @@ export async function exportPage(sql: Db, part: Part, after: string | null): Pro
 }
 
 /** Writes a complete file or none: it appears under its name only when it is finished. */
-export async function writeExport(file: string, page: (part: Part, after: string | null) => Promise<Page>, projectFolders: string[] = [], password?: string, privateFolders: string[] = []): Promise<Counts> {
+export async function writeExport(file: string, page: (part: Part, after: string | null) => Promise<Page>, projectFolders: string[] = [], password?: string, privateFolders: string[] = [], pinned: string[] = []): Promise<Counts> {
 	const counts: Counts = { deleted: 0, lists: 0, events: 0 };
 	async function* lines() {
-		yield `${JSON.stringify({ format: "extra-memory", version: 1, created: new Date().toISOString(), project_folders: projectFolders, private_folders: privateFolders })}\n`;
+		yield `${JSON.stringify({ format: "extra-memory", version: 1, created: new Date().toISOString(), project_folders: projectFolders, private_folders: privateFolders, pinned_sessions: pinned })}\n`;
 		for (const part of PARTS) {
 			for (let after: string | null = null, more = true; more;) {
 				const { rows, next }: Page = await page(part, after);
@@ -86,7 +90,7 @@ function rowProblem(part: unknown, row: Record<string, unknown>): string | null 
 }
 
 /** Reads a memory file in batches of one part. Throws, with the line, when something in it is not as docs/reference/memory-file.md says. */
-export async function* readExport(file: string, passwordFile?: string): AsyncGenerator<{ part: Part; rows: Record<string, unknown>[] } | { part: "project_folders" | "private_folders"; rows: string[] }> {
+export async function* readExport(file: string, passwordFile?: string): AsyncGenerator<{ part: Part; rows: Record<string, unknown>[] } | { part: Setting; rows: string[] }> {
 	const start = await startOf(file), encrypted = isEncrypted(start);
 	if (encrypted && !passwordFile) throw new Error("the file is encrypted. Name the file that holds its password with --password-file");
 	const password = encrypted ? await passwordFrom(passwordFile!) : "";
@@ -103,9 +107,9 @@ export async function* readExport(file: string, passwordFile?: string): AsyncGen
 		if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`line ${n} is not a JSON object`);
 		if (n === 1) {
 			if (value.format !== "extra-memory" || value.version !== 1) throw new Error("not an extra-memory file, or one from a newer version");
-			for (const part of ["project_folders", "private_folders"] as const) {
-				const folders = value[part];
-				if (Array.isArray(folders) && folders.length > 0) yield { part, rows: folders as string[] };
+			for (const part of SETTINGS) {
+				const values = value[part];
+				if (Array.isArray(values) && values.length > 0) yield { part, rows: values as string[] };
 			}
 			continue;
 		}
@@ -171,9 +175,9 @@ export async function dailyBackup(sql: Db, dir: string, now = Date.now(), keep =
 	if (!filled) return null;
 	const password = passwordFile ? await passwordFrom(passwordFile) : undefined;
 	const file = join(dir, `${backupName(now)}${password === undefined ? "" : ".enc"}`);
-	const settings: { key: string; value: string[] }[] = await sql`SELECT key, value FROM xm.settings WHERE key IN ('project_folders', 'private_folders')`;
-	const folders = (key: string) => settings.find((s) => s.key === key)?.value;
-	await writeExport(file, (part, after) => exportPage(sql, part, after), folders("project_folders"), password, folders("private_folders"));
+	const settings: { key: string; value: string[] }[] = await sql`SELECT key, value FROM xm.settings WHERE key IN ('project_folders', 'private_folders', 'pinned_sessions')`;
+	const setting = (key: Setting) => settings.find((s) => s.key === key)?.value;
+	await writeExport(file, (part, after) => exportPage(sql, part, after), setting("project_folders"), password, setting("private_folders"), setting("pinned_sessions"));
 	for (const name of old.slice(0, Math.max(0, old.length + 1 - keep))) await unlink(join(dir, name));
 	return file;
 }

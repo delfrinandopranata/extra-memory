@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { databases } from "../test/databases";
 import { openBuiltIn, type Db } from "./db";
-import { backupsToKeep, dailyBackup, exportPage, readExport, writeExport } from "./transfer";
+import { isSetting, backupsToKeep, dailyBackup, exportPage, readExport, writeExport } from "./transfer";
 import { handleXm, migrateXm } from "./xm";
 
 let dir: string;
@@ -39,7 +39,7 @@ describe.each(databases)("export and import on %s", (name, open) => {
 		for (const added of [{ deleted: 1, lists: 3, events: 1498 }, { deleted: 0, lists: 0, events: 0 }]) {
 			const sum = { deleted: 0, lists: 0, events: 0 };
 			for await (const { part, rows } of readExport(file)) {
-				if (part === "project_folders" || part === "private_folders") continue;
+				if (isSetting(part)) continue;
 				const { status, body } = part === "events" ? await call(other, "/x/ingest", { events: rows }) : await call(other, "/x/import", { part, rows });
 				expect(status).toBe(200);
 				sum[part] += body.inserted;
@@ -156,10 +156,10 @@ test("a wrong number of backups to keep is refused", () => {
 	expect([backupsToKeep(undefined), backupsToKeep(""), backupsToKeep("3")]).toEqual([7, 7, 3]);
 	for (const wrong of ["0", "-1", "2.5", "all"]) expect(() => backupsToKeep(wrong)).toThrow("XM_BACKUP_KEEP");
 });
-test("the folders that hold projects and the private ones come first", async () => {
+test("the folders that hold projects, the private ones and the pins come first", async () => {
 	const file = join(dir, "folders.gz");
-	await writeExport(file, async () => ({ rows: [], next: null }), ["a/b"], undefined, ["c"]);
-	expect(await Array.fromAsync(readExport(file))).toEqual([{ part: "project_folders", rows: ["a/b"] }, { part: "private_folders", rows: ["c"] }]);
+	await writeExport(file, async () => ({ rows: [], next: null }), ["a/b"], undefined, ["c"], ["s1"]);
+	expect(await Array.fromAsync(readExport(file))).toEqual([{ part: "project_folders", rows: ["a/b"] }, { part: "private_folders", rows: ["c"] }, { part: "pinned_sessions", rows: ["s1"] }]);
 });
 test("a cut or foreign file is an error", async () => {
 	const file = join(dir, "whole.gz"), read = async (path: string) => { for await (const _ of readExport(path)); };
@@ -180,7 +180,7 @@ test("the example of the format's reference is a valid file, also without compre
 		await Bun.write(file, text);
 		return (await Array.fromAsync(readExport(file))).map(({ part, rows }) => [part, rows.length]);
 	};
-	expect(await read(example)).toEqual([["project_folders", 1], ["private_folders", 1], ["deleted", 1], ["lists", 1], ["events", 3]]);
+	expect(await read(example)).toEqual([["project_folders", 1], ["private_folders", 1], ["pinned_sessions", 1], ["deleted", 1], ["lists", 1], ["events", 3]]);
 	const [head, deleted, list, event, , , end] = lines;
 	for (const [text, message] of [
 		[[head, deleted, list], '"end", is missing'], [[head, event, end], "should hold 1 lines of deleted, and holds 0"], [[head, "{", end], "line 2 is not valid JSON"],

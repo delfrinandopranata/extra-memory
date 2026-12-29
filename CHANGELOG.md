@@ -6,6 +6,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.34.0
+
+### Added
+
+- `extra-memory pin <id>` shows a session or note to every new session of its project, also when newer work would push it
+  out of the recent sessions. `note --pin <text>` stores a note and pins it at once.
+  See [Keep something in view](docs/how-to/keep-something-in-view.md).
+- Exports and backups hold the pins.
+
 ## 2.33.0
 
 ### Added

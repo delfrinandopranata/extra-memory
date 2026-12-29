@@ -3,7 +3,7 @@
  * Events come from the session files and hooks of AI tools (client/); work_state is the agents' to-do lists.
  * All routes need `Authorization: Bearer <XM_TOKEN>`.
  */
-import type { Db } from "./db";
+import type { Db, Query } from "./db";
 import { type IngestEvent, validEvent } from "./event";
 import { cleanPath, EDIT_TOOLS, editPattern } from "./file";
 import { isAutomatic, isPrivate, privateFolder, projectFolder, projectOf } from "./project";
@@ -347,7 +347,7 @@ const CLIPPED = 600;
 const MIN_PREFIX = 4;
 
 /** The session with this id, or the only one whose id starts with it. */
-async function findSession(sql: Db, id: string) {
+async function findSession(sql: Query, id: string) {
 	const [exact] = await sql`SELECT * FROM xm.sessions WHERE session_id = ${id}`;
 	if (exact || id.length < MIN_PREFIX) return exact;
 	const found = await sql`SELECT * FROM xm.sessions WHERE starts_with(session_id, ${id}) ORDER BY last_ts DESC LIMIT 2`;
@@ -406,6 +406,7 @@ async function deleteSession(sql: Db, url: URL): Promise<Response> {
 		if (found.length === 0) return json(404, { error: "session not found" });
 		const events = await tx`DELETE FROM xm.events WHERE session_id = ${id} RETURNING uuid`;
 		await tx`INSERT INTO xm.deleted_sessions (session_id) VALUES (${id}) ON CONFLICT DO NOTHING`;
+		await tx`UPDATE xm.settings SET value = value - ${id}::text WHERE key = 'pinned_sessions'`;
 		return json(200, { deleted: id, events: events.length });
 	});
 }
@@ -450,6 +451,7 @@ async function deleteProject(sql: Db, url: URL): Promise<Response> {
 		if (counts.sessions + counts.list_entries + others.length === 0) return json(404, { error: "project not found" });
 		if (!dry_run) {
 			await tx`INSERT INTO xm.deleted_sessions (session_id) SELECT session_id FROM xm.sessions WHERE project = ${project} ON CONFLICT DO NOTHING`;
+			await tx`UPDATE xm.settings SET value = value - ARRAY(SELECT session_id FROM xm.sessions WHERE project = ${project}) WHERE key = 'pinned_sessions'`;
 			await tx`DELETE FROM xm.events WHERE session_id IN (SELECT session_id FROM xm.sessions WHERE project = ${project})`;
 			await tx`DELETE FROM xm.sessions WHERE project = ${project}`;
 			await tx`DELETE FROM xm.work_state WHERE project = ${project}`;
@@ -574,7 +576,7 @@ async function context(sql: Db, url: URL): Promise<Response> {
 			left(last_reply, 400) AS last_reply, events
 		FROM xm.sessions WHERE project = ${project} AND first_prompt IS NOT NULL
 		ORDER BY last_ts DESC LIMIT ${limit}`;
-	return json(200, { project, sessions, work_state: await openWorkState(sql, project, null, false) });
+	return json(200, { project, pinned: await pinnedSessions(sql, project), sessions, work_state: await openWorkState(sql, project, null, false) });
 }
 
 const isClosed = (status: unknown) => ["done", "dropped"].includes(String(status ?? "").toLowerCase());
@@ -673,6 +675,40 @@ async function projects(sql: Db, request: Request): Promise<Response> {
 	return json(200, { folders: await projectFolders(sql), projects: rows });
 }
 
+const MAX_PINS = 100;
+
+/** Newest pin first. A pin belongs to the project that its session has now. */
+async function pinnedSessions(sql: Db, project: string | null) {
+	return sql`SELECT s.session_id, s.project, s.machine, s.client, s.first_ts, s.last_ts, s.events, s.first_prompt, left(s.last_reply, 1000) AS last_reply
+		FROM xm.settings, jsonb_array_elements_text(value) WITH ORDINALITY AS p(session_id, n) JOIN xm.sessions s USING (session_id)
+		WHERE key = 'pinned_sessions' AND s.first_prompt IS NOT NULL AND (${project}::text IS NULL OR s.project = ${project}) ORDER BY p.n DESC`;
+}
+
+/** Sessions that every new session of their project gets to see. GET: all, or those of a project. POST: pins one, or takes its pin off. */
+async function pins(sql: Db, request: Request, url: URL): Promise<Response> {
+	if (request.method === "GET") {
+		const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd"));
+		return json(200, { project, pinned: await pinnedSessions(sql, project) });
+	}
+	const body = await objectBody(request), given = optional(body.id, "id"), pinned = body.pinned ?? true;
+	if (given === null) throw new BadRequest("id is required");
+	if (typeof pinned !== "boolean") throw new BadRequest("pinned must be true or false");
+	return sql.begin(async (tx) => {
+		// Not while a delete runs: its session must not be pinned again.
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const found = await findSession(tx, given);
+		if (!found) return json(404, { error: "session not found" });
+		if (pinned && found.first_prompt === null) throw new BadRequest("this session has no prompt, so there is nothing to show");
+		const id: string = found.session_id;
+		const [row] = await tx`SELECT value FROM xm.settings WHERE key = 'pinned_sessions'`;
+		const others = ((row?.value ?? []) as string[]).filter((other) => other !== id);
+		if (pinned && others.length >= MAX_PINS) throw new BadRequest(`at most ${MAX_PINS} sessions can be pinned: take a pin off first`);
+		await tx`INSERT INTO xm.settings (key, value) VALUES ('pinned_sessions', ${JSON.stringify(pinned ? [...others, id] : others)}::text::jsonb)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+		return json(200, { session_id: id, project: found.project, pinned });
+	});
+}
+
 const SORT_BATCH = 5000;
 
 /** Moves stored work to the project that its folder has now, one batch of events per call: pass `next` back as `after`. */
@@ -754,6 +790,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/restored" && request.method === "GET") return json(200, { restored: (await sql`SELECT value FROM xm.settings WHERE key = 'restored'`)[0]?.value ?? null });
 	if (pathname === "/x/projects" && (request.method === "GET" || request.method === "POST")) return projects(sql, request);
 	if (pathname === "/x/private" && (request.method === "GET" || request.method === "POST")) return privacy(sql, request);
+	if (pathname === "/x/pins" && (request.method === "GET" || request.method === "POST")) return pins(sql, request, url);
 	if (pathname === "/x/projects/sort" && request.method === "POST") return sortProjects(sql, await objectBody(request));
 	if (pathname === "/x/projects/rename" && request.method === "POST") return renameProject(sql, await objectBody(request));
 	if (pathname === "/x/export" && request.method === "GET") return transfer(sql, request, url);
