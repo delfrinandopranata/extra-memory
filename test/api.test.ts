@@ -112,6 +112,18 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/ingest", { events: [of(402, "/Users/x/Work/secret")] })).body).toEqual({ inserted: 1 });
 	});
 
+	test("the first characters of a session id are enough when only one session fits", async () => {
+		const mine = `${project}-ids`, id = `pre%_${run}`;
+		await call("/x/ingest", { events: [event(800, { project: mine, session_id: `${id}-a1` }), event(801, { project: mine, session_id: `${id}-b1` }), event(802, { project: mine, session_id: `${id}-b` })] });
+		const found = async (given: string) => { const { status, body } = await call(`/x/session?${new URLSearchParams({ id: given })}`); return body.session?.session_id ?? status; };
+		expect(await found(`${id}-a`)).toBe(`${id}-a1`);
+		expect((await call(`/x/session?${new URLSearchParams({ id: `${id}-a` })}`)).body.events).toHaveLength(1);
+		expect(await found(`${id}-b`)).toBe(`${id}-b`);
+		expect(await found(id)).toBe(400);
+		expect(await found("pre")).toBe(404);
+		expect(await found(`pre__${run}`)).toBe(404);
+	});
+
 	test("a project can be renamed, also to one that exists", async () => {
 		const [old, now] = [`${project}-old`, `${project}-now`];
 		await call("/x/ingest", { events: [event(700, { project: old, session_id: `ren-${run}` }), event(701, { project: old, session_id: `ren-${run}` })] });

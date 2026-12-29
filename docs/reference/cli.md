@@ -56,10 +56,12 @@ match. `"a phrase"` and `OR` work too. To leave a word out, put `--` first: `sea
 
 ## session
 
-`extra-memory session <id>` shows one session in order.
+`extra-memory session <id>` shows one session in order. The first characters of the id are enough, from 4 on, when only one
+session fits. Without an id it shows the newest session of the project.
 
 | Flag | Meaning |
 |---|---|
+| `-p`, `--project <name>` | Without an id: the newest session of this project, or of any with `'*'` |
 | `-n`, `--limit <n>` | 1 to 1000 events, default 200 |
 | `--offset <n>` | Skip this many events, to read a long session in parts |
 | `--kind <kind>` | Only `prompt`, `reply` or `tool` |
@@ -127,7 +129,7 @@ folder.
 ## delete
 
 `extra-memory delete <id>` shows a session, asks, and deletes it from memory for good. Its id is remembered, so
-reading its transcript again stores nothing.
+reading its transcript again stores nothing. The first characters of the id are enough, except with `--force`.
 
 `extra-memory delete --list <name>` deletes a to-do list, with its finished items. `extra-memory delete --project <name>`
 deletes every session that began in a project, and its lists. It names sessions that began in another project and ran

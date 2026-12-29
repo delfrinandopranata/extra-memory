@@ -20,18 +20,20 @@ export async function remove(config: ClientConfig, target: Target): Promise<{ da
 
 	const { path, look, done } = id !== undefined ? ofSession(id) : list !== undefined ? ofList(list, project) : ofProject(project!);
 	const call = <T>(url: string, method: string) => api<T>(config, url, { method, timeoutMs: TIMEOUT_MS });
+	let shown = path;
 	if (dryRun || !force) {
-		const { data, text } = await look(call);
+		const { data, text, full } = await look(call);
+		if (full) shown = full;
 		if (dryRun) return { data, text: `Would delete:\n${text}` };
 		console.error(text);
 		if (!confirm("Delete it for good? This cannot be undone.")) return { data: { deleted: null }, text: "Nothing was deleted." };
 	}
-	const data = await call<any>(path, "DELETE");
+	const data = await call<any>(shown, "DELETE");
 	return { data, text: done(data) };
 }
 
 type Call = <T>(url: string, method: string) => Promise<T>;
-interface Kind { path: string; look: (call: Call) => Promise<{ data: unknown; text: string }>; done: (data: any) => string }
+interface Kind { path: string; look: (call: Call) => Promise<{ data: unknown; text: string; /** The path with the whole id, when only its start was given. */ full?: string }>; done: (data: any) => string }
 
 function ofSession(id: string): Kind {
 	const path = `/x/session?${new URLSearchParams({ id })}`;
@@ -39,7 +41,7 @@ function ofSession(id: string): Kind {
 		async look(call) {
 			const { session: s } = await call<{ session: Session }>(`${path}&limit=1`, "GET");
 			const prompt = (s.first_prompt ?? "").replace(/\s+/g, " ").trim();
-			return { data: { session: s.session_id, project: s.project, events: s.events, dry_run: true },
+			return { full: `/x/session?${new URLSearchParams({ id: s.session_id })}`, data: { session: s.session_id, project: s.project, events: s.events, dry_run: true },
 				text: `Session ${s.session_id}, project ${s.project}, ${s.first_ts.slice(0, 16).replace("T", " ")} UTC, ${s.events} events\n  ${prompt.length > 160 ? `${prompt.slice(0, 160)}…` : prompt}` };
 		} };
 }
