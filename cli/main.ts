@@ -13,6 +13,7 @@ import { demo } from "./demo";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
 import { UsageError } from "./usage";
+import { changeList, ListError, type List } from "./lists";
 import { projects } from "./projects";
 import { remove } from "./remove";
 import { recap } from "./recap";
@@ -67,7 +68,6 @@ interface Stats {
 	/** Missing from an API before 2.6.0. */
 	clients?: { client: string; sessions: number; events: number }[]; tools: { tool: string; calls: number }[];
 }
-interface List { list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }
 
 const PROJECT_HELP = "Project name (default: the project of the current folder)";
 const SINCE_HELP = "From this time: 12h, 7d or 2w ago, or a UTC date such as 2026-12-01";
@@ -230,12 +230,17 @@ export const COMMANDS: Record<string, Command> = {
 		},
 	},
 	lists: {
-		summary: "Show to-do lists",
-		usage: "lists",
-		examples: ["lists", "lists --list release --all"],
+		summary: "Show to-do lists, and change their items",
+		usage: "lists [add|start|done|drop <list> <task>]",
+		examples: ["lists", "lists --list release --all", "lists add release Test on a Mac", "lists done release mac   (words that only one item contains)"],
 		flags: { project: PROJECT_HELP, list: "Only this list", all: "Include finished lists and items" },
-		args: [0, 0],
-		async run(config, _args, values) {
+		args: [0, Infinity],
+		async run(config, args, values) {
+			if (args.length > 0) {
+				if (values.list !== undefined || values.all) throw new UsageError("--list and --all only choose what is shown. Name the list after the action: lists done <list> <task>");
+				const { data, change } = await changeList(config, projectIn(values), args);
+				return { data, text: [change, ...(data.lists.length === 0 ? [`Nothing is open in this list of project ${data.project} any more.`] : renderLists(data.lists))].join("\n") };
+			}
 			const query = new URLSearchParams(projectIn(values));
 			if (values.list) query.set("list", values.list);
 			if (values.all) query.set("include_closed", "true");
@@ -430,7 +435,7 @@ function explain(error: unknown, config?: ClientConfig, stopped: string | null =
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
 	if (message.includes('404: {"error":"not found"}') || message.includes('400: {"error":"id is required"}')) return "The memory is older than this command. On the host, run: extra-memory update";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
-	if (error instanceof FileError) return message;
+	if (error instanceof FileError || error instanceof ListError) return message;
 	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;
 	if (/^\/\S* \d{3}: /.test(message)) return `The memory API answered with an error: ${message}\nSee its log on the host: docs/how-to/fix-problems.md`;
 	if (stopped) return `Cannot reach the memory API at ${config.url}. The memory on this machine does not run.\n${stopped}`;
