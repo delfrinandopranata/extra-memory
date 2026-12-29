@@ -14,7 +14,7 @@ import { demo } from "./demo";
 import { fileHistory } from "./history";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
-import { resumeCommand } from "./resume";
+import { resume, resumeCommand } from "./resume";
 import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
@@ -179,9 +179,21 @@ export const COMMANDS: Record<string, Command> = {
 			const lines = [`Session ${s.session_id}, project ${s.project}, on ${where(s)}, ${time(s.first_ts)} to ${time(s.last_ts)} UTC`,
 				...data.events.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
 			if (data.next_offset != null) lines.push(`Events ${offset + 1} to ${data.next_offset} of ${data.total}. Read on with --offset ${data.next_offset}`);
-			const resume = resumeCommand(s);
-			if (resume) lines.push(`Go on with this session${s.machine === MACHINE ? "" : ` on ${s.machine}`}: ${resume}`);
-			return { data: { ...data, resume }, text: lines.join("\n") };
+			const command = resumeCommand(s);
+			if (command) lines.push(`Go on with this session${s.machine === MACHINE ? "" : ` on ${s.machine}`}: ${command}`);
+			return { data: { ...data, resume: command }, text: lines.join("\n") };
+		},
+	},
+	resume: {
+		summary: "Go on with the newest session of this folder, in its own AI tool",
+		usage: "resume [id]",
+		examples: ["resume", "resume 0b9c2f6e", "resume --client codex", "resume --dry-run"],
+		flags: { project: "Without an id: the newest session of this project, or of any with '*' (default: the project of the current folder)", client: "Without an id: only this AI tool, such as claude-code or codex",
+			"dry-run": "Print the command, and start nothing" },
+		args: [0, 1],
+		run(config, [id], values) {
+			if (id !== undefined && (values.project !== undefined || values.client !== undefined)) throw new UsageError("give a session id, or --project and --client, not both");
+			return resume(config, id, { ...projectFilter(values), client: values.client }, values["dry-run"] === true);
 		},
 	},
 	sessions: {

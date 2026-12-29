@@ -1,4 +1,8 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MACHINE } from "../client/common";
 import { resumeCommand } from "./resume";
 
 test("each tool has its own command, in the folder of the session", () => {
@@ -19,4 +23,53 @@ test("a stored id or folder cannot add to the command", async () => {
 	const line = resumeCommand({ session_id: "a", cwd })!;
 	const proc = Bun.spawn(["sh", "-c", `cd() { printf %s "$1"; }; claude() { :; }; ${line}`], { stdout: "pipe" });
 	expect(await new Response(proc.stdout).text()).toBe(cwd);
+});
+
+let dir: string, sessions: Record<string, unknown>[];
+const queries: string[] = [];
+const server = Bun.serve({ port: 0, fetch(req) {
+	const { pathname, search, searchParams } = new URL(req.url);
+	queries.push(pathname + search);
+	return Response.json(pathname === "/x/sessions" ? { sessions } : { session: sessions.find((s) => s.session_id === searchParams.get("id")) });
+} });
+beforeAll(async () => {
+	dir = await mkdtemp(join(tmpdir(), "xm-resume-"));
+	await Bun.write(join(dir, "codex"), "#!/bin/sh\necho \"codex got: $* in $(pwd -P)\"\nexit ${CODE:-0}\n");
+	await chmod(join(dir, "codex"), 0o755);
+	const on = (session_id: string, client: string, machine = MACHINE, cwd = dir) => ({ session_id, client, machine, cwd });
+	sessions = [on("z1", "zed"), on("c1", "codex"), on("far", "codex", "elsewhere"), on("gone", "codex", MACHINE, "/nonexistent/x"), on("g1", "gemini")];
+});
+afterAll(async () => { server.stop(true); await rm(dir, { recursive: true }); });
+
+const command = (args: string[]) => [process.execPath, join(import.meta.dir, "main.ts"), "resume", ...args];
+const env = () => ({ ...process.env, PATH: `${dir}:/usr/bin:/bin`, XM_URL: `http://127.0.0.1:${server.port}`, XM_TOKEN: "x" });
+async function plain(...args: string[]) {
+	const proc = Bun.spawn(command(args), { env: env(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+	return { out, err, code };
+}
+/** The same in a terminal. */
+async function inTerminal(args: string[], extra: Record<string, string> = {}) {
+	let out = "";
+	const proc = Bun.spawn(command(args), { env: { ...env(), ...extra }, terminal: { data(_t, data) { out += new TextDecoder().decode(data); } } });
+	return { code: await proc.exited, out: (await Bun.sleep(50), out) };
+}
+
+test("--dry-run prints the command of the newest session that can be opened, and starts nothing", async () => {
+	expect(await plain("--dry-run", "-p", "p", "--client", "codex")).toMatchObject({ code: 0, out: `cd ${dir} && codex resume c1\n` });
+	expect(queries.slice(-2)).toEqual([`/x/sessions?${new URLSearchParams({ project: "p", client: "codex", machine: MACHINE, limit: "100" })}`, "/x/session?id=c1&limit=1"]);
+});
+test("starts the tool in the folder of the session", async () => {
+	const { code, out } = await inTerminal(["c1"]);
+	expect(out).toMatch(/codex got: resume c1 in .*xm-resume-/);
+	expect(code).toBe(0);
+	expect(await inTerminal(["c1"], { CODE: "3" })).toMatchObject({ code: 1, out: expect.stringContaining("exit code 3") });
+});
+test("says why a session is not opened", async () => {
+	expect(await plain("c1")).toMatchObject({ code: 2, err: expect.stringContaining("needs a terminal") });
+	expect(await plain("c1", "-p", "p", "--dry-run")).toMatchObject({ code: 2 });
+	expect(await plain("z1", "--dry-run")).toMatchObject({ code: 1, err: expect.stringContaining("it ran in zed") });
+	expect(await plain("far", "--dry-run")).toMatchObject({ code: 1, err: expect.stringContaining("ran on elsewhere. Go on with it there: cd ") });
+	expect((await inTerminal(["gone"])).out).toContain("folder of this session is gone");
+	expect((await inTerminal(["g1"])).out).toContain("gemini is not installed");
 });
