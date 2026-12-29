@@ -115,6 +115,15 @@ on. It counts for every machine and AI tool. `extra-memory private remove <folde
 machine, whatever the name of the home folder there. Sessions that are already stored move to their new project.
 To-do lists do not: they stay with the project they were written for. `projects remove <folder>` undoes it.
 
+`extra-memory projects rename <name> <new name>` gives everything stored for a project another name, with its to-do lists.
+When the new name has work already, it asks, and makes the two one project. New work still gets its project from its
+folder.
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | With `rename`: say what would change, and change nothing |
+| `-f`, `--force` | With `rename`: do not ask when the new name has work already. Needed then when there is no terminal |
+
 ## delete
 
 `extra-memory delete <id>` shows a session, asks, and deletes it from memory for good. Its id is remembered, so

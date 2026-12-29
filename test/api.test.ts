@@ -112,6 +112,26 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/ingest", { events: [of(402, "/Users/x/Work/secret")] })).body).toEqual({ inserted: 1 });
 	});
 
+	test("a project can be renamed, also to one that exists", async () => {
+		const [old, now] = [`${project}-old`, `${project}-now`];
+		await call("/x/ingest", { events: [event(700, { project: old, session_id: `ren-${run}` }), event(701, { project: old, session_id: `ren-${run}` })] });
+		await call("/x/work-state", { project: old, list: "release", fields: { task: "ship" } });
+		const rename = (more = {}) => call("/x/projects/rename", { project: old, to: now, ...more });
+		const counts = { project: old, to: now, sessions: 1, events: 2, list_entries: 1, merged: false };
+		expect((await rename({ dry_run: true })).body).toEqual({ ...counts, dry_run: true });
+		expect((await call(`/x/context?project=${old}`)).body.sessions).toHaveLength(1);
+		expect((await rename()).body).toEqual({ ...counts, dry_run: false });
+		expect((await call(`/x/context?project=${old}`)).body).toMatchObject({ sessions: [], work_state: [] });
+		expect((await call(`/x/context?project=${now}`)).body).toMatchObject({ sessions: [{ events: 2 }], work_state: [{ list: "release" }] });
+		expect((await call("/x/search", { query: "number700", project: now })).body.results).toHaveLength(1);
+		expect(await rename()).toEqual({ status: 404, body: { error: "project not found" } });
+		await call("/x/ingest", { events: [event(702, { project: old, session_id: `ren2-${run}` })] });
+		expect((await rename()).body).toMatchObject({ sessions: 1, events: 1, merged: true });
+		expect((await call(`/x/context?project=${now}`)).body.sessions).toHaveLength(2);
+		for (const to of [old, "*", " ", undefined, 1]) expect((await rename({ to })).status).toBe(400);
+		expect((await rename({ dry_run: "yes" })).status).toBe(400);
+	});
+
 	test("a list and a whole project can be deleted, and nothing else goes with them", async () => {
 		const gone = `${project}-gone`, kept = `${project}-kept`, of = (n: number, session: string, over = {}) => event(n, { project: gone, session_id: `${session}-${run}`, ...over });
 		const events = [of(301, "x"), of(302, "x", { project: kept }), of(303, "y"), of(304, "z", { project: kept }), of(305, "z")];

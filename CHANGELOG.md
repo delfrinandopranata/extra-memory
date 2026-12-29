@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.25.0
+
+### Added
+
+- `extra-memory projects rename <name> <new name>` brings stored work along
+  [after you rename a folder](docs/how-to/name-project-folders.md#after-you-rename-a-folder), with its to-do lists. It can
+  also make two projects one.
+
 ## 2.24.0
 
 ### Added
