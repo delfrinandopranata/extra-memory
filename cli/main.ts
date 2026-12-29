@@ -18,6 +18,7 @@ import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
 import { note } from "./note";
+import { printResult, warn } from "./print";
 import { privacy } from "./private";
 import { projects } from "./projects";
 import { remove } from "./remove";
@@ -311,7 +312,7 @@ export const COMMANDS: Record<string, Command> = {
 				const found = await pass(true);
 				const text = `Secrets found in ${counts(found)}, of ${found.scanned} events.`;
 				if (values["dry-run"] || found.events + found.list_entries === 0) return { data: { ...found, dry_run: true }, text };
-				console.error(text);
+				warn(text);
 				if (!confirm("Remove them for good? This cannot be undone.")) return { data: { ...found, dry_run: true }, text: "Nothing was changed." };
 			}
 			const done = await pass(false);
@@ -530,24 +531,24 @@ export async function main(argv: string[]): Promise<number> {
 		if (command.local) {
 			try {
 				const { data, text } = await command.run({ url: "", token: "" }, args, values);
-				console.log(values.json ? JSON.stringify(data, null, 2) : text);
+				printResult(data, text, values.json);
 				return (data as { ok?: boolean }).ok === false ? 1 : 0;
 			} catch (error) {
 				if (error instanceof UsageError) throw error;
-				console.error(error instanceof Error ? error.message : String(error));
+				warn(error instanceof Error ? error.message : String(error));
 				return 1;
 			}
 		}
-		try { config = await loadConfig(); } catch (error) { console.error(explain(error)); return 1; }
+		try { config = await loadConfig(); } catch (error) { warn(explain(error)); return 1; }
 		const { data, text } = await command.run(config, args, values);
-		console.log(values.json ? JSON.stringify(data, null, 2) : text);
+		printResult(data, text, values.json);
 		return 0;
 	} catch (error) {
 		if (error instanceof UsageError) {
-			console.error(`${error.message}\nRun 'extra-memory --help' for usage.`);
+			warn(`${error.message}\nRun 'extra-memory --help' for usage.`);
 			return 2;
 		}
-		console.error(explain(error, config, await whyStopped()));
+		warn(explain(error, config, await whyStopped()));
 		return 1;
 	}
 }

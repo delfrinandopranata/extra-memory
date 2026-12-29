@@ -1,4 +1,5 @@
 /** `extra-memory delete`: a session, a to-do list or a whole project. Says what it will delete, and asks, before it does. */
+import { warn } from "./print";
 import { api, projectAt, type ClientConfig } from "../client/common";
 import { UsageError } from "./usage";
 
@@ -25,7 +26,7 @@ export async function remove(config: ClientConfig, target: Target): Promise<{ da
 		const { data, text, full } = await look(call);
 		if (full) shown = full;
 		if (dryRun) return { data, text: `Would delete:\n${text}` };
-		console.error(text);
+		warn(text);
 		if (!confirm("Delete it for good? This cannot be undone.")) return { data: { deleted: null }, text: "Nothing was deleted." };
 	}
 	const data = await call<any>(shown, "DELETE");

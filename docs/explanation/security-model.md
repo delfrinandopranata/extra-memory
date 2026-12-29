@@ -19,6 +19,8 @@ A password in plain words, such as "the password is ...", is not recognized and 
   Notion, Linear, Shopify, Supabase, Tailscale, Telegram, age, JWT) become `[secret removed: <kind>]`. So do values set to
   names such as `DB_PASSWORD` or `API_TOKEN`, and those of the headers `Authorization` and `X-Api-Key`. This happens when
   text arrives. After an update that knows more kinds, run [`redact`](../reference/cli.md#redact) once for older text.
+- **Stored text cannot control your terminal.** The commands show control characters as symbols and leave out colors, so
+  text that an AI tool once read cannot change the title, clear the screen or hide other text.
 - **Backups are private.** They have mode `600` in a folder with mode `700`. They are not encrypted unless you
   [choose a password](../how-to/back-up-and-restore.md#encrypt-backups), and neither are files from `extra-memory export`.
   Encryption uses AES-256-GCM, with a key made from the password by scrypt. The password file stays on the same machine, so
