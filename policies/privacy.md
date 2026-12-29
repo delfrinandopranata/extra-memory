@@ -12,6 +12,8 @@ accounts and no analytics, and nobody but you gets your data from it.
 - **The email address of the Claude account.** It labels who did what when several accounts share a memory.
 - **To-do lists** and notes that the AI saves for you.
 
+Work in a folder that you make [private](../docs/how-to/keep-a-folder-private.md) is not stored.
+
 ## Where it goes
 
 - To the database on your host, and to its backups there.

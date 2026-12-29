@@ -24,5 +24,21 @@ export function projectFolder(path: string): string | null {
 	return parts && parts.length > 0 && !parts.includes("..") ? parts.join("/") : null;
 }
 
+/** A private folder, as it is stored: relative to the home folder, so that it fits every machine, or a full path outside one. */
+export function privateFolder(path: string): string | null {
+	const parts = path.split("/").filter(Boolean);
+	return !path.startsWith("/") || parts.length === 0 || parts.includes("..") ? null : projectFolder(path) ?? `/${parts.join("/")}`;
+}
+
+/** Letters of either case, and both ways to write an accent, name the same folder on a Mac. Elsewhere this keeps too much private rather than too little. */
+const folded = (path: string) => `${path.normalize("NFC").toLowerCase()}/`;
+
+/** Whether work in this folder must not be stored. */
+export function isPrivate(cwd: string | null | undefined, folders: string[]): boolean {
+	if (!cwd || folders.length === 0) return false;
+	const full = `/${cwd.split("/").filter(Boolean).join("/")}`, below = belowHome(full)?.join("/");
+	return folders.some((f) => folded(f.startsWith("/") ? full : below ?? "").startsWith(folded(f)));
+}
+
 /** Whether a stored project name came from the folder. A name that someone chose is not in the path. */
 export const isAutomatic = (project: string, cwd: string) => project === "home" || project === "unknown" || cwd.split("/").includes(project);

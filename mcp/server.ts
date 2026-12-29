@@ -153,10 +153,12 @@ async function callTool(config: ClientConfig, name: string, args: Args): Promise
 			const events: XmEvent[] = [{ ...base, uuid: `${id}:0`, ts: new Date(now - 1).toISOString(), kind: "prompt", text: clip(request, MAX_PROMPT) },
 				{ ...base, uuid: `${id}:1`, ts: new Date(now).toISOString(), kind: "reply", text: clip(text, MAX_PROMPT) }];
 			// A deleted session is never stored again, so notes after a delete need a new one.
-			const { inserted } = await api<{ inserted: number }>(config, "/x/ingest", { body: { events } });
-			if (inserted === 0) {
+			const cwd = process.cwd(); // also with a named project: nothing leaves a private folder
+			const stored = await api<{ inserted: number; private?: number }>(config, "/x/ingest", { body: { events, cwd } });
+			if (stored.private) throw new Error("Nothing was stored: the user made this folder private.");
+			if (stored.inserted === 0) {
 				noteSession = `mcp:${crypto.randomUUID()}`;
-				await api(config, "/x/ingest", { body: { events: events.map((e) => ({ ...e, session_id: noteSession })) } });
+				await api(config, "/x/ingest", { body: { cwd, events: events.map((e) => ({ ...e, session_id: noteSession })) } });
 			}
 			return { remembered: true, session_id: noteSession };
 		}
@@ -167,7 +169,7 @@ async function callTool(config: ClientConfig, name: string, args: Args): Promise
 			return api(config, `/x/work-state?${q}`);
 		}
 		case "work_state_write":
-			return api(config, "/x/work-state", { body: { ...projectArg(args), list: args.list, fields: args.fields, machine: MACHINE, account: await accountOf() } });
+			return api(config, "/x/work-state", { body: { ...projectArg(args), from: process.cwd(), list: args.list, fields: args.fields, machine: MACHINE, account: await accountOf() } });
 		default:
 			throw new Error(`unknown tool ${name}`);
 	}

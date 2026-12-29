@@ -21,6 +21,7 @@ Steps for one job, for someone who already runs extra-memory.
 - [Say which folders hold your projects](how-to/name-project-folders.md)
 - [Add another Claude account](how-to/add-an-account.md)
 - [Back up and restore](how-to/back-up-and-restore.md)
+- [Keep a folder out of memory](how-to/keep-a-folder-private.md)
 - [Delete stored memory](how-to/delete-memory.md)
 - [Fix common problems](how-to/fix-problems.md)
 - [Run the memory with Docker](how-to/run-with-docker.md)
