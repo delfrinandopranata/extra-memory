@@ -13,6 +13,7 @@
 | `cli/backups.ts` | Finds the newest backup, for `doctor` |
 | `cli/restore.ts` | Replaces a damaged database with a backup |
 | `cli/waiting.ts` | Finds sessions that are not stored yet, for `doctor` |
+| `cli/recall.ts` | What a prompt brings up, and the switch for it |
 | `cli/recap.ts` | What was done on each day, as Markdown |
 | `cli/history.ts` | Which past sessions changed or read a file |
 | `cli/completion.ts` | Scripts that complete commands and flags in bash, zsh and fish |

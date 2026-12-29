@@ -1,4 +1,7 @@
 /** Per-prompt recall: turn a prompt into a search, keep only hits that share several of its distinctive words. */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { api, STATE_DIR, type ClientConfig } from "./common";
 
 export interface SearchHit { uuid: string; session_id: string; ts: string; kind: string; tool: string | null; text: string; machine: string;
 	/** How many of the prompt's words the query that found this hit required. */
@@ -73,4 +76,18 @@ export function renderRecall(hits: SearchHit[], words: string[]): string {
 	}
 	lines.push("Check these before investigating from scratch: the extra-memory tool session, with around set to an event id, shows that event in full and what followed.");
 	return lines.join("\n").slice(0, MAX_RECALL);
+}
+
+/** While this file exists, prompts bring up nothing on this machine. New sessions still start with the recent work. */
+export const RECALL_OFF = join(STATE_DIR, "recall-off");
+export const isRecallOff = () => existsSync(RECALL_OFF);
+
+/** What a prompt brings up. Fewer than two distinctive words say too little to search for. `errors` holds the queries that failed. */
+export async function recall(config: ClientConfig, words: string[], where: Record<string, string>, timeoutMs: number, ownSession?: string): Promise<{ hits: SearchHit[]; errors: unknown[] }> {
+	if (words.length < 2) return { hits: [], errors: [] };
+	const queries = toQueries(words);
+	const replies = await Promise.allSettled(queries.map((query) =>
+		api<{ results: SearchHit[] }>(config, "/x/search", { body: { query: query.text, ...where, limit: 20 }, timeoutMs })));
+	const found = replies.flatMap((r, i) => (r.status === "fulfilled" ? r.value.results.map((hit) => ({ ...hit, matched: queries[i].words })) : []));
+	return { hits: rank(found, words, ownSession), errors: replies.flatMap((r) => (r.status === "rejected" ? [r.reason] : [])) };
 }

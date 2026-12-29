@@ -210,6 +210,20 @@ partly in this one: these stay.
 | `--list <name>` | Only show this list |
 | `-a`, `--all` | Include finished lists and items |
 
+## recall
+
+Before each prompt, the hooks look for past sessions that share at least two distinctive words with it, and give up to 5 of
+them to the AI tool. `extra-memory recall <prompt...>` shows the words and those sessions, without an AI tool. A real session
+leaves itself out, and this command cannot.
+
+Without a prompt it says whether this is on for this machine.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--off` | Prompts bring up nothing on this machine, in any AI tool. New sessions still start with the recent work, and everything is still stored |
+| `--on` | Prompts bring up past sessions again |
+
 ## note
 
 `extra-memory note <text...>` stores a note of your own, as a session with one prompt. New sessions of the project see it

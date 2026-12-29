@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.37.0
+
+### Added
+
+- `extra-memory recall <prompt>` shows [what a prompt brings up](docs/reference/cli.md#recall): the words that are searched
+  for, and the past sessions that the AI tool gets to see. `recall --off` turns this off for the AI tools of a machine, and
+  `recall --on` turns it on again.
+
 ## 2.36.0
 
 ### Added

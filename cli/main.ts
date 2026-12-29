@@ -23,6 +23,7 @@ import { printResult, warn } from "./print";
 import { pin } from "./pin";
 import { privacy } from "./private";
 import { projects } from "./projects";
+import { recallCommand } from "./recall";
 import { remove } from "./remove";
 import { recap } from "./recap";
 import { removeSetup, serve, setup, whyStopped } from "./service";
@@ -52,6 +53,8 @@ const OPTIONS = {
 	force: { type: "boolean", short: "f" },
 	remove: { type: "boolean" },
 	pin: { type: "boolean" },
+	on: { type: "boolean" },
+	off: { type: "boolean" },
 	"password-file": { type: "string" },
 } as const;
 type Flag = keyof typeof OPTIONS;
@@ -304,6 +307,17 @@ export const COMMANDS: Record<string, Command> = {
 			if (values.all) query.set("include_closed", "true");
 			const data = await api<{ project: string; lists: List[] }>(config, `/x/work-state?${query}`, { timeoutMs: TIMEOUT_MS });
 			return { data, text: data.lists.length === 0 ? `No ${values.all ? "" : "open "}lists in project ${data.project}.` : renderLists(data.lists).join("\n") };
+		},
+	},
+	recall: {
+		summary: "Show what a prompt brings up from memory, or turn that off",
+		usage: "recall [prompt...]",
+		examples: ["recall why does the tunnel time out", "recall", "recall --off"],
+		flags: { project: `${PROJECT_HELP}; '*' looks in every project`, off: "Prompts bring up nothing on this machine, in any AI tool", on: "Prompts bring up matching past sessions again (default)" },
+		args: [0, Infinity],
+		run(config, args, values) {
+			if (args.length === 0 && values.project !== undefined) throw new UsageError("--project needs a prompt");
+			return recallCommand(config, args, projectFilter(values), { on: values.on, off: values.off });
 		},
 	},
 	note: {

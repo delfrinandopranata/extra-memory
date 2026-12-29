@@ -24,6 +24,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | `db/` | The built-in database, on the machine that runs it. Only one process can use it |
 | `backups/` | Daily backups of the built-in database |
 | `outbox/` | Turns of Gemini CLI, Cursor and opencode that still have to be sent |
+| `recall-off` | While it exists, prompts bring up nothing on this machine. Made by `recall --off` |
 | `recent.ok` | Start of the last catch-up pass without failures |
 | `recent.stamp` | Start of the last catch-up pass |
 | `serve-error.json` | The error that stopped the memory on this machine. Removed when it starts again |
