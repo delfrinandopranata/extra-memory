@@ -1,5 +1,14 @@
 # extra-memory
 
+[![Checks on main](https://img.shields.io/github/actions/workflow/status/delfrinandopranata/extra-memory/check.yml?branch=main&label=checks)](https://github.com/delfrinandopranata/extra-memory/actions/workflows/check.yml?query=branch%3Amain)
+[![Latest release](https://img.shields.io/github/v/release/delfrinandopranata/extra-memory?label=release&color=0b5fa5)](https://github.com/delfrinandopranata/extra-memory/releases/latest)
+[![Needs Bun 1.4 or later](https://img.shields.io/badge/Bun-1.4_or_later-0b5fa5)](https://bun.sh)
+[![Runs on macOS and Linux](https://img.shields.io/badge/runs_on-macOS_and_Linux-0b5fa5)](docs/tutorials/first-machine.md)
+[![Works as an MCP server](https://img.shields.io/badge/MCP-server-0b5fa5)](docs/reference/mcp-tools.md)
+[![Documentation: Diátaxis](https://img.shields.io/badge/docs-Di%C3%A1taxis-0b5fa5)](docs/README.md)
+[![Roadmap: public](https://img.shields.io/badge/roadmap-public-0b5fa5)](ROADMAP.md)
+[![Conduct: Contributor Covenant 3.0](https://img.shields.io/badge/conduct-Contributor_Covenant_3.0-0b5fa5)](CODE_OF_CONDUCT.md)
+
 One memory for all your AI coding tools, on your own machine.
 
 extra-memory stores your AI sessions in one database that you run. A later session can search them, in any
@@ -20,7 +29,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | Codex CLI | Yes | Yes, after you trust the hooks | Yes, with tool calls |
 | GitHub Copilot CLI | Yes | Yes | Yes, with tool calls |
 | opencode | Yes | Yes | Yes, with tool calls |
-| Gemini CLI | Yes | Yes | Yes, prompts and replies |
+| Gemini CLI | Yes | Yes | Yes, with tool calls |
 | Cursor | Yes | At the start of a session | Yes, prompts and replies |
 | Claude Desktop, VS Code, Zed | Yes | No | No: the AI is asked to store results with the `remember` tool |
 | Any other tool that runs local MCP servers | Yes, [added by hand](docs/how-to/connect-an-ai-tool.md#connect-another-tool) | No | No: as above |

@@ -1,5 +1,7 @@
 # Connect an AI tool
 
+[![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
+
 Do this on every machine where you use the tool. The machine must already reach the memory: `bun cli/main.ts doctor`
 says so.
 

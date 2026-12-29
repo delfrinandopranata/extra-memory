@@ -1,5 +1,7 @@
 # Repository layout reference
 
+[![Documentation type: reference](https://img.shields.io/badge/docs-reference-0b5fa5)](https://diataxis.fr/reference/)
+
 | Path | Purpose |
 |---|---|
 | `cli/` | The `extra-memory` command |

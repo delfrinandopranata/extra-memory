@@ -1,5 +1,7 @@
 # Add another Claude account
 
+[![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
+
 All accounts share one memory. The account is stored only as a label.
 
 1. Register the hooks and the MCP server in the account's own config. In the repository:

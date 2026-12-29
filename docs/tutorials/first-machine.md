@@ -1,5 +1,7 @@
 # Set up your first machine
 
+[![Documentation type: tutorial](https://img.shields.io/badge/docs-tutorial-0b5fa5)](https://diataxis.fr/tutorials/)
+
 In this tutorial you start extra-memory on a Mac or a Linux machine, let it capture one AI session, and find that session
 again. At the end, every new session on this machine is remembered.
 

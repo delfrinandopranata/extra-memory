@@ -1,5 +1,7 @@
 # Back up and restore
 
+[![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
+
 ## Without Docker
 
 The memory backs itself up every day to `~/.extra-memory/backups/` and keeps the newest 7. To save a copy yourself, for

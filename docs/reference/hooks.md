@@ -1,5 +1,7 @@
 # Hooks reference
 
+[![Documentation type: reference](https://img.shields.io/badge/docs-reference-0b5fa5)](https://diataxis.fr/reference/)
+
 `client/hook.ts` handles the hooks of five AI tools. It always exits with code 0, so a memory outage never breaks a session.
 
 | Argument | Claude Code, Codex CLI and Copilot CLI | Gemini CLI | What it does | API timeout |

@@ -1,6 +1,8 @@
 
 # Contributor Covenant 3.0 Code of Conduct
 
+[![Conduct: Contributor Covenant 3.0](https://img.shields.io/badge/conduct-Contributor_Covenant_3.0-0b5fa5)](https://www.contributor-covenant.org/version/3/0/)
+
 ## Our Pledge
 
 We pledge to make our community welcoming, safe, and equitable for all.
