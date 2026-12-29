@@ -35,7 +35,7 @@ Each item has a phase, an area and a time.
 | 2030 | Shared memory | People share one project and keep the others private | Exploring |
 | 2031 | Proof | An outside security review has no open serious finding | Exploring |
 | 2032 | Ten times the size | 10 million events are searched in under 200 ms on a laptop | Exploring |
-| 2033 | Beyond code | Three AI tools that are not for coding are supported | Exploring |
+| 2033 | Beyond code | Three AI tools that are not for coding are supported. The exports of ChatGPT and Claude are read since 2.34.0 | In progress |
 | 2034 | Stable format | A second, independent program reads and writes the format | Exploring |
 | 2035 | Bigger than one person | Someone other than the owner ships a release alone | Exploring |
 | 2036 | The next ten years | A session from 2026 is found on a 2036 install | Exploring |

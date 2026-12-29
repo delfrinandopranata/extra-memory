@@ -267,8 +267,12 @@ its name, in the current folder.
 [memory file](memory-file.md). It reads the whole file first: with a mistake in it, it names the line and imports nothing. What is already there is not added again, and deleted
 sessions stay deleted.
 
+It also reads the data export of ChatGPT and of Claude: the zip file, the unpacked folder or its `conversations.json`. See
+[Add your ChatGPT and Claude chats](../how-to/add-chatgpt-and-claude-chats.md).
+
 | Flag | Meaning |
 |---|---|
+| `-p`, `--project <name>` | Store the chats of ChatGPT or Claude under this project. Default: `chatgpt` or `claude-ai` |
 | `--dry-run` | Check the file, and import nothing |
 | `--password-file <file>` | The file with the password, for an encrypted file. Default: the file in `XM_BACKUP_PASSWORD_FILE` |
 

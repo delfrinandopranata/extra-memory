@@ -381,12 +381,12 @@ export const COMMANDS: Record<string, Command> = {
 		run: (config, [file], values) => exportTo(config, file ?? `${exportName()}${passwordFile(values) ? ".enc" : ""}`, values.force === true, passwordFile(values)),
 	},
 	import: {
-		summary: "Add the content of an exported file to the memory",
+		summary: "Add an exported file, or your chats of ChatGPT and Claude, to the memory",
 		usage: "import <file>",
-		examples: ["import extra-memory-20261228T100000Z.jsonl.gz", "import --dry-run memory.jsonl"],
-		flags: { "dry-run": "Check the file, and import nothing", "password-file": "The password of an encrypted file is in this file" },
+		examples: ["import extra-memory-20261228T100000Z.jsonl.gz", "import --dry-run memory.jsonl", "import ~/Downloads/chatgpt-export.zip", "import ~/Downloads/claude-export.zip --project ideas"],
+		flags: { project: "Store the chats of ChatGPT or Claude under this project (default: chatgpt or claude-ai)", "dry-run": "Check the file, and import nothing", "password-file": "The password of an encrypted file is in this file" },
 		args: [1, 1],
-		run: (config, [file], values) => importFrom(config, file, passwordFile(values), values["dry-run"] === true),
+		run: (config, [file], values) => importFrom(config, file, passwordFile(values), values["dry-run"] === true, values.project),
 	},
 	restore: {
 		summary: "Replace a damaged database with the newest backup",

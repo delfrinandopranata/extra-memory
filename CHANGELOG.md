@@ -14,6 +14,8 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
   out of the recent sessions. `note --pin <text>` stores a note and pins it at once.
   See [Keep something in view](docs/how-to/keep-something-in-view.md).
 - Exports and backups hold the pins.
+- `extra-memory import` reads the data export of ChatGPT and of Claude, as a zip file or an unpacked folder, so that
+  searches find those chats too. See [Add your ChatGPT and Claude chats](docs/how-to/add-chatgpt-and-claude-chats.md).
 
 ## 2.33.0
 

@@ -1,8 +1,12 @@
 /** Export and import through the API, so they work on any connected machine and with either database. */
 import { existsSync } from "node:fs";
 import { api, type ClientConfig } from "../client/common";
+import type { XmEvent } from "../client/events";
+import { validEvent } from "../server/event";
 import { passwordFrom } from "../server/encrypt";
 import { type Counts, isSetting, type Page, readExport, writeExport } from "../server/transfer";
+import { isChatExport, readChats, type Source } from "./chats";
+import { UsageError } from "./usage";
 
 /** A problem with the file itself, not with the API. */
 export class FileError extends Error {}
@@ -31,9 +35,41 @@ export async function exportTo(config: ClientConfig, file: string, force: boolea
 		? "Anyone who has this file can read your memory. To encrypt it, add --password-file" : "It is encrypted. Without the password nobody can read it, so keep that somewhere else too."}` };
 }
 
+const BATCH = 1000;
+
+/** The chats of ChatGPT or Claude. Like a memory file, it is read to its end before anything is sent. */
+async function importChats(config: ClientConfig, file: string, project: string | undefined, dryRun: boolean) {
+	const sources = new Set<Source>();
+	let conversations = 0, events = 0, added = 0, sent = false;
+	const each = async (use: (events: XmEvent[]) => Promise<void> | void) => {
+		try {
+			for await (const chats of readChats(file, project)) {
+				sources.add(chats.source);
+				if (!sent) conversations += chats.conversations;
+				await use(chats.events.filter(validEvent));
+			}
+		} catch (error) {
+			if (sent) throw error;
+			throw new FileError(`${file}: ${(error as Error).message}\nNothing was imported.`);
+		}
+	};
+	await each((found) => { events += found.length; });
+	const holds = `${conversations} chats with ${events} prompts, replies and tool calls`;
+	const data = () => ({ file, dry_run: dryRun, sources: [...sources], conversations, read: { events }, added: { events: added } });
+	if (dryRun || events === 0) return { data: data(), text: `The export is valid. It holds ${holds}. Nothing was imported.` };
+	sent = true;
+	await each(async (found) => {
+		for (let i = 0; i < found.length; i += BATCH) added += (await api<{ inserted: number }>(config, "/x/ingest", { body: { events: found.slice(i, i + BATCH) }, timeoutMs: TIMEOUT_MS })).inserted;
+	});
+	return { data: data(), text: `Read ${holds}.\nAdded ${added}. The rest was already there, or belongs to deleted sessions.\nFind them with: extra-memory search <words> --project ${project ?? [...sources][0]}` };
+}
+
 /** Reads the whole file before it sends anything, so that a file with a mistake changes nothing. */
-export async function importFrom(config: ClientConfig, file: string, passwordFile?: string, dryRun = false) {
+export async function importFrom(config: ClientConfig, file: string, passwordFile?: string, dryRun = false, project?: string) {
 	if (!existsSync(file)) throw new FileError(`There is no file ${file}`);
+	if (project !== undefined && (!project.trim() || project.trim() === "*")) throw new UsageError("--project must name one project");
+	if (await isChatExport(file)) return importChats(config, file, project?.trim(), dryRun);
+	if (project !== undefined) throw new UsageError("--project only applies to the chats of ChatGPT and Claude: a memory file names its projects itself");
 	if (passwordFile) await passwordOf(passwordFile);
 	const read: Counts = { deleted: 0, lists: 0, events: 0 }, added: Counts = { ...read };
 	const holds: Counts = { ...read };
