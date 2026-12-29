@@ -312,6 +312,15 @@ export const COMMANDS: Record<string, Command> = {
 		args: [1, 1],
 		run: (config, [file], values) => importFrom(config, file, passwordFile(values)),
 	},
+	restore: {
+		summary: "Replace a damaged database with the newest backup",
+		usage: "restore [file]",
+		examples: ["restore --dry-run", "restore"],
+		flags: { "dry-run": "Say what would change, and change nothing", force: "Also replace a database that still opens", "password-file": "The password of an encrypted file is in this file" },
+		args: [0, 1],
+		local: true,
+		run: async (_config, [file], values) => (await import("./restore")).restore(file, { force: values.force === true, dryRun: values["dry-run"] === true, passwordFile: passwordFile(values) }),
+	},
 	install: {
 		summary: "Connect the AI tools on this machine to the memory",
 		usage: "install [tool...]",

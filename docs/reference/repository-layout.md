@@ -11,6 +11,7 @@
 | `client/zed.ts` | Reads the threads of Zed |
 | `client/opencode.ts` | Plugin of opencode |
 | `cli/backups.ts` | Finds the newest backup, for `doctor` |
+| `cli/restore.ts` | Replaces a damaged database with a backup |
 | `cli/waiting.ts` | Finds sessions that are not stored yet, for `doctor` |
 | `cli/recap.ts` | What was done on each day, as Markdown |
 | `cli/demo.ts` | The demo, in a temporary database |

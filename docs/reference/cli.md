@@ -177,6 +177,18 @@ sessions stay deleted.
 |---|---|
 | `--password-file <file>` | The file with the password, for an encrypted file. Default: the file in `XM_BACKUP_PASSWORD_FILE` |
 
+## restore
+
+`extra-memory restore [file]` replaces a built-in database that no longer opens with the newest daily backup, or with the
+file you name. The steps are in [Restore a damaged database](../how-to/back-up-and-restore.md#restore-a-damaged-database).
+It changes nothing when the memory runs or the database still opens.
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | Say what would change, and change nothing |
+| `-f`, `--force` | Also replace a database that still opens |
+| `--password-file <file>` | The file with the password, for an encrypted backup. Default: the file that the daily backups use |
+
 ## install
 
 `extra-memory install [tool...]` connects AI tools to this copy of the repository: it registers the hooks and the MCP

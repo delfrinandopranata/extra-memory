@@ -6,6 +6,17 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.16.0
+
+### Added
+
+- `extra-memory restore` replaces a damaged built-in database with the newest backup, for example after a power cut. It
+  keeps the damaged one, and stores again what this machine's session files hold since the backup.
+
+### Changed
+
+- When the built-in database can't be opened, the memory says so and names `restore`, instead of an unclear message.
+
 ## 2.15.1
 
 ### Fixed
