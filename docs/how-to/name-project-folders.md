@@ -21,3 +21,13 @@ projects deeper, for example in `~/Code/personal`, all of them count as one proj
    such folders, repeat this for each.
 
 To undo it, run `bun cli/main.ts projects remove ~/Code/personal`.
+
+## After you rename a folder
+
+New work in `~/shop`, which was `~/old-shop` before, gets the project `shop`. Bring the earlier work along:
+
+```bash
+bun cli/main.ts projects rename old-shop shop
+```
+
+If `shop` has work already, it asks first, because the two cannot be taken apart again.

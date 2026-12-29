@@ -27,11 +27,12 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `POST /x/private` | `folders`: all of them, relative to the home folder, such as `work/secret`, or full paths outside it | The same as `GET` |
 | `GET /x/restored` | None | `restored`: null, or the `id` of the last restore and `since`, from when on clients send their sessions again |
 | `POST /x/projects/sort` | `after` | Moves stored work to the project of its folder: `scanned`, `events` and `sessions` moved, and `next` |
+| `POST /x/projects/rename` | `project`, `to`, `dry_run` (default false) | `sessions`, `events` and `list_entries` that got the name `to`, or would. `merged` says if that name had work already |
 | `GET /x/context` | `project`, `limit` (1 to 30, default 8) | `sessions` and `work_state` |
 | `GET /x/work-state` | `project`, `list`, `include_closed=true` | `lists` |
 | `POST /x/work-state` | `project`, `list`, `fields`, `machine`, `account`, `from`: the folder where it was made, refused when that is private | `lists`: the changed list, if still open |
 
-Every route that takes `project`, except `DELETE /x/project`, also takes `cwd`, a full folder path. The project is then that of the folder, and
+Every route that takes `project`, except `DELETE /x/project` and `POST /x/projects/rename`, also takes `cwd`, a full folder path. The project is then that of the folder, and
 `project` is ignored.
 
 Times and search syntax are the same as in the [MCP tools](mcp-tools.md), without `today` and `yesterday`. Relevance ranks the newest 2,000 matches.

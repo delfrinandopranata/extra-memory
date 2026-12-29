@@ -1,6 +1,6 @@
 {
 	"name": "extra-memory",
-	"version": "2.24.0",
+	"version": "2.25.0",
 	"description": "One memory for all your AI coding tools, on your own machine",
 	"private": true,
 	"type": "module",

@@ -650,6 +650,31 @@ async function sortProjects(sql: Db, body: Record<string, unknown>): Promise<Res
 	});
 }
 
+/** Gives everything stored for a project another name. When that name has work already, the two become one. */
+async function renameProject(sql: Db, body: Record<string, unknown>): Promise<Response> {
+	const project = optional(body.project, "project"), to = optional(body.to, "to");
+	if (project === null || to === null) throw new BadRequest("project and to are required");
+	if (project === to) throw new BadRequest("project and to are the same name");
+	if (to === "*") throw new BadRequest("* means every project, so it cannot be a name");
+	if (body.dry_run !== undefined && typeof body.dry_run !== "boolean") throw new BadRequest("dry_run must be true or false");
+	const dry_run = body.dry_run === true;
+	return sql.begin(async (tx) => {
+		// No batch is stored meanwhile, so none is left behind under the old name.
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const count = async (name: string) => (await tx`SELECT (SELECT count(*)::int FROM xm.sessions WHERE project = ${name}) AS sessions,
+			(SELECT count(*)::int FROM xm.events WHERE project = ${name}) AS events,
+			(SELECT count(*)::int FROM xm.work_state WHERE project = ${name}) AS list_entries`)[0] as { sessions: number; events: number; list_entries: number };
+		const moved = await count(project), there = await count(to);
+		if (moved.sessions + moved.events + moved.list_entries === 0) return json(404, { error: "project not found" });
+		if (!dry_run) {
+			await tx`UPDATE xm.events SET project = ${to} WHERE project = ${project}`;
+			await tx`UPDATE xm.sessions SET project = ${to} WHERE project = ${project}`;
+			await tx`UPDATE xm.work_state SET project = ${to} WHERE project = ${project}`;
+		}
+		return json(200, { project, to, ...moved, merged: there.sessions + there.events + there.list_entries > 0, dry_run });
+	});
+}
+
 async function transfer(sql: Db, request: Request, url: URL): Promise<Response> {
 	const body = request.method === "POST" ? await objectBody(request) : null;
 	const part = optional(body ? body.part : url.searchParams.get("part"), "part") as Part | null;
@@ -681,6 +706,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/projects" && (request.method === "GET" || request.method === "POST")) return projects(sql, request);
 	if (pathname === "/x/private" && (request.method === "GET" || request.method === "POST")) return privacy(sql, request);
 	if (pathname === "/x/projects/sort" && request.method === "POST") return sortProjects(sql, await objectBody(request));
+	if (pathname === "/x/projects/rename" && request.method === "POST") return renameProject(sql, await objectBody(request));
 	if (pathname === "/x/export" && request.method === "GET") return transfer(sql, request, url);
 	if (pathname === "/x/import" && request.method === "POST") return transfer(sql, request, url);
 	return json(404, { error: "not found" });

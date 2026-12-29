@@ -206,12 +206,12 @@ export const COMMANDS: Record<string, Command> = {
 		},
 	},
 	projects: {
-		summary: "List projects, and say which folders hold them",
-		usage: "projects [add|remove <folder>]",
-		examples: ["projects", "projects add ~/work/clients", "projects remove ~/work/clients"],
-		flags: {},
-		args: [0, 2],
-		run: (config, args) => projects(config, args),
+		summary: "List and rename projects, and say which folders hold them",
+		usage: "projects [add|remove <folder> | rename <name> <new name>]",
+		examples: ["projects", "projects add ~/work/clients", "projects remove ~/work/clients", "projects rename old-shop shop"],
+		flags: { "dry-run": "With rename: say what would change, and change nothing", force: "With rename: do not ask when the new name has work already" },
+		args: [0, 3],
+		run: (config, args, values) => projects(config, args, { dryRun: values["dry-run"] === true, force: values.force === true }),
 	},
 	private: {
 		summary: "List private folders, whose work is never stored, and change them",
