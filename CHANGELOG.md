@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.14.0
+
+### Added
+
+- Sessions of the Copilot agent in VS Code are recalled and stored without asking. VS Code runs the same hooks as Copilot
+  CLI, and `install vscode` now adds them. It follows VS Code's documentation and was not tried in VS Code itself yet.
+- VS Code is also found on a machine without the `code` command.
+
 ## 2.13.0
 
 ### Added

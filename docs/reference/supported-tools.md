@@ -10,7 +10,7 @@
 | `codex` | Codex CLI | Hooks in `~/.codex/hooks.json`, and `codex mcp add`, or `~/.codex/config.toml` where that command is missing |
 | `gemini` | Gemini CLI | Hooks and MCP server in `~/.gemini/settings.json` |
 | `cursor` | Cursor | Hooks in `~/.cursor/hooks.json`, and MCP server in `~/.cursor/mcp.json` |
-| `vscode` | VS Code | `code --add-mcp` |
+| `vscode` | VS Code | Hooks in `~/.copilot/hooks/extra-memory.json`, which its Copilot agent shares with Copilot CLI, and `code --add-mcp` |
 | `copilot` | GitHub Copilot CLI | Hooks in `~/.copilot/hooks/extra-memory.json`, and MCP server in `~/.copilot/mcp-config.json` |
 | `claude-desktop` | Claude Desktop | MCP server in `claude_desktop_config.json`, in `~/Library/Application Support/Claude` on macOS and `~/.config/Claude` on Linux |
 | `zed` | Zed | MCP server in `~/.config/zed/settings.json` |
@@ -33,7 +33,7 @@ ran against a stand-in for their model.
 | opencode | 1.19.6 | Install, sessions stored, recall in the model request, a call of the MCP search tool | Its desktop app, and version 2 |
 | Claude Desktop and Zed | None | The file that `install` writes, against their documentation | The apps themselves |
 | Cursor | None | The files that `install` writes and the hook input, against Cursor's documentation | Cursor itself |
-| VS Code | None | The command that `install` runs, against VS Code's documentation | VS Code itself |
+| VS Code | None | The command that `install` runs and the hooks, against VS Code's documentation. The same hooks ran in Copilot CLI | VS Code itself |
 
 If a tool works or fails for you, please open an issue with its version.
 
@@ -42,6 +42,8 @@ If a tool works or fails for you, please open an issue with its version.
 - **Codex CLI** runs a new or changed hook only after you trust it with `/hooks`. Until then nothing is recalled, and
   sessions are stored only when another tool's hook or `client/ingest.ts` runs.
 - **Gemini CLI**: sessions from before the hooks were installed are not stored.
+- **VS Code**: its sessions are listed as `copilot`. Sessions of its Claude and Codex agents need the hooks of `claude-code`
+  and `codex`. Its older "Local" agent keeps its sessions elsewhere, so they are not stored.
 - **Cursor**: tool calls are not stored, and neither are sessions from before the hooks were installed. In some versions
   Cursor drops what a `sessionStart` hook returns, a
   [known bug](https://forum.cursor.com/t/sessionstart-hook-additional-context-is-never-injected-into-agents-initial-system-context/158452).
