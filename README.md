@@ -31,7 +31,8 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | opencode | Yes | Yes | Yes, with tool calls |
 | Gemini CLI | Yes | Yes | Yes, with tool calls |
 | Cursor | Yes | At the start of a session | Yes, prompts and replies |
-| Claude Desktop, VS Code, Zed | Yes | No | No: the AI is asked to store results with the `remember` tool |
+| VS Code, with its Copilot agent | Yes | Yes, not tried in VS Code yet | Yes, not tried in VS Code yet |
+| Claude Desktop, Zed | Yes | No | No: the AI is asked to store results with the `remember` tool |
 | Any other tool that runs local MCP servers | Yes, [added by hand](docs/how-to/connect-an-ai-tool.md#connect-another-tool) | No | No: as above |
 
 [What was tested](docs/reference/supported-tools.md) lists the versions, and what has not been tried yet.

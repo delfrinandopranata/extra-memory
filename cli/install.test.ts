@@ -97,6 +97,15 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((await file(".config/opencode/opencode.json").json()).mcp["extra-memory"]).toMatchObject({ type: "local", enabled: true });
 	expect(await file("calls").text()).toContain('code --add-mcp {"name":"extra-memory","type":"stdio"');
 });
+test("VS Code gets the hooks that its Copilot agent shares with Copilot CLI", async () => {
+	const home = await mkdtemp(join(tmpdir(), "xm-vscode-")), hooks = Bun.file(join(home, "copilot/hooks/extra-memory.json"));
+	expect(await run(["vscode"], { COPILOT_HOME: join(home, "copilot") })).toMatchObject({ code: 0, out: expect.stringContaining("registered the MCP server") });
+	expect(Object.keys((await hooks.json()).hooks)).toEqual(["SessionStart", "UserPromptSubmit", "Stop"]);
+	const before = await hooks.text();
+	expect((await run(["copilot"], { COPILOT_HOME: join(home, "copilot") })).out).toContain("extra-memory.json is already right");
+	expect(await hooks.text()).toBe(before);
+	await rm(home, { recursive: true });
+});
 test("a file with comments keeps them", () => {
 	const entry = { type: "local", enabled: true };
 	const added = (text: string) => addToCommented(text, "mcp", entry);

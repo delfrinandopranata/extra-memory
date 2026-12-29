@@ -220,6 +220,8 @@ const geminiHooks = { hooks: GEMINI_HOOKS, client: "gemini" as const, timeout: 5
 const cursorHookSet = { hooks: CURSOR_HOOKS, client: "cursor" as const, timeout: 5, flat: true, file: cursorHooks };
 const copilotHooks = { hooks: CLAUDE_HOOKS, client: "copilot" as const, timeout: 5, file: () => join(copilotDir(), "hooks", `${NAME}.json`) };
 
+const installCopilotHooks = (dryRun: boolean) => editJson(copilotHooks.file(), dryRun, (s) => ({ version: 1, ...withHooks(s, copilotHooks, BUN, REPO).settings }));
+
 /** Adds the MCP server to a JSON file that may hold comments. */
 const editCommented = (file: string, dryRun: boolean, key: string, entry: Record<string, unknown>) => editFile(file, dryRun, async (path) => {
 	const text = existsSync(path) ? await Bun.file(path).text() : null;
@@ -258,8 +260,11 @@ export const CLIENTS: Record<string, Client> = {
 	},
 	vscode: {
 		label: "VS Code",
-		found: () => has("code"),
-		install: (dryRun) => byCommand(dryRun, "code", [], ["--add-mcp", JSON.stringify({ name: NAME, type: "stdio", ...STDIO })]),
+		found: () => has("code") || existsSync(inHome(".vscode")),
+		// Its Copilot agent runs on Copilot CLI's engine: the same hooks and session files.
+		hooks: copilotHooks,
+		install: async (dryRun) => [...await installCopilotHooks(dryRun),
+			...await byCommand(dryRun, "code", [], ["--add-mcp", JSON.stringify({ name: NAME, type: "stdio", ...STDIO })])],
 	},
 	opencode: {
 		label: "opencode",
@@ -279,7 +284,7 @@ export const CLIENTS: Record<string, Client> = {
 		found: () => has("copilot") || existsSync(copilotDir()),
 		hooks: copilotHooks,
 		install: async (dryRun) => [
-			...await editJson(copilotHooks.file(), dryRun, (s) => ({ version: 1, ...withHooks(s, copilotHooks, BUN, REPO).settings })),
+			...await installCopilotHooks(dryRun),
 			...await editJson(join(copilotDir(), "mcp-config.json"), dryRun, (s) => withServer(s, "mcpServers", { type: "local", ...STDIO, tools: ["*"] }))],
 	},
 	"claude-desktop": {
