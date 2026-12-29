@@ -35,6 +35,13 @@ test("recap covers every project, with the days of this machine", async () => {
 	expect((await callTool("recap", { project: "*", since: "1d" })).query).toEqual({ since: "1d", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 	expect((await callTool("recap", { project: "p", timezone: "Asia/Jakarta" })).query).toEqual({ project: "p", timezone: "Asia/Jakarta" });
 });
+test("yesterday is a day of this machine", async () => {
+	const midnight = new Date();
+	midnight.setHours(0, 0, 0, 0);
+	const { since, until } = (await callTool("sessions", { project: "*", since: "yesterday", until: "today" })).query;
+	expect(until).toBe(midnight.toISOString());
+	expect(Date.parse(since)).toBeLessThan(Date.parse(until));
+});
 test("stats covers every project unless one is named", async () => {
 	expect((await callTool("stats")).query).toEqual({});
 	expect((await callTool("stats", { project: "p" })).query).toEqual({ project: "p" });

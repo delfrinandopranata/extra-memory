@@ -3,7 +3,7 @@
  * Registered by `cli/main.ts install`.
  */
 import { join } from "node:path";
-import { api, callsUs, currentAccount, cursorHooks, loadConfig, MACHINE, opencodePlugin, projectAt, projectOf, type ClientConfig } from "../client/common";
+import { api, callsUs, currentAccount, cursorHooks, dayStart, loadConfig, MACHINE, opencodePlugin, projectAt, projectOf, type ClientConfig } from "../client/common";
 import { clip, MAX_PROMPT, type XmEvent } from "../client/events";
 import { RECENT_OK } from "../client/ingest";
 import { QUIET_MS, zedChanged } from "../client/zed";
@@ -14,7 +14,7 @@ const str = { type: "string" };
 const PROJECT = { ...str, description: "Defaults to the current project; \"*\" means every project" };
 const MACHINE_ARG = { ...str, description: "Only this machine" };
 const CLIENT_ARG = { ...str, description: "Only this AI tool, such as claude-code, codex, copilot, cursor, gemini, opencode or zed" };
-const SINCE = { ...str, description: "From this time: 30m, 12h, 7d, 2w ago, or an ISO date/time (UTC)" };
+const SINCE = { ...str, description: "From this time: today or yesterday (from midnight on this machine), 30m, 12h, 7d, 2w ago, or an ISO date/time (UTC)" };
 const UNTIL = { ...str, description: "Before this time, same formats as since" };
 const TOOLS = [
 	{
@@ -41,7 +41,7 @@ const TOOLS = [
 	},
 	{
 		name: "sessions",
-		description: "List past sessions active in a time range, newest first, with first prompt and last reply. Use it for \"what was done yesterday\".",
+		description: "List past sessions active in a time range, newest first, with first prompt and last reply. Use it for \"what was done yesterday\": since yesterday, until today.",
 		inputSchema: { type: "object", properties: {
 			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			limit: { type: "number", description: "1-100, default 20" },
@@ -117,7 +117,8 @@ const queryOf = (args: Args) => new URLSearchParams(Object.entries(args)
 /** Only Claude Code names its account in a file that this can read. */
 const accountOf = async () => (clientName !== null && !/^claude/i.test(clientName) ? null : currentAccount());
 
-async function callTool(config: ClientConfig, name: string, args: Args): Promise<unknown> {
+async function callTool(config: ClientConfig, name: string, given: Args): Promise<unknown> {
+	const args = { ...given, since: dayStart(given.since), until: dayStart(given.until) } as Args;
 	switch (name) {
 		case "search": {
 			const { query, kind, limit, machine, client, since, until, sort } = args;

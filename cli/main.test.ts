@@ -68,6 +68,10 @@ test("delete a project or a list: one kind at a time, --dry-run only asks for th
 test("search sends its filters, and the API's reason for a 400 is shown", async () => {
 	await cli(["search", "a", "-p", "*", "--since", "7d", "--machine", "mac", "--client", "codex", "--relevance"]);
 	expect(requests.at(-1)?.body).toEqual({ query: "a", limit: 20, since: "7d", machine: "mac", client: "codex", sort: "relevance" });
+	await cli(["search", "a", "--since", "yesterday", "--until", "today"], { TZ: "Asia/Jakarta" });
+	const { since, until } = requests.at(-1)?.body;
+	expect([since, until].map((t) => t.slice(11))).toEqual(["17:00:00.000Z", "17:00:00.000Z"]);
+	expect(Date.parse(until) - Date.parse(since)).toBe(86_400_000);
 	expect(await cli(["sessions", "--since", "soon"])).toMatchObject({ code: 1, err: expect.stringContaining("since must be like 7d") });
 });
 

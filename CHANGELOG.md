@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.24.0
+
+### Added
+
+- `--since` and `--until`, and the MCP tools, take `today` and `yesterday`. These are the days of your own time zone:
+  `extra-memory sessions --since yesterday --until today`.
+
 ## 2.23.1
 
 ### Fixed
