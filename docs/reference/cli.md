@@ -67,6 +67,17 @@ session fits. Without an id it shows the newest session of the project.
 | `--kind <kind>` | Only `prompt`, `reply` or `tool` |
 | `--markdown` | The whole session as Markdown, with every text in full. To save it: `session <id> --markdown > session.md` |
 
+The last line is the command that goes on with the session in its own AI tool, in the folder where it began:
+
+```
+Go on with this session: cd /Users/me/app && claude --resume 0b9c2f6e-6c0b-4a57-9f0e-2f4f3c1f7a10
+```
+
+It works on the machine where the session ran, as long as the AI tool still keeps it there. Sessions of Claude Code, Codex CLI,
+Copilot CLI, Gemini CLI and opencode have this line. Sessions of Cursor and Zed do not. A session of VS Code's Copilot agent is
+stored as `copilot`, so its line can name a session that Copilot CLI does not have. With `--json` the command is in `resume`,
+or null. `--markdown` leaves it out.
+
 ## sessions
 
 `extra-memory sessions` lists past sessions, newest first.

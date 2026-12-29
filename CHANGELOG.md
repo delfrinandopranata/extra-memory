@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.31.0
+
+### Added
+
+- `extra-memory session` ends with the command that [goes on with the session](docs/reference/cli.md#session) in its own AI
+  tool: Claude Code, Codex CLI, Copilot CLI, Gemini CLI or opencode. With `--json` it is in `resume`.
+
 ## 2.30.0
 
 ### Added
