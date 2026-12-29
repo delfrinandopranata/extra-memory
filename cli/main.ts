@@ -16,7 +16,7 @@ import { UsageError } from "./usage";
 import { projects } from "./projects";
 import { recap } from "./recap";
 import { removeSetup, serve, setup, whyStopped } from "./service";
-import { update } from "./update";
+import { isUnfinished, update } from "./update";
 
 const DOCS = "https://github.com/delfrinandopranata/extra-memory/blob/main/docs/reference/cli.md";
 const TIMEOUT_MS = 10_000;
@@ -365,6 +365,7 @@ export const COMMANDS: Record<string, Command> = {
 			const lines = [`OK: memory API at ${config.url} answers and accepts this machine's token.`];
 			if (found.length > 0) lines.push(`AI tools found here: ${found.map((name) => CLIENTS[name].label).join(", ")}.`);
 			if (last) lines.push(`OK: the newest session stored from this machine (${MACHINE}) is from ${time(last)} UTC.`);
+			if (await isUnfinished()) problems.push("The last update did not finish, so the memory may still run the old version. Finish it with: extra-memory update");
 			const waiting = await checkWaiting();
 			problems.push(...waiting.problems);
 			const backups = await checkBackups();

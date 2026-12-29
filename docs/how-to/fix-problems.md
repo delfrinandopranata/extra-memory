@@ -17,6 +17,7 @@ everything on one screen.
 | Codex recalls nothing, and its sessions are missing | Start `codex`, type `/hooks` and trust the extra-memory hooks. |
 | A session is missing | Run `doctor`: it says whether sessions wait to be stored. Then run `bun client/ingest.ts --since-days 1` on the machine that ran it. A `FAIL` line names the file and the reason. |
 | An AI tool shows the MCP server as failed | Run `doctor`. The server needs a valid `client.json` to start. |
+| `update` hangs at the Docker build | Docker may wait for its password helper. Stop it with Control+C, restart Docker, and run `bun cli/main.ts update` again. |
 | A tunnel is down | `launchctl print "gui/$(id -u)/com.extra-memory-tunnel.<host>"`, then read `~/Library/Logs/com.extra-memory-tunnel.<host>.log`. |
 
 ## Apply a change to the memory API
