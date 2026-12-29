@@ -208,10 +208,13 @@ repository. It keeps your other settings and hooks, and saves the old file besid
 built-in database it runs [`setup`](#setup) again, with Docker it builds the API container again. It stops when you
 changed files of the repository yourself.
 
+When a step fails, or you stop it, the next `update` repeats the steps, and `doctor` says that the update is not finished.
+A step that takes more than 2 minutes is explained, and one that takes 20 minutes is stopped.
+
 | Flag | Meaning |
 |---|---|
 | `--dry-run` | Say what would change, and change nothing |
-| `-f`, `--force` | Repeat the restart when nothing is new, for example after it failed |
+| `-f`, `--force` | Repeat the restart when nothing is new |
 
 ## doctor
 

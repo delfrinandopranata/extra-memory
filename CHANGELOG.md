@@ -6,6 +6,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.19.1
+
+### Fixed
+
+- `update` waited without end and without a word when Docker did not answer during the build. It now says after 2 minutes
+  what may be wrong, and gives up after 20.
+- After an update that failed or was stopped halfway, `update` said that the version was the newest, while the memory still
+  ran the old one. It now repeats the missing steps, and `doctor` says that the update is not finished.
+
 ## 2.19.0
 
 ### Added

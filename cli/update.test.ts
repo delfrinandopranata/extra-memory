@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { stepsFor } from "./update";
+import { runStep, stepsFor } from "./update";
 
 const REPO = resolve(import.meta.dir, "..");
 let dir: string, origin: string, clone: string;
@@ -46,14 +46,25 @@ test("nothing new, a dry run, then the update", async () => {
 	expect((await Bun.file(join(clone, "package.json")).json()).version).toBe("1.1.0");
 	expect(await Bun.file(join(dir, "calls")).exists()).toBe(false);
 });
-test("with Docker the memory is built again, and --force repeats that after a failure", async () => {
+test("with Docker the memory is built again, and the next update repeats that after a failure", async () => {
 	await Bun.write(join(clone, ".secrets.env"), "");
 	await Bun.write(join(dir, "fail"), "");
 	await release("1.2.0");
-	expect(await run()).toMatchObject({ code: 1, err: expect.stringContaining("update --force") });
+	expect(await run()).toMatchObject({ code: 1, err: expect.stringContaining("may still run the old version") });
+	expect((await run()).err).toContain("The last update did not finish");
 	await rm(join(dir, "fail"));
+	expect(await run()).toMatchObject({ code: 0, out: expect.stringContaining("extra-memory 1.2.0 is ready") });
+	expect(await Bun.file(join(dir, "calls")).text()).toBe("docker compose --env-file .secrets.env up -d --build api\n".repeat(3));
+	expect((await run()).out).toContain("1.2.0 is the newest version");
 	expect(await run("--force")).toMatchObject({ code: 0, out: expect.stringContaining("extra-memory 1.2.0 is ready") });
-	expect(await Bun.file(join(dir, "calls")).text()).toBe("docker compose --env-file .secrets.env up -d --build api\n".repeat(2));
+});
+test("a step that hangs is explained, and stopped in the end", async () => {
+	const step = (script: string) => runStep({ what: "", command: ["sh", "-c", script] }, dir, 50, 300);
+	const started = performance.now();
+	expect(await step("exec sleep 20")).toContain("was stopped");
+	expect(performance.now() - started).toBeLessThan(5000);
+	expect(await step("exit 3")).toBe("this failed");
+	expect(await step("exit 0")).toBeNull();
 });
 test("changes of your own are never overwritten", async () => {
 	await release("1.3.0");
