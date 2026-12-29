@@ -2,16 +2,17 @@
 import { existsSync } from "node:fs";
 import { rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { STATE_DIR } from "../client/common";
 import { DamagedError, lockFolder, openLocked, type Db } from "../server/db";
 import { listen } from "../server/main";
 import { readExport } from "../server/transfer";
 import { migrateXm } from "../server/xm";
 import { backupFolder, newestBackup, serviceSettings } from "./backups";
 import { FileError, importFrom } from "./files";
-import { DATABASE } from "./service";
+import { DATABASE, STOPPED } from "./service";
 
 const DAY = 86_400_000;
+/** A machine that was offline when the backup was made can have sent older sessions after it. */
+const MARGIN = 30 * DAY;
 
 /** The service tries to start every 10 seconds and holds the lock for a moment then, so this waits for its turn. */
 async function lock(): Promise<() => void> {
@@ -55,9 +56,11 @@ export async function restore(file: string | undefined, { force, dryRun, passwor
 			try {
 				const config = { url: `http://127.0.0.1:${server.port}`, token };
 				const { data: { added } } = await importFrom(config, backup, password);
-				// Session files still hold what came after the backup. The list of what was sent already no longer fits.
-				for (const name of ["ingest-state.json", "recent.ok", "serve-error.json"]) await rm(join(STATE_DIR, name), { force: true });
-				const days = Math.min(3650, Math.max(1, Math.ceil((Date.now() - newest) / DAY) + 1));
+				// Session files still hold what came after the backup. Every machine asks for this mark and sends its files again.
+				const restored = { id: crypto.randomUUID(), since: new Date(Math.max(0, newest - MARGIN)).toISOString() };
+				await sql`INSERT INTO xm.settings (key, value) VALUES ('restored', ${JSON.stringify(restored)}::text::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+				await rm(STOPPED, { force: true });
+				const days = Math.min(3650, Math.max(1, Math.ceil((Date.now() - newest + MARGIN) / DAY)));
 				const ingest = Bun.spawn([process.execPath, resolve(import.meta.dir, "..", "client", "ingest.ts"), "--since-days", String(days)],
 					{ env: { ...process.env, XM_URL: config.url, XM_TOKEN: token }, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
 				const again = await ingest.exited === 0;
@@ -67,6 +70,7 @@ export async function restore(file: string | undefined, { force, dryRun, passwor
 					`The memory holds ${n} events: ${added.events} from the backup, and ${n - added.events} from session files of this machine that are newer.`,
 					...(again ? [] : ["Some session files could not be read. See why with: bun client/ingest.ts --all"]),
 					...(moved ? [`The old database is in ${aside}. Delete it when you no longer need it.`] : []),
+					"Other machines send their newer sessions by themselves, the next time an AI tool is used there.",
 					"A memory in the background starts by itself within a minute. Check it with: extra-memory doctor"].join("\n") };
 			} finally { await server.stop(true); }
 		} catch (error) {

@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { codexEvents, codexMeta, codexSessions, isCodexFile } from "./codex";
-import { loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./common";
+import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./common";
 import { copilotEvents, copilotMeta, copilotSessions, isCopilotFile } from "./copilot";
 import { clip, MAX_PROMPT, MAX_REPLY, MAX_TOOL, sendEvents, type XmEvent } from "./events";
 import { sendOutbox } from "./outbox";
@@ -157,6 +157,20 @@ export async function ingestZed(config: ClientConfig, state: State, since: numbe
 	return sent;
 }
 
+/**
+ * A memory that was restored from a backup misses what this machine sent after it, although the state says it was sent. So the state
+ * starts again, once for each restore, and the next passes go back to `since`. The mark is part of the state: an older
+ * state that another pass writes over it has no mark, and it starts again.
+ */
+export async function afterRestore(config: ClientConfig, state: State, recentOk = RECENT_OK): Promise<State> {
+	// A memory from before 2.18.0 does not know the question, and one that does not answer is reported by what follows.
+	const { restored } = await api<{ restored: { id: string; since: string } | null }>(config, "/x/restored").catch(() => ({ restored: null }));
+	if (restored === null || state[`restored:${restored.id}`]) return state;
+	const since = Date.parse(restored.since) || 1, lastOk = Number(await Bun.file(recentOk).text().catch(() => "")) || Infinity;
+	await Bun.write(recentOk, String(Math.min(since, lastOk)));
+	return { [`restored:${restored.id}`]: { offset: since, size: 0 } };
+}
+
 const RECENT_MS = 2 * 3_600_000;
 const RECENT_STAMP = join(STATE_DIR, "recent.stamp");
 // Start time of the last --recent pass with no failures; the next pass reaches back to it, so sends that failed while
@@ -239,13 +253,14 @@ if (import.meta.main) {
 	if (args.help) { console.log(HELP); process.exit(0); }
 	const { account } = args;
 	const config = await loadConfig();
-	const state = await loadState();
+	let state = await loadState();
 	let total = 0, count = 0, failed = 0;
 	const started = Date.now();
 	try { total += await sendOutbox(config); } catch (error) {
 		failed++;
 		console.error(`FAIL outbox: ${error instanceof Error ? error.message : error}`);
 	}
+	if (args.all || args.recent || args.days !== null) state = await afterRestore(config, state);
 	const sinceMs = await sinceOf(args);
 	if (sinceMs !== null) {
 		// The end of a thread can have been left out last time, as not finished.

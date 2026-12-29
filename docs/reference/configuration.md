@@ -20,7 +20,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | File | Content |
 |---|---|
 | `client.json` | `url` and `token` of the memory API. Mode `600` |
-| `ingest-state.json` | How far each transcript has been read, in bytes |
+| `ingest-state.json` | How far each transcript has been read, in bytes. Starts again after a restore of the memory |
 | `db/` | The built-in database, on the machine that runs it. Only one process can use it |
 | `backups/` | Daily backups of the built-in database |
 | `outbox/` | Turns of Gemini CLI, Cursor and opencode that still have to be sent |
