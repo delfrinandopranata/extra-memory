@@ -1,6 +1,6 @@
 /**
  * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions) and Copilot CLI
- * (~/.copilot/session-state) into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * (~/.copilot/session-state) and the threads of Zed into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
  * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
  *
  * Usage: bun client/ingest.ts --help
@@ -14,6 +14,7 @@ import { loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./
 import { copilotEvents, copilotMeta, copilotSessions, isCopilotFile } from "./copilot";
 import { clip, MAX_PROMPT, MAX_REPLY, MAX_TOOL, sendEvents, type XmEvent } from "./events";
 import { sendOutbox } from "./outbox";
+import { QUIET_MS, zedEvents, zedRows, zedThreads } from "./zed";
 
 const PROJECTS = join(homedir(), ".claude", "projects");
 const STATE_FILE = join(STATE_DIR, "ingest-state.json");
@@ -141,11 +142,27 @@ export async function ingestFile(config: ClientConfig, path: string, state: Stat
 	return sent;
 }
 
+/** Sends the threads of Zed that changed. The last turn waits until it is finished; the state keeps up to which change a thread is stored. */
+export async function ingestZed(config: ClientConfig, state: State, since: number, file = zedThreads(), now = Date.now()): Promise<number> {
+	let sent = 0;
+	for (const row of zedRows(since, file)) {
+		const key = `zed:${row.id}`, changed = Date.parse(row.updated_at);
+		if (state[key]?.offset === changed) continue;
+		const finished = now - changed >= QUIET_MS;
+		let events: XmEvent[];
+		try { events = zedEvents(row, finished); } catch (error) { console.error(`skipped thread ${row.id} of Zed: ${(error as Error).message}`); continue; }
+		sent += await sendEvents(config, events, true);
+		if (finished) state[key] = { offset: changed, size: 0 };
+	}
+	return sent;
+}
+
 const RECENT_MS = 2 * 3_600_000;
 const RECENT_STAMP = join(STATE_DIR, "recent.stamp");
 // Start time of the last --recent pass with no failures; the next pass reaches back to it, so sends that failed while
 // the API was unreachable (Mac asleep, tunnel down) are retried however long the outage was.
-const RECENT_OK = join(STATE_DIR, "recent.ok");
+/** Start time of the last pass that stored everything. */
+export const RECENT_OK = join(STATE_DIR, "recent.ok");
 let recentPassStart: number | null = null;
 
 /** True when no other --recent pass started in the last minute (many sessions stop at once). */
@@ -162,7 +179,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI and Copilot CLI sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -195,8 +212,8 @@ export function parseIngestArgs(argv: string[]): IngestArgs {
 	return { files, own: values.own, all: values.all, recent: values.recent, days, account: values.account ?? null, outbox: values.outbox, help: values.help };
 }
 
-async function* targetsOf({ files, own, all, recent, days }: IngestArgs): AsyncGenerator<{ path: string; own: boolean }> {
-	for (const path of files) yield { path, own };
+/** From which change on to look for sessions, or null to look at nothing but the given files. */
+async function sinceOf({ all, recent, days }: IngestArgs): Promise<number | null> {
 	let sinceMs: number | null = null;
 	if (all) sinceMs = 0;
 	else if (days !== null) sinceMs = Date.now() - days * 86_400_000;
@@ -204,6 +221,11 @@ async function* targetsOf({ files, own, all, recent, days }: IngestArgs): AsyncG
 		recentPassStart = Date.now();
 		sinceMs = await recentSinceMs();
 	}
+	return sinceMs;
+}
+
+async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): AsyncGenerator<{ path: string; own: boolean }> {
+	for (const path of files) yield { path, own };
 	if (sinceMs === null) return;
 	for (const dir of [PROJECTS, codexSessions(), copilotSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
 }
@@ -224,7 +246,15 @@ if (import.meta.main) {
 		failed++;
 		console.error(`FAIL outbox: ${error instanceof Error ? error.message : error}`);
 	}
-	for await (const { path, own } of targetsOf(args)) {
+	const sinceMs = await sinceOf(args);
+	if (sinceMs !== null) {
+		// The end of a thread can have been left out last time, as not finished.
+		try { total += await ingestZed(config, state, sinceMs - 2 * QUIET_MS); } catch (error) {
+			failed++;
+			console.error(`FAIL Zed's threads: ${error instanceof Error ? error.message : error}`);
+		}
+	}
+	for await (const { path, own } of targetsOf(args, sinceMs)) {
 		try {
 			total += await ingestFile(config, path, state, own, own ? account : null);
 			count++;

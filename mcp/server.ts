@@ -2,15 +2,18 @@
  * extra-memory MCP server (stdio, MCP 2025-06-18, no dependencies, no AI), for any AI tool that supports MCP. Default project = the session's cwd (same rule as the hooks).
  * Registered by `cli/main.ts install`.
  */
+import { join } from "node:path";
 import { api, callsUs, currentAccount, cursorHooks, loadConfig, MACHINE, opencodePlugin, projectAt, projectOf, type ClientConfig } from "../client/common";
 import { clip, MAX_PROMPT, type XmEvent } from "../client/events";
+import { RECENT_OK } from "../client/ingest";
+import { QUIET_MS, zedChanged } from "../client/zed";
 import { version } from "../package.json";
 
 type Args = Record<string, unknown>;
 const str = { type: "string" };
 const PROJECT = { ...str, description: "Defaults to the current project; \"*\" means every project" };
 const MACHINE_ARG = { ...str, description: "Only this machine" };
-const CLIENT_ARG = { ...str, description: "Only this AI tool, such as claude-code, codex, copilot, cursor, gemini or opencode" };
+const CLIENT_ARG = { ...str, description: "Only this AI tool, such as claude-code, codex, copilot, cursor, gemini, opencode or zed" };
 const SINCE = { ...str, description: "From this time: 30m, 12h, 7d, 2w ago, or an ISO date/time (UTC)" };
 const UNTIL = { ...str, description: "Before this time, same formats as since" };
 const TOOLS = [
@@ -87,7 +90,7 @@ const TOOLS = [
 ];
 
 /** Tools whose sessions are stored by hooks or from their session files. Others store with `remember`. */
-const CAPTURED = /^(claude-code|codex|gemini|github-copilot|copilot)/i;
+const CAPTURED = /^(claude-code|codex|gemini|github-copilot|copilot|zed)/i;
 const isCaptured = (client: string) => CAPTURED.test(client) || (/^opencode/i.test(client) && callsUs(opencodePlugin())) || (/^cursor/i.test(client) && callsUs(cursorHooks()));
 /** Set by `initialize`: a stdio server has one client for its whole life. */
 let clientName: string | null = null;
@@ -177,6 +180,7 @@ export async function handle(config: ClientConfig, req: Rpc): Promise<unknown | 
 	switch (req.method) {
 		case "initialize":
 			clientName = typeof req.params?.clientInfo?.name === "string" ? req.params.clientInfo.name.slice(0, 100) || null : null;
+			if (import.meta.main && clientName?.toLowerCase() === "zed") watchZed();
 			return { protocolVersion: req.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} },
 				serverInfo: { name: "extra-memory", version }, instructions: instructions() };
 		case "ping":
@@ -208,6 +212,25 @@ async function handleLine(config: ClientConfig, line: string): Promise<void> {
 		const code = (error as { code?: number }).code ?? -32603;
 		send({ jsonrpc: "2.0", id: req.id, error: { code, message: error instanceof Error ? error.message : String(error) } });
 	}
+}
+
+/** Whether to store Zed's threads now: when they changed since the last complete pass, and are quiet or were not looked at for 10 minutes. */
+export function zedDue(changed: number | null, lastPass: number, lastTry: number, now: number): boolean {
+	if (changed === null || lastPass >= changed + QUIET_MS) return false;
+	return now - lastTry >= (now - changed >= QUIET_MS && lastTry < changed + QUIET_MS ? 60_000 : 10 * 60_000);
+}
+
+/** Zed has no hooks, so this server stores its threads while it runs. */
+function watchZed(): void {
+	let lastTry = 0;
+	const look = async () => {
+		if (!zedDue(zedChanged(), Number(await Bun.file(RECENT_OK).text().catch(() => "")) || 0, lastTry, Date.now())) return;
+		const pass = Bun.spawn([process.execPath, join(import.meta.dir, "..", "client", "ingest.ts"), "--recent"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+		pass.unref();
+		lastTry = Date.now();
+	};
+	setInterval(look, 60_000).unref();
+	void look();
 }
 
 if (import.meta.main) {

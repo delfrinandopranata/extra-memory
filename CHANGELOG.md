@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.15.0
+
+### Added
+
+- Sessions of Zed's own agent are stored without asking, with tool calls. Tested with Zed 1.33.0. Restart Zed after the
+  update. `bun client/ingest.ts --all` adds its older threads.
+
 ## 2.14.0
 
 ### Added

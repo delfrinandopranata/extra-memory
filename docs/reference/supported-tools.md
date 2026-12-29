@@ -13,7 +13,7 @@
 | `vscode` | VS Code | Hooks in `~/.copilot/hooks/extra-memory.json`, which its Copilot agent shares with Copilot CLI, and `code --add-mcp` |
 | `copilot` | GitHub Copilot CLI | Hooks in `~/.copilot/hooks/extra-memory.json`, and MCP server in `~/.copilot/mcp-config.json` |
 | `claude-desktop` | Claude Desktop | MCP server in `claude_desktop_config.json`, in `~/Library/Application Support/Claude` on macOS and `~/.config/Claude` on Linux |
-| `zed` | Zed | MCP server in `~/.config/zed/settings.json` |
+| `zed` | Zed | MCP server in `~/.config/zed/settings.json`, which also stores its threads |
 | `opencode` | opencode | Plugin in `~/.config/opencode/plugins/extra-memory.js`, and MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
@@ -21,7 +21,7 @@ beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Codex CLI, Copilot CLI, Gemini CLI and opencode
+Tested on Linux in December 2026. Claude Code, Codex CLI, Copilot CLI, Gemini CLI, opencode and Zed
 ran against a stand-in for their model.
 
 | Tool | Version | Tested | Not tested |
@@ -31,7 +31,8 @@ ran against a stand-in for their model.
 | Codex CLI | 0.180.0 | Install, sessions stored, recall in the model request, MCP tools offered to the model | The `/hooks` trust screen: the test skipped it |
 | Gemini CLI | 0.74.1 | Install, sessions stored, recall in the model request, MCP server connects | A model that calls the MCP tools |
 | opencode | 1.19.6 | Install, sessions stored, recall in the model request, a call of the MCP search tool | Its desktop app, and version 2 |
-| Claude Desktop and Zed | None | The file that `install` writes, against their documentation | The apps themselves |
+| Zed | 1.33.0 | Install, MCP server connects, threads with tool calls stored | Its macOS version, subagents, and a model that calls the MCP tools |
+| Claude Desktop | None | The file that `install` writes, against its documentation | The app itself |
 | Cursor | None | The files that `install` writes and the hook input, against Cursor's documentation | Cursor itself |
 | VS Code | None | The command that `install` runs and the hooks, against VS Code's documentation. The same hooks ran in Copilot CLI | VS Code itself |
 
@@ -51,4 +52,8 @@ If a tool works or fails for you, please open an issue with its version.
 - **opencode** downloads its own plugin package when it first finds a plugin, so its next start can take a minute or two.
   It also reads the recalled text when it makes up the title of a session. Sessions from before the plugin was installed
   are stored when you continue them.
-- **Tools without hooks** store only what the AI passes to `remember`.
+- **Zed**: a thread is stored about 2 minutes after its last change, or the next time you open Zed. Zed keeps no time per
+  message, so later prompts of a thread get the time of its last change. Threads from before are stored by
+  `bun client/ingest.ts --all`. Claude, Codex and other agents that run inside Zed keep their own sessions, so
+  they need their own hooks.
+- **Other tools without hooks** store only what the AI passes to `remember`.
