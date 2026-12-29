@@ -12,11 +12,6 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
 
 - `extra-memory resume` goes on with the newest session of the folder you are in: it
   [starts the AI tool](docs/reference/cli.md#resume) where that session ran. `extra-memory resume <id>` opens one that you found.
-
-## 2.35.0
-
-### Added
-
 - `extra-memory pin <id>` shows a session or note to every new session of its project, also when newer work would push it
   out of the recent sessions. `note --pin <text>` stores a note and pins it at once.
   See [Keep something in view](docs/how-to/keep-something-in-view.md).

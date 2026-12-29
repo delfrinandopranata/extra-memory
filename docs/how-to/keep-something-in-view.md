@@ -31,4 +31,4 @@ See the pins of the project with `extra-memory pin`. When one no longer counts, 
 The MCP tools cannot pin: only the command line can. An AI tool that you let run commands can use that too, so look at
 `extra-memory pin` now and then.
 
-The memory itself must run 2.35.0 or later. On the host, run `extra-memory update` first.
+The memory itself must run 2.36.0 or later. On the host, run `extra-memory update` first.

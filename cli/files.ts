@@ -22,7 +22,7 @@ export async function exportTo(config: ClientConfig, file: string, force: boolea
 	const password = passwordFile ? await passwordOf(passwordFile) : undefined;
 	if (!force && existsSync(file)) throw new FileError(`${file} exists. Add --force to replace it.`);
 	const { folders } = await api<{ folders: string[] }>(config, "/x/projects", { timeoutMs: TIMEOUT_MS });
-	// A memory from before 2.23.0 has no private folders, and one from before 2.35.0 no pins.
+	// A memory from before 2.23.0 has no private folders, and one from before 2.36.0 no pins.
 	const orNone = <T>(none: T) => (error: unknown): T => {
 		if (/ 404: /.test(String(error))) return none;
 		throw error;
