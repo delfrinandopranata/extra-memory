@@ -56,7 +56,7 @@ export async function restore(file: string | undefined, { force, dryRun, passwor
 				const config = { url: `http://127.0.0.1:${server.port}`, token };
 				const { data: { added } } = await importFrom(config, backup, password);
 				// Session files still hold what came after the backup. The list of what was sent already no longer fits.
-				for (const name of ["ingest-state.json", "recent.ok"]) await rm(join(STATE_DIR, name), { force: true });
+				for (const name of ["ingest-state.json", "recent.ok", "serve-error.json"]) await rm(join(STATE_DIR, name), { force: true });
 				const days = Math.min(3650, Math.max(1, Math.ceil((Date.now() - newest) / DAY) + 1));
 				const ingest = Bun.spawn([process.execPath, resolve(import.meta.dir, "..", "client", "ingest.ts"), "--since-days", String(days)],
 					{ env: { ...process.env, XM_URL: config.url, XM_TOKEN: token }, stdin: "ignore", stdout: "ignore", stderr: "ignore" });

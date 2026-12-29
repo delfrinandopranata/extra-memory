@@ -26,6 +26,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | `outbox/` | Turns of Gemini CLI, Cursor and opencode that still have to be sent |
 | `recent.ok` | Start of the last catch-up pass without failures |
 | `recent.stamp` | Start of the last catch-up pass |
+| `serve-error.json` | The error that stopped the memory on this machine. Removed when it starts again |
 
 If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`, that folder is used instead.
 

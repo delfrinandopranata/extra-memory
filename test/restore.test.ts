@@ -48,6 +48,10 @@ test("a damaged database is moved aside, and the backup and newer sessions take 
 	await truncate(control, 100);
 	await expect(openBuiltIn(join(state, "db"))).rejects.toThrow("extra-memory restore");
 
+	await Bun.write(join(state, "client.json"), JSON.stringify({ url: "http://127.0.0.1:9", token: "t" }));
+	expect((await run("serve")).code).toBe(1);
+	expect(await run("doctor")).toMatchObject({ code: 1, err: expect.stringMatching(/does not run[^]*damaged[^]*extra-memory restore/) });
+
 	await Bun.write(join(home, "wrong.gz"), "not a backup");
 	expect((await run("restore", join(home, "wrong.gz"))).code).toBe(1);
 	expect(await run("restore", "--dry-run")).toMatchObject({ code: 0, out: expect.stringContaining("would restore") });
@@ -59,5 +63,6 @@ test("a damaged database is moved aside, and the backup and newer sessions take 
 	expect(result).toMatchObject({ ok: true, events: 2 });
 	expect(existsSync(result.moved_to)).toBe(true);
 	expect(await events()).toEqual(["kept", "later"]);
+	expect((await run("doctor")).err).not.toContain("damaged");
 	expect((await readdir(join(state, "db"))).filter((name) => name.startsWith("postgres"))).toHaveLength(2);
 }, 60_000);
