@@ -14,6 +14,11 @@ describe("keywords", () => {
 		expect(keywords("исправь туннель")).toEqual(["исправь", "туннель"]);
 		expect(keywords("터널 시간초과")).toEqual(["시간초과", "터널"]);
 	});
+	test("finds the words in text without spaces, and leaves out grammar", () => {
+		expect(keywords("请帮我检查一下隧道为什么断开 cloudflared")).toEqual(["cloudflared", "检查", "隧道", "断开"]);
+		expect(keywords("データベースの接続を修正してください")).toEqual(["データベース", "接続"]);
+		expect(keywords("แก้ไขฐานข้อมูล").length).toBeGreaterThanOrEqual(2);
+	});
 	test("dedupes and caps at 8", () => {
 		expect(keywords("alpha alpha bravo charlie delta echoes foxtrot golfer hotel indigo juliet")).toHaveLength(8);
 	});

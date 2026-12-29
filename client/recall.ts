@@ -16,12 +16,23 @@ const MAX_KEYWORDS = 8;
 const MAX_HITS = 5;
 export const MAX_RECALL = 2000;
 
+/** Chinese, Japanese and Thai have no spaces between words. Korean has, so it is not in here. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]+/gu;
+const COMMON = new Set(("这个 那个 这些 那些 什么 怎么 怎样 为什么 如何 可以 我们 你们 他们 需要 应该 没有 一个 一下 现在 然后 但是 因为 所以 如果 或者 "
+	+ "以及 帮我 请问 谢谢 使用 问题 文件 代码 修复 修改 運行 运行 今天 昨天 確認 修正 変更 実行 使用 問題 お願い 今日 昨日").split(" "));
+
+/** The words in a run of such text, found with the dictionary of the runtime. Japanese words in hiragana only are mostly grammar. */
+const wordsInRun = (run: string) => [...new Intl.Segmenter(undefined, { granularity: "word" }).segment(run)]
+	.filter((s) => s.isWordLike && s.segment.length >= 2 && !COMMON.has(s.segment) && !/^\p{Script=Hiragana}+$/u.test(s.segment)).map((s) => s.segment);
+
 /** Distinctive words, identifier-like first (digits, dashes, dots, underscores), then longest. */
 export function keywords(prompt: string): string[] {
 	const seen = new Set<string>();
-	const words = (prompt.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*[\p{L}\p{M}\p{N}]/gu) ?? [])
+	const text = prompt.normalize("NFC").toLowerCase();
+	const words = (text.replace(UNSPACED, " ").match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*[\p{L}\p{M}\p{N}]/gu) ?? [])
 		// A Korean word of two letters says as much as an English one of four.
 		.filter((w) => w.length >= (/\p{Script=Hangul}/u.test(w) ? 2 : 4) && !STOP.has(w) && !/^\d+$/.test(w))
+		.concat((text.match(UNSPACED) ?? []).flatMap(wordsInRun))
 		.filter((w) => !seen.has(w) && seen.add(w));
 	const isId = (w: string) => /[\d._-]/.test(w);
 	return words.sort((a, b) => Number(isId(b)) - Number(isId(a)) || b.length - a.length).slice(0, MAX_KEYWORDS);
