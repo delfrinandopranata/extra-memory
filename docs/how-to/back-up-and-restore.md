@@ -30,10 +30,11 @@ bun cli/main.ts restore
 ```
 
 This moves the damaged database aside, restores the newest backup, and stores what this machine's session files hold since
-then. Nothing is deleted. These things from after the backup do not come back by themselves:
+then. Nothing is deleted. Other machines send their newer sessions by themselves, the next time an AI tool is used there.
+They need version 2.18.0 or later for that.
 
-- Sessions of other machines. On each one, run
-  `mv ~/.extra-memory/ingest-state.json /tmp/ && bun client/ingest.ts --since-days 7`.
+These things from after the backup do not come back:
+
 - Sessions of Gemini CLI and Cursor, notes that an AI saved with `remember`, and changes to lists.
 
 A session that you deleted after the backup was made comes back. Delete it again.

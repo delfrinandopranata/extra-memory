@@ -20,6 +20,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `POST /x/import` | `part` (`deleted` or `lists`), `rows` | `inserted`. Events go to `/x/ingest` |
 | `GET /x/projects` | None | `folders` that hold projects, and `projects` |
 | `POST /x/projects` | `folders`: all of them, relative to the home folder, such as `work/clients` | The same as `GET` |
+| `GET /x/restored` | None | `restored`: null, or the `id` of the last restore and `since`, from when on clients send their sessions again |
 | `POST /x/projects/sort` | `after` | Moves stored work to the project of its folder: `scanned`, `events` and `sessions` moved, and `next` |
 | `GET /x/context` | `project`, `limit` (1 to 30, default 8) | `sessions` and `work_state` |
 | `GET /x/work-state` | `project`, `list`, `include_closed=true` | `lists` |

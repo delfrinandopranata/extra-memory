@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.18.0
+
+### Added
+
+- After `restore`, every connected machine sends the sessions that the backup misses again by itself. Before, that took a
+  command on each machine. Machines need this version for it.
+
 ## 2.17.0
 
 ### Added

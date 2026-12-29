@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, rm, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openBuiltIn } from "../server/db";
+import { listen } from "../server/main";
 import { writeExport } from "../server/transfer";
 import { migrateXm } from "../server/xm";
 
@@ -66,3 +67,28 @@ test("a damaged database is moved aside, and the backup and newer sessions take 
 	expect((await run("doctor")).err).not.toContain("damaged");
 	expect((await readdir(join(state, "db"))).filter((name) => name.startsWith("postgres"))).toHaveLength(2);
 }, 60_000);
+
+test("another machine sends its newer sessions again after the restore, once", async () => {
+	const box = join(home, "box"), file = join(box, ".claude", "projects", "p", "box.jsonl"), sent = join(box, ".extra-memory", "ingest-state.json");
+	await Bun.write(file, `${JSON.stringify({ type: "user", uuid: "box", sessionId: "s3", timestamp: ago(1), cwd: "/home/u/proj/x", message: { content: "from the box" } })}\n`);
+	const { size } = Bun.file(file);
+	await Bun.write(sent, JSON.stringify({ [file]: { offset: size, size } }));
+	await Bun.write(join(box, ".extra-memory", "recent.ok"), String(Date.now()));
+
+	const db = await openBuiltIn(join(state, "db"));
+	const server = listen(db, "t", "127.0.0.1", 0);
+	try {
+		const pass = async () => {
+			await rm(join(box, ".extra-memory", "recent.stamp"), { force: true });
+			const proc = Bun.spawn([process.execPath, "client/ingest.ts", "--recent"], { cwd: root, stdout: "pipe", stderr: "pipe",
+				env: { PATH: process.env.PATH!, HOME: box, XM_URL: `http://127.0.0.1:${server.port}`, XM_TOKEN: "t" } });
+			return await new Response(proc.stdout).text();
+		};
+		expect(await pass()).toContain("ingested 1 events");
+		expect((await db`SELECT text FROM xm.events WHERE uuid = 'box'`)).toEqual([{ text: "from the box" }]);
+		expect(await pass()).toContain("ingested 0 events");
+	} finally {
+		await server.stop(true);
+		await db.close();
+	}
+}, 30_000);
