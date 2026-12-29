@@ -10,7 +10,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /health` | None | `{"ok": true}` |
 | `POST /x/ingest` | `events` (at most 2,000), `own` | `inserted`: how many events were new |
 | `POST /x/search` | `query` (its first 2000 characters count), `project`, `machine`, `client`, `kind`, `since`, `until`, `sort` (`recent` or `relevance`), `limit` (1 to 50, default 20) | `results`, each with the 400 characters of text that match best |
-| `GET /x/session` | `id`, `limit` (1 to 1,000, default 200), `offset`, `kind` | `session`, `total`, `offset`, `next_offset` (null on the last page) and `events`. Text is clipped to 600 characters, and `length` is its full length |
+| `GET /x/session` | `id`, `limit` (1 to 1,000, default 200), `offset`, `kind`, `full=true` | `session`, `total`, `offset`, `next_offset` (null on the last page) and `events`. Text is clipped to 600 characters, and `length` is its full length. With `full=true` it is clipped to 50,000, and `limit` is at most 200 |
 | `GET /x/session` | `around`: the `uuid` of an event, `limit` (1 to 1,000, default 21) | The same, with that event in the middle and its text in full, up to 50,000 characters |
 | `DELETE /x/session` | `id` | `deleted` and `events`: how many were removed. The session is never stored again |
 | `DELETE /x/work-state` | `project`, `list`, `dry_run=true` | `entries`: how many were removed, or would be |

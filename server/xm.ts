@@ -318,7 +318,11 @@ async function session(sql: Db, url: URL): Promise<Response> {
 	const id = url.searchParams.get("id")?.trim() || hit?.session_id;
 	if (!id) return json(400, { error: "id or around is required" });
 	if (hit && hit.session_id !== id) throw new BadRequest("around is an event of another session: leave out id");
-	const limit = clampLimit(url.searchParams.get("limit"), around === null ? 200 : 21, 1000);
+	const rawFull = url.searchParams.get("full") ?? "false";
+	if (rawFull !== "true" && rawFull !== "false") throw new BadRequest("full must be true or false");
+	const full = rawFull === "true";
+	// Every text in full: smaller pages, so that one answer stays small enough.
+	const limit = clampLimit(url.searchParams.get("limit"), around === null ? 200 : 21, full ? 200 : 1000);
 	const rawOffset = url.searchParams.get("offset") ?? "0";
 	if (!/^\d{1,9}$/.test(rawOffset)) throw new BadRequest("offset must be a whole number, 0 or more");
 	if (around !== null && Number(rawOffset) > 0) throw new BadRequest("around and offset cannot be combined: to read on, pass id and offset");
@@ -332,7 +336,7 @@ async function session(sql: Db, url: URL): Promise<Response> {
 	const offset = around === null ? Number(rawOffset) : Math.max(0, (await sql`SELECT count(*)::int AS before FROM xm.events e
 		JOIN xm.events a ON a.uuid = ${around} AND a.session_id = e.session_id
 		WHERE e.session_id = ${id} AND (e.ts, length(e.uuid), e.uuid) < (a.ts, length(a.uuid), a.uuid)`)[0].before - Math.floor(limit / 2));
-	const events = await sql`SELECT uuid, ts, kind, tool, left(text, CASE WHEN uuid = ${around} THEN ${FULL}::int ELSE ${CLIPPED}::int END) AS text,
+	const events = await sql`SELECT uuid, ts, kind, tool, left(text, CASE WHEN ${full}::boolean OR uuid = ${around} THEN ${FULL}::int ELSE ${CLIPPED}::int END) AS text,
 			length(text) AS length FROM xm.events
 		WHERE session_id = ${id} AND (${kind}::text IS NULL OR kind = ${kind})
 		ORDER BY ts, length(uuid), uuid LIMIT ${limit} OFFSET ${offset}`;

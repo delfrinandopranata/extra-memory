@@ -1,0 +1,43 @@
+/** `extra-memory session <id> --markdown`: a whole session as a document, with every text in full. */
+import { api, type ClientConfig } from "../client/common";
+import { OldMemoryError } from "./usage";
+
+export interface Entry { ts: string; kind: string; tool: string | null; text: string; length?: number }
+interface Page { session: Record<string, any>; total: number; next_offset: number | null; events: Entry[] }
+
+/** The API returns at most this much of one text. */
+const FULL = 50_000;
+/** An API before 2.22.0 cuts the texts and does not say so. Its lengths count characters, of which some take two units here. */
+export const isCut = (e: Entry) => e.length === undefined || e.text.length < Math.min(e.length, FULL);
+
+/** A fence longer than any run of backticks in the text, so that the text cannot end it. */
+export function fenced(text: string): string {
+	const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+	const fence = "`".repeat(longest + 1);
+	return `${fence}\n${text}\n${fence}`;
+}
+
+const minute = (ts: string) => ts.slice(0, 16).replace("T", " ");
+const TITLES: Record<string, string> = { prompt: "Prompt", reply: "Reply" };
+
+export function render(session: Record<string, any>, events: Entry[]): string {
+	const title = String(session.first_prompt ?? session.session_id).replace(/\s+/g, " ").trim();
+	return [`# ${title.length > 80 ? `${title.slice(0, 80)}…` : title}`, "",
+		`- Project: ${session.project}`, `- Machine: ${session.machine}${session.client ? ` (${session.client})` : ""}`,
+		`- Time: ${minute(session.first_ts)} to ${minute(session.last_ts)} UTC`, `- Session: ${session.session_id}`,
+		...events.flatMap((e) => ["", `## ${TITLES[e.kind] ?? `Tool: ${e.tool ?? "unknown"}`}, ${minute(e.ts)}`, "", e.kind === "tool" ? fenced(e.text) : e.text.trim()])].join("\n");
+}
+
+export async function transcript(config: ClientConfig, id: string, kind?: string): Promise<{ data: unknown; text: string }> {
+	const events: Entry[] = [];
+	let session: Record<string, any> = {};
+	for (let offset: number | null = 0; offset !== null;) {
+		const query = new URLSearchParams({ id, full: "true", limit: "200", offset: String(offset), ...(kind ? { kind } : {}) });
+		const page: Page = await api(config, `/x/session?${query}`, { timeoutMs: 60_000 });
+		if (page.events.some(isCut)) throw new OldMemoryError();
+		session = page.session;
+		events.push(...page.events);
+		offset = page.next_offset;
+	}
+	return { data: { session, events }, text: render(session, events) };
+}

@@ -62,6 +62,8 @@ match. `"a phrase"` and `OR` work too. To leave a word out, put `--` first: `sea
 |---|---|
 | `-n`, `--limit <n>` | 1 to 1000 events, default 200 |
 | `--offset <n>` | Skip this many events, to read a long session in parts |
+| `--kind <kind>` | Only `prompt`, `reply` or `tool` |
+| `--markdown` | The whole session as Markdown, with every text in full. To save it: `session <id> --markdown > session.md` |
 
 ## sessions
 
