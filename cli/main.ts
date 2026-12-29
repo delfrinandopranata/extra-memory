@@ -13,6 +13,7 @@ import { completion } from "./completion";
 import { demo } from "./demo";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
+import { resumeCommand } from "./resume";
 import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
@@ -65,7 +66,7 @@ interface Command {
 
 interface Event { /** Missing in `session` of an API before 2.20.0. */ uuid?: string; ts: string; kind: string; tool: string | null; text: string }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
-interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
+interface Session { session_id: string; project: string; machine: string; client?: string | null; cwd?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
 interface Stats {
 	since: string; totals: { events: number; sessions: number; prompts: number };
 	projects: { project: string; sessions: number; events: number }[];
@@ -173,7 +174,9 @@ export const COMMANDS: Record<string, Command> = {
 			const lines = [`Session ${s.session_id}, project ${s.project}, on ${where(s)}, ${time(s.first_ts)} to ${time(s.last_ts)} UTC`,
 				...data.events.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
 			if (data.next_offset != null) lines.push(`Events ${offset + 1} to ${data.next_offset} of ${data.total}. Read on with --offset ${data.next_offset}`);
-			return { data, text: lines.join("\n") };
+			const resume = resumeCommand(s);
+			if (resume) lines.push(`Go on with this session${s.machine === MACHINE ? "" : ` on ${s.machine}`}: ${resume}`);
+			return { data: { ...data, resume }, text: lines.join("\n") };
 		},
 	},
 	sessions: {
