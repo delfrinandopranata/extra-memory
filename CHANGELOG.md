@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.13.0
+
+### Added
+
+- `doctor` reports sessions of this machine that wait to be stored for more than 10 minutes, and the command that sends
+  them or says what is wrong. The hooks send in the background, so an error there was not visible.
+
 ## 2.12.1
 
 ### Fixed
