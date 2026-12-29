@@ -5,8 +5,8 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { api, projectOf, STATE_DIR, type ClientConfig } from "./common";
-import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { projectOf, STATE_DIR, type ClientConfig } from "./common";
+import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, sendEvents, type XmEvent } from "./events";
 
 export const OUTBOX = join(STATE_DIR, "outbox");
 
@@ -100,10 +100,10 @@ export async function sendOutbox(config: ClientConfig, dir = OUTBOX): Promise<nu
 		const file = join(dir, name);
 		// Another run may have sent this file in the meantime. A half-written one is left for later.
 		const events = await Bun.file(file).json().catch(() => null) as XmEvent[] | null;
-		if (events === null) continue;
-		await api(config, "/x/ingest", { body: { events, own: true } });
+		if (!Array.isArray(events)) continue;
+		const count = await sendEvents(config, events, true);
 		await unlink(file).catch(() => {});
-		sent += events.length;
+		sent += count;
 	}
 	return sent;
 }

@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.12.1
+
+### Fixed
+
+- A session of opencode with more than 2000 messages and tool calls could not be stored, and kept later sessions of
+  Gemini CLI, Cursor and opencode waiting for good. What waits is stored after the update.
+- One event with a wrong date, or a line of more than 32 MB, stopped the rest of its session from being stored.
+
 ## 2.12.0
 
 ### Added

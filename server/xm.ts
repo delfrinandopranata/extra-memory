@@ -4,6 +4,7 @@
  * All routes need `Authorization: Bearer <XM_TOKEN>`.
  */
 import type { Db } from "./db";
+import { type IngestEvent, validEvent } from "./event";
 import { isAutomatic, projectFolder, projectOf } from "./project";
 import { redact } from "./redact";
 import { exportPage, importRows, PARTS, type Part } from "./transfer";
@@ -97,23 +98,6 @@ const json = (status: number, body: unknown) => Response.json(body, { status });
 const clean = (v: unknown) => (typeof v === "string" ? v.replaceAll("\u0000", "").toWellFormed() : v ?? null);
 const clampLimit = (raw: unknown, fallback: number, max: number) =>
 	Math.min(max, Math.max(1, Number.parseInt(String(raw ?? fallback), 10) || fallback));
-
-interface IngestEvent {
-	uuid: string; session_id: string; ts: string; kind: "prompt" | "reply" | "tool";
-	tool?: string | null; text: string; project: string; cwd?: string | null; machine: string; account?: string | null; client?: string | null;
-}
-
-function validEvent(e: IngestEvent): boolean {
-	return typeof e?.uuid === "string" && e.uuid.length > 0 && e.uuid.length <= 100
-		&& typeof e.session_id === "string" && e.session_id.length > 0
-		&& typeof e.ts === "string" && Number.isFinite(Date.parse(e.ts))
-		&& ["prompt", "reply", "tool"].includes(e.kind)
-		&& typeof e.text === "string" && typeof e.project === "string" && e.project.length > 0
-		&& typeof e.machine === "string" && e.machine.length > 0
-		&& [e.tool, e.cwd].every((v) => v === undefined || v === null || typeof v === "string")
-		&& (e.account === undefined || e.account === null || (typeof e.account === "string" && e.account.length <= 320))
-		&& (e.client === undefined || e.client === null || (typeof e.client === "string" && e.client.length <= 100));
-}
 
 async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const events = body.events as IngestEvent[] | undefined;

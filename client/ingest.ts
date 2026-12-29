@@ -10,15 +10,14 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { codexEvents, codexMeta, codexSessions, isCodexFile } from "./codex";
-import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./common";
+import { loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./common";
 import { copilotEvents, copilotMeta, copilotSessions, isCopilotFile } from "./copilot";
-import { clip, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { clip, MAX_PROMPT, MAX_REPLY, MAX_TOOL, sendEvents, type XmEvent } from "./events";
 import { sendOutbox } from "./outbox";
 
 const PROJECTS = join(homedir(), ".claude", "projects");
 const STATE_FILE = join(STATE_DIR, "ingest-state.json");
 const CHUNK_BYTES = 32 * 1024 * 1024;
-const BATCH = 1000;
 
 type Block = { type?: string; text?: string; name?: string; input?: unknown };
 interface Line {
@@ -118,14 +117,15 @@ export async function ingestFile(config: ClientConfig, path: string, state: Stat
 	if (size < offset) offset = 0; // file was rewritten
 	const parse = await readerOf(path);
 	if (parse === null) return 0;
-	let sent = 0;
+	let sent = 0, length = CHUNK_BYTES;
 	while (offset < size) {
 		// Offsets are counted in raw bytes: decoding first would shift them on invalid UTF-8 (each bad byte becomes 3).
-		const chunk = await Bun.file(path).slice(offset, Math.min(size, offset + CHUNK_BYTES)).bytes();
+		const chunk = await Bun.file(path).slice(offset, Math.min(size, offset + length)).bytes();
 		const end = chunk.lastIndexOf(0x0a);
 		if (end < 0) {
-			if (offset + CHUNK_BYTES < size) throw new Error(`${path}: line longer than ${CHUNK_BYTES} bytes at ${offset}`);
-			break; // trailing partial line: wait for the writer
+			if (offset + length >= size) break; // trailing partial line: wait for the writer
+			length *= 2; // a line with large pictures
+			continue;
 		}
 		const complete = new TextDecoder().decode(chunk.subarray(0, end + 1));
 		const events: XmEvent[] = [];
@@ -133,11 +133,9 @@ export async function ingestFile(config: ClientConfig, path: string, state: Stat
 			if (!raw.trim()) continue;
 			try { events.push(...parse(raw).map((e) => (own ? { ...e, account } : e))); } catch { /* corrupt line: skip, never block the file */ }
 		}
-		for (let i = 0; i < events.length; i += BATCH) {
-			await api(config, "/x/ingest", { body: { events: events.slice(i, i + BATCH), own }, timeoutMs: 120_000 });
-		}
-		sent += events.length;
+		sent += await sendEvents(config, events, own);
 		offset += end + 1;
+		length = CHUNK_BYTES;
 		state[path] = { offset, size };
 	}
 	return sent;

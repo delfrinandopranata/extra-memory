@@ -19,6 +19,7 @@
 | `mcp/server.ts` | MCP server, without dependencies |
 | `server/main.ts` | API server and its token check |
 | `server/xm.ts` | Memory API and the `xm` tables |
+| `server/event.ts` | What one stored event must look like |
 | `server/project.ts` | Which project a folder belongs to |
 | `server/db.ts` | Opens the built-in database or a Postgres server |
 | `server/transfer.ts` | Export, import and the daily backup |
