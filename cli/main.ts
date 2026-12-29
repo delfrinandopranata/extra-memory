@@ -56,7 +56,7 @@ interface Command {
 	run: (config: ClientConfig, args: string[], values: Values) => Promise<{ data: unknown; text: string }>;
 }
 
-interface Event { ts: string; kind: string; tool: string | null; text: string }
+interface Event { /** Missing in `session` of an API before 2.20.0. */ uuid?: string; ts: string; kind: string; tool: string | null; text: string }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
 interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
 interface Stats {
@@ -120,8 +120,21 @@ export const COMMANDS: Record<string, Command> = {
 					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined } });
 			const text = data.results.length === 0
 				? `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
-				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}`).join("\n");
+				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
 			return { data, text };
+		},
+	},
+	show: {
+		summary: "Show one found event in full, with what came before and after it",
+		usage: "show <event>",
+		examples: ["show 7d3f0c52-6c0b-4a57-9f0e-2f4f3c1f7a10:0", "show <event> --limit 1   (only the event)"],
+		flags: { limit: "How many events, 1 to 1000 (default 9)" },
+		args: [1, 1],
+		async run(config, [event], values) {
+			const data = await api<{ session: Session; events: Event[] }>(config, `/x/session?${queryOf({ around: event, limit: limitOf(values, 9, 1000) })}`, { timeoutMs: TIMEOUT_MS });
+			const s = data.session;
+			return { data, text: [`Session ${s.session_id}, project ${s.project}, on ${where(s)}`,
+				...data.events.map((e) => (e.uuid === event ? `\n${time(e.ts)}  ${what(e)}  event ${e.uuid}\n${e.text}\n` : `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`))].join("\n") };
 		},
 	},
 	session: {
@@ -419,8 +432,9 @@ function explain(error: unknown, config?: ClientConfig, stopped: string | null =
 	const message = error instanceof Error ? error.message : String(error);
 	if (!config) return `Cannot read the client config (${message}).\nCreate ${STATE_DIR}/client.json with "url" and "token", or set XM_URL and XM_TOKEN.`;
 	if (/ 401: /.test(message)) return `The memory API refused the token.\nCheck that "token" in ${STATE_DIR}/client.json equals XM_TOKEN on the host.`;
+	if (message.includes('404: {"error":"event not found"}')) return "No event has that id.\nFind ids with: extra-memory search <words>";
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
-	if (message.includes('404: {"error":"not found"}')) return "The memory is older than this command. On the host, run: extra-memory update";
+	if (message.includes('404: {"error":"not found"}') || message.includes('400: {"error":"id is required"}')) return "The memory is older than this command. On the host, run: extra-memory update";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
 	if (error instanceof FileError) return message;
 	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;

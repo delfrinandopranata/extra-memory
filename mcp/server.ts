@@ -19,7 +19,7 @@ const UNTIL = { ...str, description: "Before this time, same formats as since" }
 const TOOLS = [
 	{
 		name: "search",
-		description: "Full-text search over past AI sessions on every machine and in every AI tool (prompts, replies, tool calls). Newest first unless sort is relevance. Any part of a file path matches. Then open a hit with `session`.",
+		description: "Full-text search over past AI sessions on every machine and in every AI tool (prompts, replies, tool calls). Newest first unless sort is relevance. Any part of a file path matches. A hit shows at most 400 characters: open it with `session`, passing its uuid as `around`.",
 		inputSchema: { type: "object", required: ["query"], properties: {
 			query: { ...str, description: "Words or a phrase; supports \"quotes\", OR, -exclude" },
 			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
@@ -30,10 +30,11 @@ const TOOLS = [
 	},
 	{
 		name: "session",
-		description: "One past session in order: its prompts, replies and tool calls (text clipped). A long session comes in pages: pass next_offset back as offset.",
-		inputSchema: { type: "object", required: ["id"], properties: {
-			id: str,
-			limit: { type: "number", description: "max events, 1-1000, default 200" },
+		description: "One past session in order: its prompts, replies and tool calls, each cut to 600 characters (`length` is the full length). Pass `around` for one event in full, with the events before and after it, or `id` for the session from its start. A long session comes in pages: pass id and next_offset as offset.",
+		inputSchema: { type: "object", properties: {
+			id: { ...str, description: "session_id. Not needed with around" },
+			around: { ...str, description: "uuid of an event, from `search` or `session`. Not together with offset or kind" },
+			limit: { type: "number", description: "max events, 1-1000, default 200, or 21 with around" },
 			offset: { type: "number", description: "skip this many events, default 0" },
 			kind: { type: "string", enum: ["prompt", "reply", "tool"], description: "only these events" },
 		} },
@@ -123,8 +124,8 @@ async function callTool(config: ClientConfig, name: string, args: Args): Promise
 			return api(config, "/x/search", { body: { query, ...projectFilter(args), kind, limit, machine, client, since, until, sort } });
 		}
 		case "session": {
-			const { id, limit, offset, kind } = args;
-			return api(config, `/x/session?${queryOf({ id, limit, offset, kind })}`);
+			const { id, around, limit, offset, kind } = args;
+			return api(config, `/x/session?${queryOf({ id, around, limit, offset, kind })}`);
 		}
 		case "sessions": {
 			const { machine, client, since, until, limit } = args;

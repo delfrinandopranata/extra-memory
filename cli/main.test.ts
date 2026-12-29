@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { version } from "../package.json";
 import { COMMANDS, suggest } from "./main";
 
-const HIT = { session_id: "s1", ts: "2026-01-01T10:20:00.000Z", kind: "tool", tool: "Bash", text: "ssh  tunnel", project: "p", machine: "mac" };
+const HIT = { uuid: "e:1", session_id: "s1", ts: "2026-01-01T10:20:00.000Z", kind: "tool", tool: "Bash", text: "ssh  tunnel", project: "p", machine: "mac" };
 const requests: { path: string; body: any }[] = [];
 const server = Bun.serve({ port: 0, async fetch(req) {
 	const { pathname, search } = new URL(req.url);
@@ -18,6 +18,9 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 	}
 	if (pathname === "/x/sessions" && !search.includes("since")) return Response.json({ sessions: [{ ...HIT, last_ts: HIT.ts }] });
 	if (pathname === "/x/sessions") return Response.json({ error: "since must be like 7d" }, { status: 400 });
+	if (pathname === "/x/session" && search.includes("around=e%3A1")) return Response.json({ session: HIT, events: [{ ...HIT, uuid: "e:0", text: "a\nb" }, { ...HIT, text: "line 1\nline 2" }] });
+	if (pathname === "/x/session" && search.includes("around=old")) return Response.json({ error: "id is required" }, { status: 400 });
+	if (pathname === "/x/session" && search.includes("around")) return Response.json({ error: "event not found" }, { status: 404 });
 	if (pathname === "/x/session") return Response.json({ error: "session not found" }, { status: 404 });
 	return Response.json({ ok: true });
 } });
@@ -83,8 +86,13 @@ describe("output", () => {
 	test("text for people, without escape codes", async () => {
 		const { out, code } = await cli(["search", "tunnel", "timeout", "-p", "*"]);
 		expect(code).toBe(0);
-		expect(out).toBe("2026-01-01 10:20  mac  p  tool:Bash\n  ssh tunnel\n  session s1\n");
+		expect(out).toBe("2026-01-01 10:20  mac  p  tool:Bash\n  ssh tunnel\n  session s1\n  event e:1\n");
 		expect(requests.at(-1)?.body).toEqual({ query: "tunnel timeout", limit: 20 });
+	});
+	test("show prints the event in full and the ones around it on one line", async () => {
+		const { out } = await cli(["show", "e:1", "--limit", "3"]);
+		expect(requests.at(-1)?.path).toBe("/x/session?around=e%3A1&limit=3");
+		expect(out).toBe("Session s1, project p, on mac\n2026-01-01 10:20  tool:Bash  a b\n\n2026-01-01 10:20  tool:Bash  event e:1\nline 1\nline 2\n\n");
 	});
 	test("--json is the API's answer", async () => { expect(JSON.parse((await cli(["search", "tunnel", "--json"])).out)).toEqual({ results: [HIT] }); });
 });
@@ -92,6 +100,8 @@ describe("output", () => {
 describe("failures exit 1 and say what to do", () => {
 	test("wrong token", async () => { expect(await cli(["doctor"], { XM_TOKEN: "bad" })).toMatchObject({ code: 1, out: "", err: expect.stringContaining("refused the token") }); });
 	test("unknown session", async () => { expect(await cli(["session", "nope"])).toMatchObject({ code: 1, err: expect.stringContaining("No session has that id") }); });
+	test("unknown event", async () => { expect(await cli(["show", "nope"])).toMatchObject({ code: 1, err: expect.stringContaining("No event has that id") }); });
+	test("show on an API that does not know it", async () => { expect(await cli(["show", "old"])).toMatchObject({ code: 1, err: expect.stringContaining("older than this command") }); });
 	test("an API without this route", async () => { expect(await cli(["projects"])).toMatchObject({ code: 1, err: expect.stringContaining("older than this command") }); });
 	test("API down", async () => { expect(await cli(["doctor"], { XM_URL: "http://127.0.0.1:1" })).toMatchObject({ code: 1, err: expect.stringContaining("Cannot reach") }); });
 	test("no config", async () => { expect(await cli(["doctor"], { XM_URL: "", XM_TOKEN: "", HOME: "/nonexistent" })).toMatchObject({ code: 1, err: expect.stringContaining("client.json") }); });

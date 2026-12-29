@@ -63,6 +63,24 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call(`/x/stats?project=${mine}`)).body.clients).toEqual([{ client: "codex", sessions: 1, events: 1 }, { client: "cursor", sessions: 1, events: 1 }]);
 	});
 
+	test("around gives one event in full, in the middle of its session", async () => {
+		const long = `start ${"x".repeat(5000)} end`, ts = "2026-04-01T10:00:00Z", id = `around-${run}`;
+		// Blocks of one time: block 10 comes after block 9, not after block 1.
+		const blocks = Array.from({ length: 12 }, (_, n) => event(0, { uuid: `${id}:${n}`, session_id: id, ts, text: n === 10 ? long : `block${n}` }));
+		await call("/x/ingest", { events: [...blocks, event(0, { uuid: `${id}-next`, session_id: id, ts: "2026-04-01T10:01:00Z", text: long })] });
+		const page = async (query: string) => (await call(`/x/session?${query}`)).body;
+		const middle = await page(`around=${id}:10&limit=3`);
+		expect(middle).toMatchObject({ session: { session_id: id }, total: 13, offset: 9, next_offset: 12, events: [{ text: "block9" }, { uuid: `${id}:10`, text: long, length: long.length }, { text: "block11" }] });
+		const last = await page(`around=${id}:11`);
+		expect(last).toMatchObject({ offset: 1, next_offset: null });
+		expect(last.events.at(-1)).toMatchObject({ uuid: `${id}-next`, length: long.length });
+		expect(last.events.at(-1).text).toHaveLength(600);
+		expect((await page(`id=${id}&around=${id}:0&limit=2`)).events).toMatchObject([{ text: "block0" }, { text: "block1" }]);
+		expect((await page(`around=${id}:5&limit=1`)).events).toMatchObject([{ text: "block5" }]);
+		expect((await call("/x/session?around=nope")).status).toBe(404);
+		for (const wrong of ["", `?around=${id}:1&offset=5`, `?around=${id}:1&kind=reply`, `?around=${id}:1&id=s-${run}`]) expect((await call(`/x/session${wrong}`)).status).toBe(400);
+	});
+
 	test("recap gives one entry per day and session, with days of the given time zone", async () => {
 		const mine = `${project}-recap`, at = (n: number, ts: string, over = {}) => event(n, { project: mine, session_id: `recap-${run}`, ts, ...over });
 		await call("/x/ingest", { events: [at(201, "2026-03-01T10:00:00Z", { text: "one" }), at(202, "2026-03-01T16:00:00Z", { kind: "reply", text: "early" }),

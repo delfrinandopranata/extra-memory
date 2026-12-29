@@ -303,25 +303,41 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 	return json(200, { project, results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
 }
 
-/** One session's events, a page at a time. next_offset is null on the last page. */
+const CLIPPED = 600;
+/** Longer than any text that the clients send. Only an import can hold a longer one. */
+const FULL = 50_000;
+
+/**
+ * One session's events, a page at a time. next_offset is null on the last page. `around` names an event instead of the
+ * session: the page then lies around that event, whose text is not clipped.
+ */
 async function session(sql: Db, url: URL): Promise<Response> {
-	const id = url.searchParams.get("id")?.trim();
-	if (!id) return json(400, { error: "id is required" });
-	const limit = clampLimit(url.searchParams.get("limit"), 200, 1000);
+	const around = url.searchParams.get("around")?.trim() || null;
+	const [hit] = around === null ? [] : await sql`SELECT session_id FROM xm.events WHERE uuid = ${around}`;
+	if (around !== null && !hit) return json(404, { error: "event not found" });
+	const id = url.searchParams.get("id")?.trim() || hit?.session_id;
+	if (!id) return json(400, { error: "id or around is required" });
+	if (hit && hit.session_id !== id) throw new BadRequest("around is an event of another session: leave out id");
+	const limit = clampLimit(url.searchParams.get("limit"), around === null ? 200 : 21, 1000);
 	const rawOffset = url.searchParams.get("offset") ?? "0";
 	if (!/^\d{1,9}$/.test(rawOffset)) throw new BadRequest("offset must be a whole number, 0 or more");
-	const offset = Number(rawOffset);
+	if (around !== null && Number(rawOffset) > 0) throw new BadRequest("around and offset cannot be combined: to read on, pass id and offset");
 	const kind = kindOf(url.searchParams.get("kind"));
+	if (around !== null && kind !== null) throw new BadRequest("around and kind cannot be combined");
 	const [meta] = await sql`SELECT * FROM xm.sessions WHERE session_id = ${id}`;
 	if (!meta) return json(404, { error: "session not found" });
 	const [{ total }] = await sql`SELECT count(*)::int AS total FROM xm.events
 		WHERE session_id = ${id} AND (${kind}::text IS NULL OR kind = ${kind})`;
 	// Blocks of one reply share a time and differ by ":<n>": length first keeps :2 before :10.
-	const events = await sql`SELECT ts, kind, tool, left(text, 600) AS text FROM xm.events
+	const offset = around === null ? Number(rawOffset) : Math.max(0, (await sql`SELECT count(*)::int AS before FROM xm.events e
+		JOIN xm.events a ON a.uuid = ${around} AND a.session_id = e.session_id
+		WHERE e.session_id = ${id} AND (e.ts, length(e.uuid), e.uuid) < (a.ts, length(a.uuid), a.uuid)`)[0].before - Math.floor(limit / 2));
+	const events = await sql`SELECT uuid, ts, kind, tool, left(text, CASE WHEN uuid = ${around} THEN ${FULL}::int ELSE ${CLIPPED}::int END) AS text,
+			length(text) AS length FROM xm.events
 		WHERE session_id = ${id} AND (${kind}::text IS NULL OR kind = ${kind})
 		ORDER BY ts, length(uuid), uuid LIMIT ${limit} OFFSET ${offset}`;
 	const end = offset + events.length;
-	return json(200, { session: meta, total, next_offset: events.length > 0 && end < total ? end : null, events });
+	return json(200, { session: meta, total, offset, next_offset: events.length > 0 && end < total ? end : null, events });
 }
 
 /** Removes a session for good, and remembers its id so that a later ingest of its transcript stores nothing. */

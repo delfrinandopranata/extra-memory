@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.20.0
+
+### Added
+
+- A found prompt, reply or tool call can be read in full, with what came before and after it: `extra-memory show <event>`,
+  and `around` in the MCP tool `session`. Before, at most 600 characters of it could be seen. `search` prints the event ids.
+- What a prompt recalls names the event as well as the session, so an AI tool can open exactly that part.
+
 ## 2.19.1
 
 ### Fixed

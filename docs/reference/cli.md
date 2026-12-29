@@ -46,6 +46,14 @@ match. `"a phrase"` and `OR` work too. To leave a word out, put `--` first: `sea
 | `--relevance` | Best match first, not newest first |
 | `-n`, `--limit <n>` | 1 to 50 results, default 20 |
 
+## show
+
+`extra-memory show <event>` shows one event in full, with what came before and after it. `search` prints the event ids.
+
+| Flag | Meaning |
+|---|---|
+| `-n`, `--limit <n>` | 1 to 1000 events, default 9. With 1, only the event itself |
+
 ## session
 
 `extra-memory session <id>` shows one session in order.

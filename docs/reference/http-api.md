@@ -10,7 +10,8 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /health` | None | `{"ok": true}` |
 | `POST /x/ingest` | `events` (at most 2,000), `own` | `inserted`: how many events were new |
 | `POST /x/search` | `query` (its first 2000 characters count), `project`, `machine`, `client`, `kind`, `since`, `until`, `sort` (`recent` or `relevance`), `limit` (1 to 50, default 20) | `results`, each with the 400 characters of text that match best |
-| `GET /x/session` | `id`, `limit` (1 to 1,000, default 200), `offset`, `kind` | `session`, `total`, `next_offset` (null on the last page) and `events`, text clipped to 600 characters |
+| `GET /x/session` | `id`, `limit` (1 to 1,000, default 200), `offset`, `kind` | `session`, `total`, `offset`, `next_offset` (null on the last page) and `events`. Text is clipped to 600 characters, and `length` is its full length |
+| `GET /x/session` | `around`: the `uuid` of an event, `limit` (1 to 1,000, default 21) | The same, with that event in the middle and its text in full, up to 50,000 characters |
 | `DELETE /x/session` | `id` | `deleted` and `events`: how many were removed. The session is never stored again |
 | `POST /x/redact` | `dry_run` (default true), `after` | `scanned`, `events` and `list_entries` with secrets, and `next`: pass it as `after` until it is null |
 | `GET /x/sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100, default 20) | `sessions`, newest first |
@@ -35,7 +36,7 @@ Times and search syntax are the same as in the [MCP tools](mcp-tools.md). Releva
 |---|---|
 | 400 | The request is not valid |
 | 401 | The token is missing or wrong |
-| 404 | Unknown route or session |
+| 404 | Unknown route, session or event |
 | 503 | The API could not do it now, for example because the database is down |
 
 ## Events

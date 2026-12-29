@@ -1,6 +1,6 @@
 /** Per-prompt recall: turn a prompt into a search, keep only hits that share several of its distinctive words. */
 
-export interface SearchHit { session_id: string; ts: string; kind: string; tool: string | null; text: string; machine: string;
+export interface SearchHit { uuid: string; session_id: string; ts: string; kind: string; tool: string | null; text: string; machine: string;
 	/** How many of the prompt's words the query that found this hit required. */
 	matched?: number }
 
@@ -56,9 +56,9 @@ export function renderRecall(hits: SearchHit[], words: string[]): string {
 	const lines = [`# extra-memory: past work matching ${words.slice(0, 4).join(", ")} (UTC)`];
 	for (const h of hits) {
 		const what = h.tool ? `${h.kind}:${h.tool}` : h.kind;
-		lines.push(`- ${h.ts.slice(0, 16).replace("T", " ")} [${h.machine}] ${what}: ${h.text.replace(/\s+/g, " ").trim().slice(0, 220)}`);
-		lines.push(`  session ${h.session_id}`);
+		lines.push(`- ${h.ts.slice(0, 16).replace("T", " ")} [${h.machine}] ${what}: ${h.text.replace(/\s+/g, " ").trim().slice(0, 200)}`);
+		lines.push(`  session ${h.session_id}, event ${h.uuid}`);
 	}
-	lines.push("Check these before investigating from scratch: the extra-memory tool session replays one by its id.");
+	lines.push("Check these before investigating from scratch: the extra-memory tool session, with around set to an event id, shows that event in full and what followed.");
 	return lines.join("\n").slice(0, MAX_RECALL);
 }
