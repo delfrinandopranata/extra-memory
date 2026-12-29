@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { version } from "../package.json";
 import { api, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
 import { checkBackups } from "./backups";
+import { checkWaiting } from "./waiting";
 import { demo } from "./demo";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
@@ -355,11 +356,13 @@ export const COMMANDS: Record<string, Command> = {
 			const lines = [`OK: memory API at ${config.url} answers and accepts this machine's token.`];
 			if (found.length > 0) lines.push(`AI tools found here: ${found.map((name) => CLIENTS[name].label).join(", ")}.`);
 			if (last) lines.push(`OK: the newest session stored from this machine (${MACHINE}) is from ${time(last)} UTC.`);
+			const waiting = await checkWaiting();
+			problems.push(...waiting.problems);
 			const backups = await checkBackups();
 			if (backups?.ok) lines.push(`OK: ${backups.ok}`);
 			// A memory without sessions has nothing to back up yet.
 			if (backups?.problem && last) problems.push(backups.problem);
-			return { data: { ok: true, url: config.url, clients: found, last_session: last, last_backup: backups?.newest ? new Date(backups.newest.time).toISOString() : null, problems }, text: [...lines, ...problems.map((p) => `Problem: ${p}`)].join("\n") };
+			return { data: { ok: true, url: config.url, clients: found, last_session: last, waiting_turns: waiting.turns, last_backup: backups?.newest ? new Date(backups.newest.time).toISOString() : null, problems }, text: [...lines, ...problems.map((p) => `Problem: ${p}`)].join("\n") };
 		},
 	},
 };

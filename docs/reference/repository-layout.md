@@ -10,6 +10,7 @@
 | `client/copilot.ts` | Reads the session files of Copilot CLI |
 | `client/opencode.ts` | Plugin of opencode |
 | `cli/backups.ts` | Finds the newest backup, for `doctor` |
+| `cli/waiting.ts` | Finds sessions that are not stored yet, for `doctor` |
 | `cli/recap.ts` | What was done on each day, as Markdown |
 | `cli/demo.ts` | The demo, in a temporary database |
 | `client/outbox.ts` | Keeps turns of Gemini CLI, Cursor and opencode until they are sent |
