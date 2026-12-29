@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.15.1
+
+### Fixed
+
+- The built-in database kept a log of every write while the service ran, so its folder kept growing. The log is now
+  brought back to at most about 130 MB. One that is already larger shrinks by about 1 GB per hour after the update.
+- `stats` over a long time is up to 8 times faster: half a second instead of 4 seconds with a million events.
+
 ## 2.15.0
 
 ### Added

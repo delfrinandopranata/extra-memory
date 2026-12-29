@@ -9,6 +9,19 @@ export interface Db extends Query { begin<T>(run: (tx: Query) => Promise<T>): Pr
 
 export const connect = (url: string): Db => new SQL(url) as unknown as Db;
 
+const MB = 1024 * 1024;
+
+/**
+ * Keeps the write-ahead log of the built-in database small. A Postgres server has a background process for that; the built-in
+ * one has none, so its log would grow with every write. A log that is too long already loses about 16 MB at each call.
+ */
+export async function trimLog(sql: Query): Promise<void> {
+	const [log] = await sql`SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(), redo_lsn)::float8 AS unsaved,
+		(SELECT count(*)::int FROM pg_ls_waldir()) AS files FROM pg_control_checkpoint()`;
+	if (log.files > 8) await sql`SELECT pg_switch_wal()`; // uses up one of the files that were made in advance
+	if (log.files > 8 || log.unsaved > 32 * MB) await sql.unsafe("CHECKPOINT");
+}
+
 /**
  * Opens the built-in database in a folder. Two processes on one folder would destroy it, so an SQLite file beside the
  * data holds a lock: the system releases it when the process ends, however it ends.
@@ -21,14 +34,17 @@ export async function openBuiltIn(dir: string): Promise<Db> {
 		throw new Error(`the memory in ${dir} is already in use by another process`);
 	}
 	const { PGlite } = await import("@electric-sql/pglite"); // only here: a Postgres server does not need it
-	const pg = await PGlite.create(join(dir, "postgres"));
+	const pg = await PGlite.create(join(dir, "postgres"), { startParams: [...PGlite.defaultStartParams, "-c", "max_wal_size=64MB", "-c", "min_wal_size=32MB"] });
 	type Runner = { query: (text: string, values: unknown[]) => Promise<{ rows: unknown[] }>; exec: (text: string) => Promise<unknown> };
 	const query = (runner: Runner): Query => Object.assign(
 		async (strings: TemplateStringsArray, ...values: unknown[]) =>
 			(await runner.query(strings.reduce((text, part, i) => `${text}$${i}${part}`), values)).rows,
 		{ unsafe: (text: string) => runner.exec(text) });
-	return Object.assign(query(pg), {
+	const sql = query(pg);
+	const trimming = setInterval(() => trimLog(sql).catch((error) => console.error("trimming the database log failed:", error)), 60_000);
+	trimming.unref();
+	return Object.assign(sql, {
 		begin: <T>(run: (tx: Query) => Promise<T>) => pg.transaction((tx) => run(query(tx))) as Promise<T>,
-		close: async () => { await pg.close(); lock.close(); },
+		close: async () => { clearInterval(trimming); await pg.close(); lock.close(); },
 	});
 }
