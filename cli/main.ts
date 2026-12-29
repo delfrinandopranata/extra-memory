@@ -12,7 +12,8 @@ import { checkWaiting } from "./waiting";
 import { demo } from "./demo";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
-import { UsageError } from "./usage";
+import { transcript } from "./transcript";
+import { OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
 import { projects } from "./projects";
 import { remove } from "./remove";
@@ -37,6 +38,7 @@ const OPTIONS = {
 	since: { type: "string" },
 	until: { type: "string" },
 	relevance: { type: "boolean" },
+	markdown: { type: "boolean" },
 	offset: { type: "string" },
 	"dry-run": { type: "boolean" },
 	force: { type: "boolean", short: "f" },
@@ -87,6 +89,11 @@ const oneLine = (s: string | null, n: number) => {
 const where = (s: { machine: string; client?: string | null }) => (s.client ? `${s.machine} (${s.client})` : s.machine);
 const what = (e: Event) => (e.tool ? `${e.kind}:${e.tool}` : e.kind);
 
+function kindOf(values: Values): string | undefined {
+	if (values.kind !== undefined && !["prompt", "reply", "tool"].includes(values.kind)) throw new UsageError(`--kind must be prompt, reply or tool, not "${values.kind}"`);
+	return values.kind;
+}
+
 function limitOf(values: Values, fallback: number, max: number): number {
 	if (values.limit === undefined) return fallback;
 	const n = Number(values.limit);
@@ -112,12 +119,9 @@ export const COMMANDS: Record<string, Command> = {
 		flags: { project: `${PROJECT_HELP}; '*' searches every project`, kind: "Only prompt, reply or tool", ...RANGE_FLAGS, relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
 		args: [1, Infinity],
 		async run(config, args, values) {
-			if (values.kind !== undefined && !["prompt", "reply", "tool"].includes(values.kind)) {
-				throw new UsageError(`--kind must be prompt, reply or tool, not "${values.kind}"`);
-			}
 			const limit = limitOf(values, 20, 50);
 			const data = await api<{ project?: string | null; results: Hit[] }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
-				body: { query: args.join(" "), ...projectFilter(values), kind: values.kind, limit,
+				body: { query: args.join(" "), ...projectFilter(values), kind: kindOf(values), limit,
 					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined } });
 			const text = data.results.length === 0
 				? `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
@@ -141,14 +145,19 @@ export const COMMANDS: Record<string, Command> = {
 	session: {
 		summary: "Show one past session in order",
 		usage: "session <id>",
-		examples: ["session 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "session <id> --limit 1000 --json"],
-		flags: { limit: "How many events, 1 to 1000 (default 200)", offset: "Skip this many events (default 0)" },
+		examples: ["session 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "session <id> --kind prompt", "session <id> --markdown > session.md"],
+		flags: { markdown: "Print the whole session as Markdown, with every text in full", kind: "Only prompt, reply or tool", limit: "How many events, 1 to 1000 (default 200)", offset: "Skip this many events (default 0)" },
 		args: [1, 1],
 		async run(config, [id], values) {
+			const kind = kindOf(values);
+			if (values.markdown) {
+				if (values.limit !== undefined || values.offset !== undefined) throw new UsageError("--markdown prints the whole session, so --limit and --offset do not apply");
+				return transcript(config, id, kind);
+			}
 			const limit = limitOf(values, 200, 1000);
 			const offset = Number(values.offset ?? 0);
 			if (!Number.isInteger(offset) || offset < 0) throw new UsageError(`--offset must be a whole number, 0 or more, not "${values.offset}"`);
-			const data = await api<{ session: Session; total: number; next_offset: number | null; events: Event[] }>(config, `/x/session?${queryOf({ id, limit, offset })}`, { timeoutMs: TIMEOUT_MS });
+			const data = await api<{ session: Session; total: number; next_offset: number | null; events: Event[] }>(config, `/x/session?${queryOf({ id, limit, offset, kind })}`, { timeoutMs: TIMEOUT_MS });
 			const s = data.session;
 			const lines = [`Session ${s.session_id}, project ${s.project}, on ${where(s)}, ${time(s.first_ts)} to ${time(s.last_ts)} UTC`,
 				...data.events.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
@@ -433,7 +442,7 @@ function explain(error: unknown, config?: ClientConfig, stopped: string | null =
 	if (message.includes('404: {"error":"list not found"}')) return "This project has no list with that name.\nFind names with: extra-memory lists --all";
 	if (message.includes('404: {"error":"project not found"}')) return "Nothing is stored for a project with that name.\nFind names with: extra-memory projects";
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
-	if (message.includes('404: {"error":"not found"}') || message.includes('400: {"error":"id is required"}')) return "The memory is older than this command. On the host, run: extra-memory update";
+	if (error instanceof OldMemoryError || message.includes('404: {"error":"not found"}') || message.includes('400: {"error":"id is required"}')) return "The memory is older than this command. On the host, run: extra-memory update";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
 	if (error instanceof FileError || error instanceof ListError) return message;
 	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;

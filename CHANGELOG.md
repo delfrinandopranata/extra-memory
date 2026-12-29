@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.22.0
+
+### Added
+
+- `extra-memory session <id> --markdown` prints a whole session as a document, with every prompt, reply and tool call as it
+  is stored, to keep or to share. `--kind` shows only the prompts, replies or tool calls.
+
 ## 2.21.0
 
 ### Added

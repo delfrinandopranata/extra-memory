@@ -71,6 +71,9 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		const page = async (query: string) => (await call(`/x/session?${query}`)).body;
 		const middle = await page(`around=${id}:10&limit=3`);
 		expect(middle).toMatchObject({ session: { session_id: id }, total: 13, offset: 9, next_offset: 12, events: [{ text: "block9" }, { uuid: `${id}:10`, text: long, length: long.length }, { text: "block11" }] });
+		const all = await page(`id=${id}&full=true&limit=1000`);
+		expect([all.events[10].text, all.events[12].text]).toEqual([long, long]);
+		expect((await call(`/x/session?id=${id}&full=yes`)).status).toBe(400);
 		const last = await page(`around=${id}:11`);
 		expect(last).toMatchObject({ offset: 1, next_offset: null });
 		expect(last.events.at(-1)).toMatchObject({ uuid: `${id}-next`, length: long.length });
