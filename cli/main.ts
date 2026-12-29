@@ -15,7 +15,7 @@ import { CLIENTS, install, missingHooks } from "./install";
 import { UsageError } from "./usage";
 import { projects } from "./projects";
 import { recap } from "./recap";
-import { removeSetup, serve, setup } from "./service";
+import { removeSetup, serve, setup, whyStopped } from "./service";
 import { update } from "./update";
 
 const DOCS = "https://github.com/delfrinandopranata/extra-memory/blob/main/docs/reference/cli.md";
@@ -414,7 +414,7 @@ export function suggest(input: string): string | null {
 }
 
 /** Turns an expected failure into what happened plus what to do next. */
-function explain(error: unknown, config?: ClientConfig): string {
+function explain(error: unknown, config?: ClientConfig, stopped: string | null = null): string {
 	const message = error instanceof Error ? error.message : String(error);
 	if (!config) return `Cannot read the client config (${message}).\nCreate ${STATE_DIR}/client.json with "url" and "token", or set XM_URL and XM_TOKEN.`;
 	if (/ 401: /.test(message)) return `The memory API refused the token.\nCheck that "token" in ${STATE_DIR}/client.json equals XM_TOKEN on the host.`;
@@ -424,6 +424,7 @@ function explain(error: unknown, config?: ClientConfig): string {
 	if (error instanceof FileError) return message;
 	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;
 	if (/^\/\S* \d{3}: /.test(message)) return `The memory API answered with an error: ${message}\nSee its log on the host: docs/how-to/fix-problems.md`;
+	if (stopped) return `Cannot reach the memory API at ${config.url}. The memory on this machine does not run.\n${stopped}`;
 	return `Cannot reach the memory API at ${config.url} (${message}).\nIs the memory running? See docs/how-to/fix-problems.md. On a box, check that the host is awake and its tunnel is up.`;
 }
 
@@ -474,7 +475,7 @@ export async function main(argv: string[]): Promise<number> {
 			console.error(`${error.message}\nRun 'extra-memory --help' for usage.`);
 			return 2;
 		}
-		console.error(explain(error, config));
+		console.error(explain(error, config, await whyStopped()));
 		return 1;
 	}
 }

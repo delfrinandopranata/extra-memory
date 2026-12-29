@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.17.0
+
+### Added
+
+- When the memory on this machine stopped with an error, `doctor` and every other command say which one and when. Before,
+  they only said that the memory cannot be reached, and the reason was in a log.
+
 ## 2.16.0
 
 ### Added

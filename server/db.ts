@@ -23,6 +23,9 @@ export async function trimLog(sql: Query): Promise<void> {
 	if (log.files > 8 || log.unsaved > 32 * MB) await sql.unsafe("CHECKPOINT");
 }
 
+/** Another process has the database open. */
+export class InUseError extends Error {}
+
 /** The database is there, but Postgres can't read it. */
 export class DamagedError extends Error {}
 
@@ -31,7 +34,7 @@ export function lockFolder(dir: string): () => void {
 	const lock = new Database(join(dir, "lock"), { create: true });
 	try { lock.exec("PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE"); } catch {
 		lock.close();
-		throw new Error(`the memory in ${dir} is already in use by another process`);
+		throw new InUseError(`the memory in ${dir} is already in use by another process`);
 	}
 	return () => lock.close();
 }

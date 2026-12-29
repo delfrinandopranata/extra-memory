@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { api, loadConfig, STATE_DIR, type ClientConfig } from "../client/common";
 import { passwordFrom } from "../server/encrypt";
+import { InUseError } from "../server/db";
 import { backupsToKeep } from "../server/transfer";
 import { CLIENTS, install, run } from "./install";
 
@@ -105,14 +106,31 @@ async function installPackages(): Promise<void> {
 	if (await proc.exited !== 0) throw new Error(`Installing the database failed:\n${error.trim()}`);
 }
 
+/** Why the memory last stopped with an error, so that doctor can say it. The log is elsewhere on each system. */
+export const STOPPED = join(STATE_DIR, "serve-error.json");
+export async function whyStopped(file = STOPPED): Promise<string | null> {
+	const why = await Bun.file(file).json().catch(() => null) as { at?: string; error?: string } | null;
+	return why?.error ? `At ${String(why.at).slice(0, 16).replace("T", " ")} UTC it stopped with: ${why.error}` : null;
+}
+
 export async function serve(): Promise<void> {
+	try {
+		await serveHere();
+	} catch (error) {
+		// A second memory beside one that runs is no reason for the first one to be down.
+		if (!(error instanceof InUseError)) await writeFile(STOPPED, JSON.stringify({ at: new Date().toISOString(), error: (error as Error).message }), { mode: 0o600 }).catch(() => {});
+		throw error;
+	}
+}
+
+async function serveHere(): Promise<void> {
 	const config = await loadConfig();
 	const { hostname, port, protocol } = new URL(config.url);
 	if (protocol !== "http:" || !["127.0.0.1", "localhost"].includes(hostname) || !port) throw new Error(`"url" in client.json must be like ${URL_DEFAULT} to run the memory here, not ${config.url}`);
 	const keep = backupsToKeep(process.env.XM_BACKUP_KEEP);
 	await installPackages();
 	const { serveBuiltIn } = await import("../server/main");
-	await serveBuiltIn({ dir: DATABASE, backups: BACKUPS, keep, passwordFile: process.env.XM_BACKUP_PASSWORD_FILE || undefined, token: config.token, port: Number(port) });
+	await serveBuiltIn({ dir: DATABASE, backups: BACKUPS, keep, passwordFile: process.env.XM_BACKUP_PASSWORD_FILE || undefined, token: config.token, port: Number(port), started: () => rm(STOPPED, { force: true }) });
 }
 
 type Result = { data: { ok: boolean; [key: string]: unknown }; text: string };
@@ -161,7 +179,7 @@ export async function setup(dryRun: boolean): Promise<Result> {
 	const started = await background.start();
 	if (started.code !== 0) throw new Error(`The memory could not be started: ${started.error}`);
 	for (let i = 0; !await answers(config); i++) {
-		if (i === 60) throw new Error(`The memory does not answer after a minute. See its log: ${background.log}`);
+		if (i === 60) throw new Error(`The memory does not answer after a minute. ${await whyStopped() ?? ""}\nSee its log: ${background.log}`);
 		await Bun.sleep(1000);
 	}
 	const used = settingsIn(background.content);
@@ -172,6 +190,6 @@ export async function setup(dryRun: boolean): Promise<Result> {
 export async function removeSetup(dryRun: boolean): Promise<Result> {
 	const background = await service();
 	if (!background || !existsSync(background.file)) return { data: { ok: true, removed: false }, text: "The memory is not set up to run in the background here." };
-	if (!dryRun) { await background.stop(); await rm(background.file); }
+	if (!dryRun) { await background.stop(); await rm(background.file); await rm(STOPPED, { force: true }); }
 	return { data: { ok: true, removed: !dryRun }, text: `${dryRun ? "would stop" : "Stopped"} the memory. Its data stays in ${DATABASE}` };
 }
