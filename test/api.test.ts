@@ -63,6 +63,24 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call(`/x/stats?project=${mine}`)).body.clients).toEqual([{ client: "codex", sessions: 1, events: 1 }, { client: "cursor", sessions: 1, events: 1 }]);
 	});
 
+	test("around gives one event in full, in the middle of its session", async () => {
+		const long = `start ${"x".repeat(5000)} end`, ts = "2026-04-01T10:00:00Z", id = `around-${run}`;
+		// Blocks of one time: block 10 comes after block 9, not after block 1.
+		const blocks = Array.from({ length: 12 }, (_, n) => event(0, { uuid: `${id}:${n}`, session_id: id, ts, text: n === 10 ? long : `block${n}` }));
+		await call("/x/ingest", { events: [...blocks, event(0, { uuid: `${id}-next`, session_id: id, ts: "2026-04-01T10:01:00Z", text: long })] });
+		const page = async (query: string) => (await call(`/x/session?${query}`)).body;
+		const middle = await page(`around=${id}:10&limit=3`);
+		expect(middle).toMatchObject({ session: { session_id: id }, total: 13, offset: 9, next_offset: 12, events: [{ text: "block9" }, { uuid: `${id}:10`, text: long, length: long.length }, { text: "block11" }] });
+		const last = await page(`around=${id}:11`);
+		expect(last).toMatchObject({ offset: 1, next_offset: null });
+		expect(last.events.at(-1)).toMatchObject({ uuid: `${id}-next`, length: long.length });
+		expect(last.events.at(-1).text).toHaveLength(600);
+		expect((await page(`id=${id}&around=${id}:0&limit=2`)).events).toMatchObject([{ text: "block0" }, { text: "block1" }]);
+		expect((await page(`around=${id}:5&limit=1`)).events).toMatchObject([{ text: "block5" }]);
+		expect((await call("/x/session?around=nope")).status).toBe(404);
+		for (const wrong of ["", `?around=${id}:1&offset=5`, `?around=${id}:1&kind=reply`, `?around=${id}:1&id=s-${run}`]) expect((await call(`/x/session${wrong}`)).status).toBe(400);
+	});
+
 	test("recap gives one entry per day and session, with days of the given time zone", async () => {
 		const mine = `${project}-recap`, at = (n: number, ts: string, over = {}) => event(n, { project: mine, session_id: `recap-${run}`, ts, ...over });
 		await call("/x/ingest", { events: [at(201, "2026-03-01T10:00:00Z", { text: "one" }), at(202, "2026-03-01T16:00:00Z", { kind: "reply", text: "early" }),
@@ -74,6 +92,29 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 			{ day: "2026-03-01", prompts: 1, first_prompt: "one", last_reply: "early" }]);
 		expect((await recap("until=2026-03-01T17:00:00Z")).body.entries).toMatchObject([{ events: 2, last_reply: "early" }]);
 		for (const wrong of ["%2B08", "Mars/Base"]) expect((await recap(`timezone=${wrong}`)).status).toBe(400);
+	});
+
+	test("a list and a whole project can be deleted, and nothing else goes with them", async () => {
+		const gone = `${project}-gone`, kept = `${project}-kept`, of = (n: number, session: string, over = {}) => event(n, { project: gone, session_id: `${session}-${run}`, ...over });
+		const events = [of(301, "x"), of(302, "x", { project: kept }), of(303, "y"), of(304, "z", { project: kept }), of(305, "z")];
+		await call("/x/ingest", { events });
+		for (const [name, list] of [[gone, "a"], [gone, "b"], [kept, "a"]]) await call("/x/work-state", { project: name, list, fields: { task: "t", status: "todo" } });
+		const remove = async (path: string) => {
+			const res = await handleXm(sql, new Request(`http://test${path}`, { method: "DELETE" }), path.split("?")[0]);
+			return { status: res.status, body: await res.json() as any };
+		};
+		for (const wrong of ["/x/project", `/x/project?project=${gone}&dry_run=1`, `/x/work-state?project=${gone}`, "/x/work-state?list=a"]) expect((await remove(wrong)).status).toBe(400);
+		for (const dry of ["&dry_run=true", ""]) expect((await remove(`/x/work-state?project=${gone}&list=a${dry}`)).body).toMatchObject({ entries: 1 });
+		expect((await remove(`/x/work-state?project=${gone}&list=a`)).status).toBe(404);
+		// Session x began here and went on in the other project: it goes as a whole. Session z began in the other one: it stays.
+		const counts = { project: gone, sessions: 2, events: 3, list_entries: 1, other_sessions: [`z-${run}`] };
+		expect((await remove(`/x/project?project=${gone}&dry_run=true`)).body).toEqual({ ...counts, dry_run: true });
+		expect((await remove(`/x/project?project=${gone}`)).body).toEqual({ ...counts, dry_run: false });
+		expect((await call("/x/ingest", { events })).body).toEqual({ inserted: 0 });
+		expect((await call(`/x/sessions?project=${kept}`)).body.sessions).toMatchObject([{ session_id: `z-${run}`, events: 2 }]);
+		expect((await call(`/x/work-state?project=${kept}`)).body.lists).toHaveLength(1);
+		expect((await call(`/x/context?project=${gone}`)).body).toMatchObject({ sessions: [], work_state: [] });
+		expect((await remove(`/x/project?project=${gone}-never`)).status).toBe(404);
 	});
 
 	test("work_state: latest value wins, null clears, closing the last item closes the list", async () => {

@@ -14,6 +14,7 @@ import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
 import { UsageError } from "./usage";
 import { projects } from "./projects";
+import { remove } from "./remove";
 import { recap } from "./recap";
 import { removeSetup, serve, setup, whyStopped } from "./service";
 import { isUnfinished, update } from "./update";
@@ -56,7 +57,7 @@ interface Command {
 	run: (config: ClientConfig, args: string[], values: Values) => Promise<{ data: unknown; text: string }>;
 }
 
-interface Event { ts: string; kind: string; tool: string | null; text: string }
+interface Event { /** Missing in `session` of an API before 2.20.0. */ uuid?: string; ts: string; kind: string; tool: string | null; text: string }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
 interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
 interface Stats {
@@ -120,8 +121,21 @@ export const COMMANDS: Record<string, Command> = {
 					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined } });
 			const text = data.results.length === 0
 				? `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
-				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}`).join("\n");
+				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
 			return { data, text };
+		},
+	},
+	show: {
+		summary: "Show one found event in full, with what came before and after it",
+		usage: "show <event>",
+		examples: ["show 7d3f0c52-6c0b-4a57-9f0e-2f4f3c1f7a10:0", "show <event> --limit 1   (only the event)"],
+		flags: { limit: "How many events, 1 to 1000 (default 9)" },
+		args: [1, 1],
+		async run(config, [event], values) {
+			const data = await api<{ session: Session; events: Event[] }>(config, `/x/session?${queryOf({ around: event, limit: limitOf(values, 9, 1000) })}`, { timeoutMs: TIMEOUT_MS });
+			const s = data.session;
+			return { data, text: [`Session ${s.session_id}, project ${s.project}, on ${where(s)}`,
+				...data.events.map((e) => (e.uuid === event ? `\n${time(e.ts)}  ${what(e)}  event ${e.uuid}\n${e.text}\n` : `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`))].join("\n") };
 		},
 	},
 	session: {
@@ -190,22 +204,13 @@ export const COMMANDS: Record<string, Command> = {
 		run: (config, args) => projects(config, args),
 	},
 	delete: {
-		summary: "Delete one session from memory for good",
-		usage: "delete <id>",
-		examples: ["delete 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "delete <id> --force"],
-		flags: { force: "Do not ask first" },
-		args: [1, 1],
-		async run(config, [id], values) {
-			const path = `/x/session?id=${encodeURIComponent(id)}`;
-			if (!values.force) {
-				if (!process.stdin.isTTY) throw new UsageError("delete asks before it deletes, and there is no terminal to ask in. Add --force to skip the question");
-				const { session: s } = await api<{ session: Session }>(config, `${path}&limit=1`, { timeoutMs: TIMEOUT_MS });
-				console.error(`Session ${s.session_id}, project ${s.project}, ${time(s.first_ts)} UTC, ${s.events} events\n  ${oneLine(s.first_prompt, 160)}`);
-				if (!confirm("Delete it for good? This cannot be undone.")) return { data: { deleted: null }, text: "Nothing was deleted." };
-			}
-			const data = await api<{ deleted: string; events: number }>(config, path, { method: "DELETE", timeoutMs: TIMEOUT_MS });
-			return { data, text: `Deleted session ${data.deleted} (${data.events} events). Its transcripts and existing backups still hold it.` };
-		},
+		summary: "Delete a session, a to-do list or a whole project for good",
+		usage: "delete [id]",
+		examples: ["delete 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "delete --list release", "delete --project old-shop --dry-run", "delete --project old-shop"],
+		flags: { project: "Delete everything of this project. With --list, only that list of it", list: "Delete this list, of the project of the current folder or of --project",
+			"dry-run": "Say what would be deleted, and delete nothing", force: "Do not ask first" },
+		args: [0, 1],
+		run: (config, [id], values) => remove(config, { id, project: values.project, list: values.list, dryRun: values["dry-run"] === true, force: values.force === true }),
 	},
 	context: {
 		summary: "Show a project's recent sessions and open lists",
@@ -419,8 +424,11 @@ function explain(error: unknown, config?: ClientConfig, stopped: string | null =
 	const message = error instanceof Error ? error.message : String(error);
 	if (!config) return `Cannot read the client config (${message}).\nCreate ${STATE_DIR}/client.json with "url" and "token", or set XM_URL and XM_TOKEN.`;
 	if (/ 401: /.test(message)) return `The memory API refused the token.\nCheck that "token" in ${STATE_DIR}/client.json equals XM_TOKEN on the host.`;
+	if (message.includes('404: {"error":"event not found"}')) return "No event has that id.\nFind ids with: extra-memory search <words>";
+	if (message.includes('404: {"error":"list not found"}')) return "This project has no list with that name.\nFind names with: extra-memory lists --all";
+	if (message.includes('404: {"error":"project not found"}')) return "Nothing is stored for a project with that name.\nFind names with: extra-memory projects";
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
-	if (message.includes('404: {"error":"not found"}')) return "The memory is older than this command. On the host, run: extra-memory update";
+	if (message.includes('404: {"error":"not found"}') || message.includes('400: {"error":"id is required"}')) return "The memory is older than this command. On the host, run: extra-memory update";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
 	if (error instanceof FileError) return message;
 	if (invalid) return `The memory API did not accept that: ${invalid[1]}`;

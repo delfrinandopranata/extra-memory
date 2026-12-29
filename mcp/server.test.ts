@@ -28,6 +28,7 @@ test("search passes its filters; * drops the project", async () => {
 });
 test("session and sessions send only the arguments given", async () => {
 	expect(await callTool("session", { id: "a b", offset: 200 })).toMatchObject({ path: "/x/session", query: { id: "a b", offset: "200" } });
+	expect((await callTool("session", { around: "u:1" })).query).toEqual({ around: "u:1" });
 	expect(await callTool("sessions", { project: "*", since: "1d" })).toMatchObject({ path: "/x/sessions", query: { since: "1d" } });
 });
 test("recap covers every project, with the days of this machine", async () => {

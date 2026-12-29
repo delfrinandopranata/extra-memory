@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { keywords, rank, renderRecall, toQueries, MAX_RECALL, type SearchHit } from "./recall";
 
 const hit = (session_id: string, text: string, ts = "2026-11-27T01:00:00Z"): SearchHit =>
-	({ session_id, ts, kind: "prompt", tool: null, text, machine: "mac" });
+	({ uuid: `${session_id}:1`, session_id, ts, kind: "prompt", tool: null, text, machine: "mac" });
 
 describe("keywords", () => {
 	test("puts identifiers first and drops stopwords, numbers and short words", () => {
@@ -47,6 +47,9 @@ test("rank trusts the words a query matched, even past the clipped snippet", () 
 });
 
 test("renderRecall stays under the cap", () => {
-	const hits = Array.from({ length: 5 }, (_, i) => hit(`s${i}`, "x".repeat(1000)));
-	expect(renderRecall(hits, ["alpha", "bravo"]).length).toBeLessThanOrEqual(MAX_RECALL);
+	const hits = Array.from({ length: 5 }, (_, i) => hit(`${i}b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11`, "x".repeat(1000)));
+	const text = renderRecall(hits, ["alpha", "bravo"]);
+	expect(text.length).toBeLessThanOrEqual(MAX_RECALL);
+	expect(text).toContain("event 4b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11:1");
+	expect(text).toEndWith("what followed."); // not cut off
 });
