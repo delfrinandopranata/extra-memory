@@ -11,6 +11,7 @@ import { checkBackups } from "./backups";
 import { checkWaiting } from "./waiting";
 import { completion } from "./completion";
 import { demo } from "./demo";
+import { fileHistory } from "./history";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
 import { resumeCommand } from "./resume";
@@ -43,6 +44,7 @@ const OPTIONS = {
 	since: { type: "string" },
 	until: { type: "string" },
 	relevance: { type: "boolean" },
+	changed: { type: "boolean" },
 	markdown: { type: "boolean" },
 	offset: { type: "string" },
 	"dry-run": { type: "boolean" },
@@ -192,6 +194,15 @@ export const COMMANDS: Record<string, Command> = {
 			return { data, text: data.sessions.length === 0 ? "No sessions match."
 				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`).join("\n") };
 		},
+	},
+	file: {
+		summary: "Show which past sessions changed or read a file",
+		usage: "file <path>",
+		examples: ["file src/main.ts", "file src/main.ts --changed", "file Dockerfile --project '*' --since 30d"],
+		flags: { project: `${PROJECT_HELP}; '*' looks in every project`, changed: "Only sessions that changed the file", ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
+		args: [1, 1],
+		run: (config, [path], values) => fileHistory(config, path, { ...projectFilter(values), changed: values.changed ? "true" : undefined,
+			machine: values.machine, client: values.client, since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) }),
 	},
 	recap: {
 		summary: "Show what was done on each day, as Markdown",

@@ -19,7 +19,7 @@ const callTool = async (name: string, args: object = {}) => JSON.parse((await rp
 test("reports the package version and every tool", async () => {
 	expect((await rpc("initialize")).serverInfo).toEqual({ name: "extra-memory", version });
 	expect((await rpc("tools/list")).tools.map((t: { name: string }) => t.name)).toEqual(
-		["search", "session", "sessions", "stats", "recap", "context", "remember", "work_state_read", "work_state_write"]);
+		["search", "session", "sessions", "file", "stats", "recap", "context", "remember", "work_state_read", "work_state_write"]);
 });
 test("search passes its filters; * drops the project", async () => {
 	const { body } = await callTool("search", { query: "q", project: "*", since: "7d", machine: "mac", client: "codex", sort: "relevance" });
@@ -30,6 +30,10 @@ test("session and sessions send only the arguments given", async () => {
 	expect(await callTool("session", { id: "a b", offset: 200 })).toMatchObject({ path: "/x/session", query: { id: "a b", offset: "200" } });
 	expect((await callTool("session", { around: "u:1" })).query).toEqual({ around: "u:1" });
 	expect(await callTool("sessions", { project: "*", since: "1d" })).toMatchObject({ path: "/x/sessions", query: { since: "1d" } });
+});
+test("file looks in the current project, or in every one", async () => {
+	expect((await callTool("file", { path: "src/a.ts", project: "*", changed: true })).query).toEqual({ path: "src/a.ts", changed: "true" });
+	expect((await callTool("file", { path: "src/a.ts", project: "p" })).query).toEqual({ path: "src/a.ts", project: "p" });
 });
 test("recap covers every project, with the days of this machine", async () => {
 	expect((await callTool("recap", { project: "*", since: "1d" })).query).toEqual({ since: "1d", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });

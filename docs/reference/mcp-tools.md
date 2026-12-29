@@ -10,6 +10,7 @@ that the server was started in. Tools with a window, such as Cursor, may start i
 | `search` | `query`, `project`, `machine`, `client`, `kind`, `since`, `until`, `sort`, `limit` (1 to 50) | Matching prompts, replies and tool calls. `sort` is `recent` (default) or `relevance` |
 | `session` | `id` or `around`, `limit` (up to 1000), `offset`, `kind` | One session's events in order. The first characters of `id` are enough, each cut to 600 characters. If `next_offset` is not null, pass it as `offset` with `id` to read on. `around` is the `uuid` of a found event: it comes in full, with the events before and after it |
 | `sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first |
+| `file` | `path`, `changed`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions that changed or named a file, newest first, with the first prompt. `event` opens with `session` as `around` |
 | `stats` | `project` (default: every project), `since` (default `7d`) | Sessions and events per project, machine and AI tool, and the most used tool calls |
 | `recap` | `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `timezone` | What was done on each day, per project and session |
 | `context` | `project`, `limit` | Recent sessions and open lists |
@@ -17,7 +18,7 @@ that the server was started in. Tools with a window, such as Cursor, may start i
 | `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
 | `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open |
 
-In `search`, `sessions`, `recap` and `stats`, `project: "*"` means every project.
+In `search`, `sessions`, `file`, `recap` and `stats`, `project: "*"` means every project.
 
 ## Times
 
