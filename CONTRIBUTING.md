@@ -5,7 +5,8 @@
 [![Versions: Semantic Versioning](https://img.shields.io/badge/versions-SemVer-0b5fa5)](https://semver.org/)
 [![Conduct: Contributor Covenant 3.0](https://img.shields.io/badge/conduct-Contributor_Covenant_3.0-0b5fa5)](CODE_OF_CONDUCT.md)
 
-Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
+Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md). What you contribute gets the
+[Apache License 2.0](LICENSE), like the rest of the project.
 
 ## Set up
 

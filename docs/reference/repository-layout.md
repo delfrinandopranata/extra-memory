@@ -33,4 +33,5 @@
 | `scripts/` | Checks that run on every pull request, the release, and the upgrade from claude-extra-mem |
 | `scripts/user-service.sh` | Starts and removes services of launchd and systemd, for the scripts of the host |
 | `test/` | API tests and a test of the whole chain |
+| `LICENSE` | The Apache License 2.0 |
 | `policies/` | Privacy, security and accessibility policies |

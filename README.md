@@ -2,6 +2,7 @@
 
 [![Checks on main](https://img.shields.io/github/actions/workflow/status/delfrinandopranata/extra-memory/check.yml?branch=main&label=checks)](https://github.com/delfrinandopranata/extra-memory/actions/workflows/check.yml?query=branch%3Amain)
 [![Latest release](https://img.shields.io/github/v/release/delfrinandopranata/extra-memory?label=release&color=0b5fa5)](https://github.com/delfrinandopranata/extra-memory/releases/latest)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-0b5fa5)](LICENSE)
 [![Needs Bun 1.4 or later](https://img.shields.io/badge/Bun-1.4_or_later-0b5fa5)](https://bun.sh)
 [![Runs on macOS and Linux](https://img.shields.io/badge/runs_on-macOS_and_Linux-0b5fa5)](docs/tutorials/first-machine.md)
 [![Works as an MCP server](https://img.shields.io/badge/MCP-server-0b5fa5)](docs/reference/mcp-tools.md)
@@ -76,3 +77,9 @@ and keep your memory.
 - [Roadmap](ROADMAP.md) and [changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md)
 - [Policies](policies/README.md): privacy, security and accessibility
+
+## License
+
+extra-memory has the [Apache License 2.0](LICENSE). Two parts are adapted from others and keep their own license:
+the [policies](policies/README.md) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and the
+[code of conduct](CODE_OF_CONDUCT.md) ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)).

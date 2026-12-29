@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.26.1
+
+### Added
+
+- extra-memory has a license: the [Apache License 2.0](LICENSE). You may use, change and share it under its terms.
+
 ## 2.26.0
 
 ### Added
