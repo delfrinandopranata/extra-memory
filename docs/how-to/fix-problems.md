@@ -14,10 +14,10 @@ everything on one screen.
 | `doctor` says the token is refused | With Docker, copy `XM_TOKEN` from the host's `.secrets.env` to `token` in `~/.extra-memory/client.json`. For a box, run `./box-connect.sh <ssh-host>` again. |
 | A new session shows no context | Run `bun cli/main.ts context` in that folder. If it lists sessions, check the [hooks](../reference/hooks.md). |
 | Prompts bring up no past work | Run `doctor`: it names missing hooks. Tools [without hooks](../reference/supported-tools.md) only search when asked. Prompts with fewer than two distinctive words never bring anything up. |
-| Codex recalls nothing, and its sessions are missing | Start `codex`, type `/hooks` and trust the extra-memory hooks. |
+| Codex recalls nothing, and its sessions are missing or come late | Start `codex`, type `/hooks` and trust the extra-memory hooks. Without them, its sessions are only stored when another tool, such as Claude Code, finishes a turn on that machine. |
 | A session is missing | Run `doctor`: it says whether sessions wait to be stored. Then run `bun client/ingest.ts --since-days 1` on the machine that ran it. A `FAIL` line names the file and the reason. |
 | An AI tool shows the MCP server as failed | Run `doctor`. The server needs a valid `client.json` to start. |
-| `update` hangs at the Docker build | Docker may wait for its password helper. Stop it with Control+C, restart Docker, and run `bun cli/main.ts update` again. |
+| `update` hangs at the Docker build | From 2.27.0 on, `update` goes on by itself when Docker's password helper hangs. For an older version, or another cause: stop it with Control+C, restart Docker, and run `bun cli/main.ts update` again. |
 | A tunnel is down | `launchctl print "gui/$(id -u)/com.extra-memory-tunnel.<host>"`, then read `~/Library/Logs/com.extra-memory-tunnel.<host>.log`. |
 
 ## Apply a change to the memory API

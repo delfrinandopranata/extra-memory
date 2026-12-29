@@ -243,7 +243,7 @@ export const CLIENTS: Record<string, Client> = {
 		hooks: codexHooks,
 		install: async (dryRun) => [...await installHooks(codexHooks, dryRun),
 			...has("codex") ? await byCommand(dryRun, "codex", [["mcp", "remove", OLD_NAME]], ["mcp", "add", NAME, "--", BUN, SERVER]) : await codexConfig(dryRun),
-			"Codex runs new hooks only after you trust them: start codex and type /hooks"],
+			"Codex runs new hooks only after you trust them: start codex and type /hooks. Until then it recalls nothing, and its sessions are stored only when another tool, such as Claude Code, finishes a turn here"],
 	},
 	gemini: {
 		label: "Gemini CLI",

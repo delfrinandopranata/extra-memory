@@ -58,6 +58,12 @@ test("with Docker the memory is built again, and the next update repeats that af
 	expect((await run()).out).toContain("1.2.0 is the newest version");
 	expect(await run("--force")).toMatchObject({ code: 0, out: expect.stringContaining("extra-memory 1.2.0 is ready") });
 });
+test("the Docker build goes on without a password helper that is not there", async () => {
+	await Bun.write(join(dir, "home", ".docker", "config.json"), '{"credsStore":"missing-in-this-test"}');
+	await Bun.write(join(dir, "bin", "docker"), `#!/bin/sh\ncat "$DOCKER_CONFIG/config.json" > "${dir}/seen"\n`);
+	expect(await run("--force")).toMatchObject({ code: 0, err: expect.stringContaining("password helper (docker-credential-missing-in-this-test) does not answer") });
+	expect(await Bun.file(join(dir, "seen")).text()).toBe("{}");
+});
 test("a step that hangs is explained, and stopped in the end", async () => {
 	const step = (script: string) => runStep({ what: "", command: ["sh", "-c", script] }, dir, 50, 300);
 	const started = performance.now();
