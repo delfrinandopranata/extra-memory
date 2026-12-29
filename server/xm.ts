@@ -308,6 +308,18 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 }
 
 const CLIPPED = 600;
+/** Fewer characters could name a session by accident. */
+const MIN_PREFIX = 4;
+
+/** The session with this id, or the only one whose id starts with it. */
+async function findSession(sql: Db, id: string) {
+	const [exact] = await sql`SELECT * FROM xm.sessions WHERE session_id = ${id}`;
+	if (exact || id.length < MIN_PREFIX) return exact;
+	const found = await sql`SELECT * FROM xm.sessions WHERE starts_with(session_id, ${id}) ORDER BY last_ts DESC LIMIT 2`;
+	if (found.length > 1) throw new BadRequest(`several sessions have an id that starts with ${id}: give more of it`);
+	return found[0];
+}
+
 /** Longer than any text that the clients send. Only an import can hold a longer one. */
 const FULL = 50_000;
 
@@ -319,9 +331,9 @@ async function session(sql: Db, url: URL): Promise<Response> {
 	const around = url.searchParams.get("around")?.trim() || null;
 	const [hit] = around === null ? [] : await sql`SELECT session_id FROM xm.events WHERE uuid = ${around}`;
 	if (around !== null && !hit) return json(404, { error: "event not found" });
-	const id = url.searchParams.get("id")?.trim() || hit?.session_id;
-	if (!id) return json(400, { error: "id or around is required" });
-	if (hit && hit.session_id !== id) throw new BadRequest("around is an event of another session: leave out id");
+	const given = url.searchParams.get("id")?.trim() || hit?.session_id;
+	if (!given) return json(400, { error: "id or around is required" });
+	if (hit && hit.session_id !== given) throw new BadRequest("around is an event of another session: leave out id");
 	const rawFull = url.searchParams.get("full") ?? "false";
 	if (rawFull !== "true" && rawFull !== "false") throw new BadRequest("full must be true or false");
 	const full = rawFull === "true";
@@ -332,8 +344,9 @@ async function session(sql: Db, url: URL): Promise<Response> {
 	if (around !== null && Number(rawOffset) > 0) throw new BadRequest("around and offset cannot be combined: to read on, pass id and offset");
 	const kind = kindOf(url.searchParams.get("kind"));
 	if (around !== null && kind !== null) throw new BadRequest("around and kind cannot be combined");
-	const [meta] = await sql`SELECT * FROM xm.sessions WHERE session_id = ${id}`;
+	const meta = await findSession(sql, given);
 	if (!meta) return json(404, { error: "session not found" });
+	const id: string = meta.session_id;
 	const [{ total }] = await sql`SELECT count(*)::int AS total FROM xm.events
 		WHERE session_id = ${id} AND (${kind}::text IS NULL OR kind = ${kind})`;
 	// Blocks of one reply share a time and differ by ":<n>": length first keeps :2 before :10.

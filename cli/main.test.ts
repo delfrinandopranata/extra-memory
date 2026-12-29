@@ -44,6 +44,11 @@ describe("help", () => {
 	test("every command has an example", () => { for (const c of Object.values(COMMANDS)) expect(c.examples.length).toBeGreaterThan(0); });
 });
 
+test("session without an id shows the newest of the project", async () => {
+	expect(await cli(["session", "-p", "p"])).toMatchObject({ code: 1, err: expect.stringContaining("No session has that id") }); // this server knows none
+	expect(requests.slice(-2).map((r) => r.path)).toEqual(["/x/sessions?project=p&limit=1", "/x/session?id=s1&limit=200&offset=0"]);
+	expect((await cli(["session", "s1", "-p", "p"])).code).toBe(2);
+});
 test("delete needs --force without a terminal, and says what it removed", async () => {
 	const before = requests.length;
 	const refused = await cli(["delete", "s1"]);

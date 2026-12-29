@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.29.0
+
+### Added
+
+- `extra-memory session` without an id shows the newest session of the project, and `session --markdown` saves it.
+- The first characters of a session id are enough, when only one session fits: `extra-memory session 0b9c2f6e`. The MCP
+  tool `session` and the API take them too.
+
 ## 2.28.0
 
 ### Added
