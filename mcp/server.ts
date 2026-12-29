@@ -48,6 +48,16 @@ const TOOLS = [
 		} },
 	},
 	{
+		name: "file",
+		description: "Which past sessions changed or read a file, newest first, with what was asked then. Use it before you change a file, to learn why it is as it is. `changes` counts the calls that edited it, `calls` every tool call that names it. Open `event` with `session`, passing it as `around`.",
+		inputSchema: { type: "object", required: ["path"], properties: {
+			path: { ...str, description: "Path from the root of the repository, such as src/main.ts. Folders differ per machine, so leave out the home folder" },
+			changed: { type: "boolean", description: "Only sessions that changed it, default false" },
+			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
+			limit: { type: "number", description: "1-100, default 20" },
+		} },
+	},
+	{
 		name: "stats",
 		description: "How much work is stored since a time (default 7d): sessions and events per project, machine and AI tool, and the most used tool calls.",
 		inputSchema: { type: "object", properties: { project: { ...str, description: "Defaults to every project" }, since: SINCE } },
@@ -131,6 +141,10 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 		case "sessions": {
 			const { machine, client, since, until, limit } = args;
 			return api(config, `/x/sessions?${queryOf({ ...projectFilter(args), machine, client, since, until, limit })}`);
+		}
+		case "file": {
+			const { path, changed, machine, client, since, until, limit } = args;
+			return api(config, `/x/file?${queryOf({ path, changed, ...projectFilter(args), machine, client, since, until, limit })}`);
 		}
 		case "stats":
 			return api(config, `/x/stats?${queryOf({ project: args.project === "*" ? undefined : args.project, since: args.since })}`);

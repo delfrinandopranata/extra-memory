@@ -6,6 +6,26 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.33.0
+
+### Added
+
+- `extra-memory file <path>` shows [which past sessions changed or read a file](docs/reference/cli.md#file), on every machine
+  and in every AI tool, with what was asked then. `--changed` leaves out sessions that only read or named it. AI tools have
+  it as the MCP tool `file`, to learn why a file is as it is before they change it.
+- `extra-memory session` ends with the command that [goes on with the session](docs/reference/cli.md#session) in its own AI
+  tool: Claude Code, Codex CLI, Copilot CLI, Gemini CLI or opencode. With `--json` it is in `resume`.
+- More kinds of secrets are removed before text is stored: tokens of Discord, Docker, DigitalOcean, Groq, Hugging Face,
+  Linear, Notion, PyPI, SendGrid, Shopify, Supabase, Tailscale, Telegram and xAI, Slack webhooks, Google client secrets,
+  age keys and the header `X-Api-Key`. To remove them from text that is already stored, run `extra-memory redact`.
+
+### Security
+
+- Stored text can no longer control your terminal. Commands such as `show` and `session` printed control codes as they were
+  stored, so text from a page or file that an AI tool once read could change the window title, clear the screen or hide
+  other text. Now colors are left out, and any other control character is shown as a symbol, such as ␛. With `--json` they
+  are escaped, so a script still reads the same text.
+
 ## 2.29.0
 
 ### Added

@@ -67,6 +67,17 @@ session fits. Without an id it shows the newest session of the project.
 | `--kind <kind>` | Only `prompt`, `reply` or `tool` |
 | `--markdown` | The whole session as Markdown, with every text in full. To save it: `session <id> --markdown > session.md` |
 
+The last line is the command that goes on with the session in its own AI tool, in the folder where it began:
+
+```
+Go on with this session: cd /Users/me/app && claude --resume 0b9c2f6e-6c0b-4a57-9f0e-2f4f3c1f7a10
+```
+
+It works on the machine where the session ran, as long as the AI tool still keeps it there. Sessions of Claude Code, Codex CLI,
+Copilot CLI, Gemini CLI and opencode have this line. Sessions of Cursor and Zed do not. A session of VS Code's Copilot agent is
+stored as `copilot`, so its line can name a session that Copilot CLI does not have. With `--json` the command is in `resume`,
+or null. `--markdown` leaves it out.
+
 ## sessions
 
 `extra-memory sessions` lists past sessions, newest first.
@@ -77,6 +88,27 @@ session fits. Without an id it shows the newest session of the project.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
 | `--since <time>`, `--until <time>` | `today` or `yesterday`, from midnight on this machine, a time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
+| `-n`, `--limit <n>` | 1 to 100 sessions, default 20 |
+
+## file
+
+`extra-memory file <path>` shows which past sessions changed or read a file, newest first, with the first prompt of each. The
+line with `event` opens the latest change, or the latest call that names the file: `extra-memory show <event>`.
+
+A path is taken from the root of its Git repository, so it also finds work on machines that keep the repository elsewhere. A
+name without a folder, such as `Dockerfile`, finds that name in every folder of the project.
+
+"Changed" means that an edit tool of the AI wrote the file. A change made by a shell command counts as a call that names the
+file. Only the first 1,500 characters of a tool call are stored, so a later file of a long patch is missed. The newest 2,000
+calls that name the file are counted.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--changed` | Only sessions that changed the file |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `sessions` |
 | `-n`, `--limit <n>` | 1 to 100 sessions, default 20 |
 
 ## recap

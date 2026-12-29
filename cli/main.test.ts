@@ -21,8 +21,10 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 	if (pathname === "/x/sessions" && !search.includes("since")) return Response.json({ sessions: [{ ...HIT, last_ts: HIT.ts }] });
 	if (pathname === "/x/sessions") return Response.json({ error: "since must be like 7d" }, { status: 400 });
 	if (pathname === "/x/session" && search.includes("around=e%3A1")) return Response.json({ session: HIT, events: [{ ...HIT, uuid: "e:0", text: "a\nb" }, { ...HIT, text: "line 1\nline 2" }] });
+	if (pathname === "/x/session" && search.includes("around=codes")) return Response.json({ session: HIT, events: [{ ...HIT, uuid: "codes", text: "\x1b]0;title\x07\x1b[32mok\x1b[0m" }] });
 	if (pathname === "/x/session" && search.includes("around=old")) return Response.json({ error: "id is required" }, { status: 400 });
 	if (pathname === "/x/session" && search.includes("around")) return Response.json({ error: "event not found" }, { status: 404 });
+	if (pathname === "/x/session" && search.includes("id=go")) return Response.json({ session: { ...HIT, session_id: "go-1", client: "codex", cwd: "/a", first_ts: HIT.ts, last_ts: HIT.ts }, total: 1, next_offset: null, events: [HIT] });
 	if (pathname === "/x/session") return Response.json({ error: "session not found" }, { status: 404 });
 	return Response.json({ ok: true });
 } });
@@ -48,6 +50,13 @@ test("session without an id shows the newest of the project", async () => {
 	expect(await cli(["session", "-p", "p"])).toMatchObject({ code: 1, err: expect.stringContaining("No session has that id") }); // this server knows none
 	expect(requests.slice(-2).map((r) => r.path)).toEqual(["/x/sessions?project=p&limit=1", "/x/session?id=s1&limit=200&offset=0"]);
 	expect((await cli(["session", "s1", "-p", "p"])).code).toBe(2);
+});
+test("stored text cannot control the terminal", async () => {
+	expect((await cli(["show", "codes"])).out).toContain("\n␛]0;title␇ok\n");
+});
+test("session ends with the command that goes on with it, and names another machine", async () => {
+	expect((await cli(["session", "go"])).out.trim()).toEndWith("Go on with this session on mac: cd /a && codex resume go-1");
+	expect(JSON.parse((await cli(["session", "go", "--json"])).out).resume).toBe("cd /a && codex resume go-1");
 });
 test("delete needs --force without a terminal, and says what it removed", async () => {
 	const before = requests.length;

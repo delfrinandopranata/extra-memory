@@ -15,9 +15,12 @@ A password in plain words, such as "the password is ...", is not recognized and 
 - **Secrets stay on your machines.** The token is in files that only you can read. A box gets only the API token, sent over SSH standard input
   so that it never shows in a process list.
 - **Known secrets are not stored.** Private keys, passwords in URLs, and tokens with a known form (AWS, GitHub, GitLab,
-  Anthropic, Slack, Stripe, Google, npm, JWT) become `[secret removed: <kind>]`. So do values set to names such as
-  `DB_PASSWORD` or `API_TOKEN`. This happens when text arrives, so text stored by
-  versions before 1.2.0 needs [`redact`](../reference/cli.md#redact) once.
+  Anthropic, OpenAI, Slack, Discord, Stripe, Google, npm, PyPI, Hugging Face, Groq, xAI, Docker, DigitalOcean, SendGrid,
+  Notion, Linear, Shopify, Supabase, Tailscale, Telegram, age, JWT) become `[secret removed: <kind>]`. So do values set to
+  names such as `DB_PASSWORD` or `API_TOKEN`, and those of the headers `Authorization` and `X-Api-Key`. This happens when
+  text arrives. After an update that knows more kinds, run [`redact`](../reference/cli.md#redact) once for older text.
+- **Stored text cannot control your terminal.** The commands show control characters as symbols and leave out colors, so
+  text that an AI tool once read cannot change the title, clear the screen or hide other text.
 - **Backups are private.** They have mode `600` in a folder with mode `700`. They are not encrypted unless you
   [choose a password](../how-to/back-up-and-restore.md#encrypt-backups), and neither are files from `extra-memory export`.
   Encryption uses AES-256-GCM, with a key made from the password by scrypt. The password file stays on the same machine, so

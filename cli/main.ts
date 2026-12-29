@@ -11,12 +11,15 @@ import { checkBackups } from "./backups";
 import { checkWaiting } from "./waiting";
 import { completion } from "./completion";
 import { demo } from "./demo";
+import { fileHistory } from "./history";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
+import { resumeCommand } from "./resume";
 import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
 import { note } from "./note";
+import { printResult, warn } from "./print";
 import { privacy } from "./private";
 import { projects } from "./projects";
 import { remove } from "./remove";
@@ -41,6 +44,7 @@ const OPTIONS = {
 	since: { type: "string" },
 	until: { type: "string" },
 	relevance: { type: "boolean" },
+	changed: { type: "boolean" },
 	markdown: { type: "boolean" },
 	offset: { type: "string" },
 	"dry-run": { type: "boolean" },
@@ -65,7 +69,7 @@ interface Command {
 
 interface Event { /** Missing in `session` of an API before 2.20.0. */ uuid?: string; ts: string; kind: string; tool: string | null; text: string }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
-interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
+interface Session { session_id: string; project: string; machine: string; client?: string | null; cwd?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
 interface Stats {
 	since: string; totals: { events: number; sessions: number; prompts: number };
 	projects: { project: string; sessions: number; events: number }[];
@@ -173,7 +177,9 @@ export const COMMANDS: Record<string, Command> = {
 			const lines = [`Session ${s.session_id}, project ${s.project}, on ${where(s)}, ${time(s.first_ts)} to ${time(s.last_ts)} UTC`,
 				...data.events.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
 			if (data.next_offset != null) lines.push(`Events ${offset + 1} to ${data.next_offset} of ${data.total}. Read on with --offset ${data.next_offset}`);
-			return { data, text: lines.join("\n") };
+			const resume = resumeCommand(s);
+			if (resume) lines.push(`Go on with this session${s.machine === MACHINE ? "" : ` on ${s.machine}`}: ${resume}`);
+			return { data: { ...data, resume }, text: lines.join("\n") };
 		},
 	},
 	sessions: {
@@ -188,6 +194,15 @@ export const COMMANDS: Record<string, Command> = {
 			return { data, text: data.sessions.length === 0 ? "No sessions match."
 				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`).join("\n") };
 		},
+	},
+	file: {
+		summary: "Show which past sessions changed or read a file",
+		usage: "file <path>",
+		examples: ["file src/main.ts", "file src/main.ts --changed", "file Dockerfile --project '*' --since 30d"],
+		flags: { project: `${PROJECT_HELP}; '*' looks in every project`, changed: "Only sessions that changed the file", ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
+		args: [1, 1],
+		run: (config, [path], values) => fileHistory(config, path, { ...projectFilter(values), changed: values.changed ? "true" : undefined,
+			machine: values.machine, client: values.client, since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) }),
 	},
 	recap: {
 		summary: "Show what was done on each day, as Markdown",
@@ -308,7 +323,7 @@ export const COMMANDS: Record<string, Command> = {
 				const found = await pass(true);
 				const text = `Secrets found in ${counts(found)}, of ${found.scanned} events.`;
 				if (values["dry-run"] || found.events + found.list_entries === 0) return { data: { ...found, dry_run: true }, text };
-				console.error(text);
+				warn(text);
 				if (!confirm("Remove them for good? This cannot be undone.")) return { data: { ...found, dry_run: true }, text: "Nothing was changed." };
 			}
 			const done = await pass(false);
@@ -527,24 +542,24 @@ export async function main(argv: string[]): Promise<number> {
 		if (command.local) {
 			try {
 				const { data, text } = await command.run({ url: "", token: "" }, args, values);
-				console.log(values.json ? JSON.stringify(data, null, 2) : text);
+				printResult(data, text, values.json);
 				return (data as { ok?: boolean }).ok === false ? 1 : 0;
 			} catch (error) {
 				if (error instanceof UsageError) throw error;
-				console.error(error instanceof Error ? error.message : String(error));
+				warn(error instanceof Error ? error.message : String(error));
 				return 1;
 			}
 		}
-		try { config = await loadConfig(); } catch (error) { console.error(explain(error)); return 1; }
+		try { config = await loadConfig(); } catch (error) { warn(explain(error)); return 1; }
 		const { data, text } = await command.run(config, args, values);
-		console.log(values.json ? JSON.stringify(data, null, 2) : text);
+		printResult(data, text, values.json);
 		return 0;
 	} catch (error) {
 		if (error instanceof UsageError) {
-			console.error(`${error.message}\nRun 'extra-memory --help' for usage.`);
+			warn(`${error.message}\nRun 'extra-memory --help' for usage.`);
 			return 2;
 		}
-		console.error(explain(error, config, await whyStopped()));
+		warn(explain(error, config, await whyStopped()));
 		return 1;
 	}
 }
