@@ -1,18 +1,61 @@
-/** The command that opens a stored session again in the AI tool where it ran. */
-const COMMANDS: Record<string, string> = {
-	"claude-code": "claude --resume", codex: "codex resume", copilot: "copilot --resume=", gemini: "gemini --resume", opencode: "opencode --session",
+/** Opens a stored session again in the AI tool where it ran. */
+import { existsSync } from "node:fs";
+import { api, MACHINE, type ClientConfig } from "../client/common";
+import { warn } from "./print";
+import { InputError, UsageError } from "./usage";
+
+/** The program and its arguments, for a session id. */
+const TOOLS: Record<string, (id: string) => string[]> = {
+	"claude-code": (id) => ["claude", "--resume", id], codex: (id) => ["codex", "resume", id], copilot: (id) => ["copilot", `--resume=${id}`],
+	gemini: (id) => ["gemini", "--resume", id], opencode: (id) => ["opencode", "--session", id],
 };
-/** An id comes from the memory and ends up in a command that a person pastes: anything else than these characters gets none. */
+/** An id comes from the memory and ends up in a command: anything else than these characters gets none. */
 const PLAIN_ID = /^[A-Za-z0-9][\w-]*$/;
 
+interface Stored { session_id: string; client?: string | null; cwd?: string | null }
+
 /** Null for a tool that cannot open a session by its id, such as Cursor and Zed. */
-export function resumeCommand(s: { session_id: string; client?: string | null; cwd?: string | null }): string | null {
+function resumeArgs(s: Stored): string[] | null {
 	const client = s.client ?? "claude-code"; // stored before the memory knew other tools
-	const command = Object.hasOwn(COMMANDS, client) ? COMMANDS[client] : undefined;
-	if (!command || !PLAIN_ID.test(s.session_id)) return null;
-	const open = `${command}${command.endsWith("=") ? "" : " "}${s.session_id}`;
-	if (!s.cwd) return open;
+	if (!Object.hasOwn(TOOLS, client) || !PLAIN_ID.test(s.session_id)) return null;
 	// A folder with a line break or another control character could hide a part of the command.
-	if (!s.cwd.startsWith("/") || /\p{C}/u.test(s.cwd)) return null;
+	if (s.cwd && (!s.cwd.startsWith("/") || /\p{C}/u.test(s.cwd))) return null;
+	return TOOLS[client](s.session_id);
+}
+
+/** The command for a person to paste. */
+export function resumeCommand(s: Stored): string | null {
+	const open = resumeArgs(s)?.join(" ");
+	if (!open || !s.cwd) return open ?? null;
 	return `cd ${/^[\w./-]+$/.test(s.cwd) ? s.cwd : `'${s.cwd.replace(/'/g, "'\\''")}'`} && ${open}`;
+}
+
+const TIMEOUT_MS = 10_000;
+
+/** Starts the AI tool of the session given, or of the newest one of a project on this machine, in the folder of that session. */
+export async function resume(config: ClientConfig, given: string | undefined, filter: Record<string, string | undefined>, dryRun: boolean) {
+	if (!dryRun && !(process.stdin.isTTY && process.stdout.isTTY)) throw new UsageError("resume starts an AI tool, which needs a terminal. To only see the command, add --dry-run");
+	let id = given;
+	if (id === undefined) {
+		const query = new URLSearchParams(Object.entries({ ...filter, machine: MACHINE, limit: "100" }).filter((e): e is [string, string] => e[1] !== undefined));
+		const { sessions } = await api<{ sessions: Stored[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
+		id = sessions.find((s) => resumeArgs(s) !== null)?.session_id;
+		if (id === undefined) throw new InputError("No session of this project on this machine can be opened again.\nSee all sessions with: extra-memory sessions");
+	}
+	const { session } = await api<{ session: Stored & { machine: string } }>(config, `/x/session?${new URLSearchParams({ id, limit: "1" })}`, { timeoutMs: TIMEOUT_MS });
+	const args = resumeArgs(session), command = resumeCommand(session);
+	if (args === null) throw new InputError(`This session cannot be opened again${session.client ? `, because it ran in ${session.client}` : ""}.\nRead it with: extra-memory session ${session.session_id}`);
+	if (session.machine !== MACHINE) throw new InputError(`This session ran on ${session.machine}. Go on with it there: ${command}`);
+	if (dryRun) return { data: { session_id: session.session_id, command, dry_run: true }, text: command! };
+	if (session.cwd && !existsSync(session.cwd)) throw new InputError(`The folder of this session is gone: ${session.cwd}`);
+	const program = Bun.which(args[0]);
+	if (program === null) throw new InputError(`${args[0]} is not installed, or not in your PATH`);
+	warn(`Starting: ${command}`);
+	const ignore = () => {}; // Ctrl+C is for the tool
+	process.on("SIGINT", ignore);
+	try {
+		const code = await Bun.spawn([program, ...args.slice(1)], { cwd: session.cwd ?? undefined, stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
+		if (code !== 0) throw new InputError(`${args[0]} ended with exit code ${code}. It may not keep this session any more. Read it with: extra-memory session ${session.session_id}`);
+	} finally { process.off("SIGINT", ignore); }
+	return { data: { session_id: session.session_id, command, dry_run: false }, text: `Ended. Go on again with: extra-memory resume ${session.session_id}` };
 }

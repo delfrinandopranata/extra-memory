@@ -78,6 +78,20 @@ Copilot CLI, Gemini CLI and opencode have this line. Sessions of Cursor and Zed 
 stored as `copilot`, so its line can name a session that Copilot CLI does not have. With `--json` the command is in `resume`,
 or null. `--markdown` leaves it out.
 
+## resume
+
+`extra-memory resume` goes on with the newest session of the project on this machine: it starts the AI tool where that session
+ran, in the folder where it began. `extra-memory resume <id>` does so for one session.
+
+It opens sessions of the tools that [`session`](#session) names a command for, and skips others. A session of another machine is
+not opened: the answer gives the command to run there. It needs a terminal, except with `--dry-run`.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Without an id: another project, or every project with `'*'` |
+| `--client <name>` | Without an id: only this AI tool, by its [name](supported-tools.md) |
+| `--dry-run` | Print the command, and start nothing |
+
 ## sessions
 
 `extra-memory sessions` lists past sessions, newest first.
