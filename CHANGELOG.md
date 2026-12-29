@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.28.0
+
+### Added
+
+- `extra-memory completion <bash|zsh|fish>` prints a script that completes commands and flags
+  [with the Tab key](docs/reference/cli.md#completion).
+
 ## 2.27.0
 
 ### Added
