@@ -97,6 +97,21 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		for (const wrong of ["%2B08", "Mars/Base"]) expect((await recap(`timezone=${wrong}`)).status).toBe(400);
 	});
 
+	test("work in a private folder is not stored, by whichever way it comes", async () => {
+		const id = `private-${run}`, of = (n: number, cwd: string | null) => event(n, { project: id, session_id: id, cwd });
+		expect((await call("/x/ingest", { events: [of(401, "/home/u/work/secret/api")] })).body).toEqual({ inserted: 1 });
+		const set = await call("/x/private", { folders: ["work/secret"] });
+		try {
+			expect(set.body).toEqual({ folders: ["work/secret"], stored_sessions: [id] });
+			expect((await call("/x/ingest", { events: [of(402, "/Users/x/Work/secret"), of(403, "/home/u/work/other"), of(404, null)] })).body).toEqual({ inserted: 2, private: 1 });
+			expect((await call("/x/ingest", { events: [of(405, null)], cwd: "/home/u/work/secret" })).body).toEqual({ inserted: 0, private: 1 });
+			expect((await call("/x/work-state", { project: "secret", cwd: "/home/u/work/secret", list: "l", fields: { a: 1 } })).status).toBe(400);
+			expect((await call("/x/work-state", { project: id, from: "/home/u/work/secret", list: "l", fields: { a: 1 } })).status).toBe(400);
+			for (const folders of ["x", ["../a"], [""], ["/"], [1]]) expect((await call("/x/private", { folders })).status).toBe(400);
+		} finally { await call("/x/private", { folders: [] }); }
+		expect((await call("/x/ingest", { events: [of(402, "/Users/x/Work/secret")] })).body).toEqual({ inserted: 1 });
+	});
+
 	test("a list and a whole project can be deleted, and nothing else goes with them", async () => {
 		const gone = `${project}-gone`, kept = `${project}-kept`, of = (n: number, session: string, over = {}) => event(n, { project: gone, session_id: `${session}-${run}`, ...over });
 		const events = [of(301, "x"), of(302, "x", { project: kept }), of(303, "y"), of(304, "z", { project: kept }), of(305, "z")];

@@ -15,6 +15,7 @@ import { CLIENTS, install, missingHooks } from "./install";
 import { transcript } from "./transcript";
 import { OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
+import { privacy } from "./private";
 import { projects } from "./projects";
 import { remove } from "./remove";
 import { recap } from "./recap";
@@ -211,6 +212,14 @@ export const COMMANDS: Record<string, Command> = {
 		flags: {},
 		args: [0, 2],
 		run: (config, args) => projects(config, args),
+	},
+	private: {
+		summary: "List private folders, whose work is never stored, and change them",
+		usage: "private [add|remove <folder>]",
+		examples: ["private", "private add ~/work/secret", "private remove ~/work/secret"],
+		flags: {},
+		args: [0, 2],
+		run: (config, args) => privacy(config, args),
 	},
 	delete: {
 		summary: "Delete a session, a to-do list or a whole project for good",

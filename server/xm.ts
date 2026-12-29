@@ -5,7 +5,7 @@
  */
 import type { Db } from "./db";
 import { type IngestEvent, validEvent } from "./event";
-import { isAutomatic, projectFolder, projectOf } from "./project";
+import { isAutomatic, isPrivate, privateFolder, projectFolder, projectOf } from "./project";
 import { redact } from "./redact";
 import { exportPage, importRows, PARTS, type Part } from "./transfer";
 
@@ -105,7 +105,11 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 		return json(400, { error: `events must be an array of at most ${MAX_BATCH} valid events` });
 	}
 	if (events.length === 0) return json(200, { inserted: 0 });
-	const rows = events.map((e) => Object.fromEntries(EVENT_COLUMNS.map((k) => [k, k === "text" ? redact(clean(e.text) as string) : clean(e[k])]))) as Record<(typeof EVENT_COLUMNS)[number], string | null>[];
+	// What ran in a private folder is not stored, whichever machine or tool sends it. `cwd` says where a note without a folder was made.
+	const hidden = await privateFolders(sql), from = optional(body.cwd, "cwd");
+	const open = isPrivate(from, hidden) ? [] : events.filter((e) => !isPrivate(e.cwd, hidden));
+	if (open.length === 0) return json(200, { inserted: 0, private: events.length });
+	const rows = open.map((e) => Object.fromEntries(EVENT_COLUMNS.map((k) => [k, k === "text" ? redact(clean(e.text) as string) : clean(e[k])]))) as Record<(typeof EVENT_COLUMNS)[number], string | null>[];
 	const folders = await projectFolders(sql);
 	if (folders.length > 0) {
 		for (const row of rows) if (row.cwd && isAutomatic(row.project!, row.cwd)) row.project = projectOf(row.cwd, folders);
@@ -153,7 +157,7 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 		}
 		return added.length;
 	});
-	return json(200, { inserted });
+	return json(200, { inserted, ...(open.length < events.length ? { private: events.length - open.length } : {}) });
 }
 
 /** A caller's mistake: answered as 400 with this message. */
@@ -571,6 +575,7 @@ async function workState(sql: Db, request: Request, url: URL): Promise<Response>
 	const body = await objectBody(request);
 	const project = await projectParam(sql, body.project, body.cwd), list = optional(body.list, "list");
 	const machine = optional(body.machine, "machine"), account = optional(body.account, "account");
+	if (isPrivate(optional(body.from, "from") ?? optional(body.cwd, "cwd"), await privateFolders(sql))) throw new BadRequest("this folder is private, so its lists are not stored");
 	const fields = body.fields as Record<string, unknown> | null | undefined;
 	const valid = fields && typeof fields === "object" && !Array.isArray(fields) && Object.keys(fields).length > 0
 		&& Object.values(fields).every((v) => v === null || ["string", "number", "boolean"].includes(typeof v));
@@ -586,6 +591,25 @@ async function workState(sql: Db, request: Request, url: URL): Promise<Response>
 async function projectFolders(sql: Db): Promise<string[]> {
 	const [row] = await sql`SELECT value FROM xm.settings WHERE key = 'project_folders'`;
 	return row?.value ?? [];
+}
+
+async function privateFolders(sql: Db): Promise<string[]> {
+	const [row] = await sql`SELECT value FROM xm.settings WHERE key = 'private_folders'`;
+	return row?.value ?? [];
+}
+
+/** GET: the folders whose work is never stored, and the sessions that were stored from them before. POST: replaces the folders. */
+async function privacy(sql: Db, request: Request): Promise<Response> {
+	if (request.method === "POST") {
+		const { folders } = await objectBody(request);
+		const valid = Array.isArray(folders) && folders.length <= 100 && folders.every((f) => typeof f === "string" && privateFolder(f.startsWith("/") ? f : `/home/x/${f}`) === f);
+		if (!valid) throw new BadRequest("folders must be a list of paths relative to the home folder, such as work/secret, or full paths outside it");
+		await sql`INSERT INTO xm.settings (key, value) VALUES ('private_folders', ${JSON.stringify([...new Set(folders)])}::text::jsonb)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+	}
+	const folders = await privateFolders(sql);
+	const rows: { session_id: string; cwd: string }[] = folders.length === 0 ? [] : await sql`SELECT session_id, cwd FROM xm.sessions WHERE cwd IS NOT NULL ORDER BY last_ts DESC, session_id`;
+	return json(200, { folders, stored_sessions: rows.filter((r) => isPrivate(r.cwd, folders)).map((r) => r.session_id) });
 }
 
 /** GET: the folders that hold projects, and every project. POST: replaces the folders. `sort` then applies them. */
@@ -655,6 +679,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/project" && request.method === "DELETE") return deleteProject(sql, url);
 	if (pathname === "/x/restored" && request.method === "GET") return json(200, { restored: (await sql`SELECT value FROM xm.settings WHERE key = 'restored'`)[0]?.value ?? null });
 	if (pathname === "/x/projects" && (request.method === "GET" || request.method === "POST")) return projects(sql, request);
+	if (pathname === "/x/private" && (request.method === "GET" || request.method === "POST")) return privacy(sql, request);
 	if (pathname === "/x/projects/sort" && request.method === "POST") return sortProjects(sql, await objectBody(request));
 	if (pathname === "/x/export" && request.method === "GET") return transfer(sql, request, url);
 	if (pathname === "/x/import" && request.method === "POST") return transfer(sql, request, url);

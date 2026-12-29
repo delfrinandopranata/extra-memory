@@ -8,7 +8,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | Route | Input | Answer |
 |---|---|---|
 | `GET /health` | None | `{"ok": true}` |
-| `POST /x/ingest` | `events` (at most 2,000), `own` | `inserted`: how many events were new |
+| `POST /x/ingest` | `events` (at most 2,000), `own`, `cwd`: the folder where they were made, for events without one | `inserted`: how many events were new. `private`: how many were left out, if any, because their folder is private |
 | `POST /x/search` | `query` (its first 2000 characters count), `project`, `machine`, `client`, `kind`, `since`, `until`, `sort` (`recent` or `relevance`), `limit` (1 to 50, default 20) | `results`, each with the 400 characters of text that match best |
 | `GET /x/session` | `id`, `limit` (1 to 1,000, default 200), `offset`, `kind`, `full=true` | `session`, `total`, `offset`, `next_offset` (null on the last page) and `events`. Text is clipped to 600 characters, and `length` is its full length. With `full=true` it is clipped to 50,000, and `limit` is at most 200 |
 | `GET /x/session` | `around`: the `uuid` of an event, `limit` (1 to 1,000, default 21) | The same, with that event in the middle and its text in full, up to 50,000 characters |
@@ -23,11 +23,13 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `POST /x/import` | `part` (`deleted` or `lists`), `rows` | `inserted`. Events go to `/x/ingest` |
 | `GET /x/projects` | None | `folders` that hold projects, and `projects` |
 | `POST /x/projects` | `folders`: all of them, relative to the home folder, such as `work/clients` | The same as `GET` |
+| `GET /x/private` | None | `folders` whose work is never stored, and `stored_sessions`: ids of sessions that were stored from them before |
+| `POST /x/private` | `folders`: all of them, relative to the home folder, such as `work/secret`, or full paths outside it | The same as `GET` |
 | `GET /x/restored` | None | `restored`: null, or the `id` of the last restore and `since`, from when on clients send their sessions again |
 | `POST /x/projects/sort` | `after` | Moves stored work to the project of its folder: `scanned`, `events` and `sessions` moved, and `next` |
 | `GET /x/context` | `project`, `limit` (1 to 30, default 8) | `sessions` and `work_state` |
 | `GET /x/work-state` | `project`, `list`, `include_closed=true` | `lists` |
-| `POST /x/work-state` | `project`, `list`, `fields`, `machine`, `account` | `lists`: the changed list, if still open |
+| `POST /x/work-state` | `project`, `list`, `fields`, `machine`, `account`, `from`: the folder where it was made, refused when that is private | `lists`: the changed list, if still open |
 
 Every route that takes `project`, except `DELETE /x/project`, also takes `cwd`, a full folder path. The project is then that of the folder, and
 `project` is ignored.

@@ -12,7 +12,7 @@ file.
 This is a complete file:
 
 ```json
-{"format":"extra-memory","version":1,"created":"2026-12-29T10:00:00Z","project_folders":["work/clients"]}
+{"format":"extra-memory","version":1,"created":"2026-12-29T10:00:00Z","project_folders":["work/clients"],"private_folders":["work/secret"]}
 {"part":"deleted","session_id":"0b7c","deleted_at":"2026-12-01T08:00:00Z"}
 {"part":"lists","project":"shop","list_name":"release","fields":{"task":"write notes","status":"todo"},"machine":"laptop","created_at":"2026-12-28T09:00:00Z"}
 {"part":"events","uuid":"9f1e-1","session_id":"9f1e","ts":"2026-12-28T09:30:00Z","kind":"prompt","text":"Why is the cake page slow?","project":"shop","machine":"laptop","client":"my-tool"}
@@ -39,7 +39,7 @@ bun cli/main.ts import --dry-run memory.jsonl
 | Line | Fields | Required |
 |---|---|---|
 | First | `format`: always `extra-memory`. `version`: `1` | Yes |
-| First | `created`: when the file was written. `project_folders`: folders that hold projects, relative to the home folder | No |
+| First | `created`: when the file was written. `project_folders`: folders that hold projects, relative to the home folder. `private_folders`: folders whose work is never stored, written the same way, or as full paths outside the home folder | No |
 | `part: "deleted"` | `session_id`, and `deleted_at`, a time. A reader does not store events of this session, unless it holds the session already | Yes |
 | `part: "lists"` | `project`, `list_name`, `fields` (an object) and `created_at`, a time | Yes |
 | `part: "lists"` | `machine`, `account` | No |

@@ -99,6 +99,14 @@ It is put together without AI. At most 1,000 sessions are shown.
 | `-p`, `--project <name>` | Only this project |
 | `--since <time>` | As for `sessions`, default `7d` |
 
+## private
+
+`extra-memory private` lists the private folders, and the sessions that were stored from them before.
+
+`extra-memory private add <folder>` says that work in `<folder>`, and in every folder inside it, is not stored from now
+on. It counts for every machine and AI tool. `extra-memory private remove <folder>` stores new work there again. See
+[Keep a folder out of memory](../how-to/keep-a-folder-private.md).
+
 ## projects
 
 `extra-memory projects` lists the projects, and the folders that hold projects.

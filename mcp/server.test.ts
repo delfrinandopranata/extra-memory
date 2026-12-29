@@ -52,6 +52,10 @@ test("remember stores a request and what came of it, labelled with the client", 
 	expect(seen[1].events).toMatchObject([{ kind: "prompt", text: "Remember: Use port 8082", project: "p", client: "Cursor", account: null }, { kind: "reply", text: "Use port 8082" }]);
 	expect(seen[1].events[0].session_id).not.toBe(seen[0].events[0].session_id);
 	expect((await rpc("tools/call", { name: "remember", arguments: {} })).isError).toBe(true);
+	const hidden = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json({ inserted: 0, private: 2 }) });
+	const refused = await handle({ url: `http://127.0.0.1:${hidden.port}`, token: "t" }, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "remember", arguments: { text: "x", project: "p" } } });
+	await hidden.stop(true);
+	expect(refused).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("private") }] });
 });
 test("the instructions ask only clients without capture to store their work", async () => {
 	expect((await rpc("initialize", { clientInfo: { name: "Cursor" } })).instructions).toContain("not stored by itself");
