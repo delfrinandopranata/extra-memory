@@ -9,6 +9,7 @@ import { version } from "../package.json";
 import { api, dayStart, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
 import { checkBackups } from "./backups";
 import { checkWaiting } from "./waiting";
+import { completion } from "./completion";
 import { demo } from "./demo";
 import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
@@ -380,6 +381,15 @@ export const COMMANDS: Record<string, Command> = {
 		local: true,
 		run: (_config, _args, values) => update(values["dry-run"] === true, values.force === true),
 	},
+	completion: {
+		summary: "Print a script that completes commands and flags with Tab",
+		usage: "completion <bash|zsh|fish>",
+		examples: ["completion zsh", "completion fish > ~/.config/fish/completions/extra-memory.fish"],
+		flags: {},
+		args: [1, 1],
+		local: true,
+		run: async (_config, [shell]) => { const script = completion(shell, completable()); return { data: { shell, script }, text: script }; },
+	},
 	doctor: {
 		summary: "Check that this machine can reach its memory",
 		usage: "doctor",
@@ -414,6 +424,15 @@ export const COMMANDS: Record<string, Command> = {
 	},
 };
 
+/** What a shell can complete as the first word after a command. */
+const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], private: ["add", "remove"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS) };
+
+const completable = () => Object.entries(COMMANDS).map(([name, c]) => ({ name, summary: c.summary, words: WORDS[name] ?? [],
+	flags: [...Object.entries(c.flags), ["json", "Print JSON"], ["help", "Show help"]].map(([flag, help]) => {
+		const option = OPTIONS[flag as Flag];
+		return { name: flag!, help: help!, ...("short" in option ? { short: option.short } : {}) };
+	}) }));
+
 const flagLine = (name: Flag, help: string) => {
 	const option = OPTIONS[name];
 	const left = `${"short" in option ? `-${option.short}, ` : "    "}--${name}${option.type === "string" ? " <value>" : ""}`;
@@ -427,7 +446,7 @@ export function help(name?: string): string {
 		return ["Search and read the shared memory of your AI sessions.", "",
 			"Usage: extra-memory <command> [flags]", "",
 			"Examples:", "  extra-memory search tunnel timeout", "  extra-memory context", "",
-			"Commands:", ...Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(10)}${c.summary}`), "",
+			"Commands:", ...Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(12)}${c.summary}`), "",
 			"Flags:", ...COMMON_FLAGS, flagLine("version", "Show the version"), "",
 			"Run 'extra-memory help <command>' for one command.", `Docs: ${DOCS}`].join("\n");
 	}

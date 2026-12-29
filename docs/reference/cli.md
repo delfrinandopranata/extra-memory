@@ -264,6 +264,17 @@ Your Docker settings are not changed. A step that takes more than 2 minutes is e
 | `--dry-run` | Say what would change, and change nothing |
 | `-f`, `--force` | Repeat the restart when nothing is new |
 
+## completion
+
+`extra-memory completion <bash|zsh|fish>` prints a script that completes commands and flags with the Tab key. The command
+must run as `extra-memory`. Turn it on for new terminals:
+
+| Shell | Add this |
+|---|---|
+| zsh | `source <(extra-memory completion zsh)` in `~/.zshrc`, after `compinit` |
+| bash | `source <(extra-memory completion bash)` in `~/.bashrc`. The bash 3.2 of macOS needs `eval "$(extra-memory completion bash)"` |
+| fish | Nothing: run `extra-memory completion fish > ~/.config/fish/completions/extra-memory.fish` once |
+
 ## doctor
 
 `extra-memory doctor` checks that the memory API answers, that it accepts this machine's token, and that its
