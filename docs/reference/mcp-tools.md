@@ -28,6 +28,8 @@ Times without a zone are UTC. `since` is included and `until` is not.
 
 - Several words must all match.
 - `"a phrase"` matches the words in that order.
+- Upper and lower case are the same. Accents count: `cafe` does not find `café`.
+- Chinese and Japanese text has no spaces between words, so only a whole run of characters matches, not a part of it.
 - `OR` between words matches either.
 - `-word` leaves out events that contain it.
 - A path matches by any of its parts in a row: `ingest.ts` and `client/ingest.ts` both find `/work/client/ingest.ts:42`.
