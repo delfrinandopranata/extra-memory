@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.23.1
+
+### Fixed
+
+- Prompts brought up no past work in languages such as Russian or Korean, and little in languages with accents such as
+  French or German: only the letters a to z counted, so "réservation" became "servation".
+
 ## 2.23.0
 
 ### Added

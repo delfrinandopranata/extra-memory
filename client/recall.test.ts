@@ -9,6 +9,11 @@ describe("keywords", () => {
 		expect(keywords("please rerun the stack for shop-editor, BE never binds 3017 on AB-1234")).toEqual(
 			["shop-editor", "ab-1234", "stack", "binds"]);
 	});
+	test("words of other languages stay whole", () => {
+		expect(keywords("la réservation du cafe\u0301 échoue")).toEqual(["réservation", "échoue", "café"]);
+		expect(keywords("исправь туннель")).toEqual(["исправь", "туннель"]);
+		expect(keywords("터널 시간초과")).toEqual(["시간초과", "터널"]);
+	});
 	test("dedupes and caps at 8", () => {
 		expect(keywords("alpha alpha bravo charlie delta echoes foxtrot golfer hotel indigo juliet")).toHaveLength(8);
 	});

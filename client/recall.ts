@@ -19,8 +19,9 @@ export const MAX_RECALL = 2000;
 /** Distinctive words, identifier-like first (digits, dashes, dots, underscores), then longest. */
 export function keywords(prompt: string): string[] {
 	const seen = new Set<string>();
-	const words = (prompt.toLowerCase().match(/[a-z0-9][a-z0-9._-]*[a-z0-9]/g) ?? [])
-		.filter((w) => w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w))
+	const words = (prompt.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*[\p{L}\p{M}\p{N}]/gu) ?? [])
+		// A Korean word of two letters says as much as an English one of four.
+		.filter((w) => w.length >= (/\p{Script=Hangul}/u.test(w) ? 2 : 4) && !STOP.has(w) && !/^\d+$/.test(w))
 		.filter((w) => !seen.has(w) && seen.add(w));
 	const isId = (w: string) => /[\d._-]/.test(w);
 	return words.sort((a, b) => Number(isId(b)) - Number(isId(a)) || b.length - a.length).slice(0, MAX_KEYWORDS);
