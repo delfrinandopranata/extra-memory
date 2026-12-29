@@ -110,8 +110,15 @@ To-do lists do not: they stay with the project they were written for. `projects 
 `extra-memory delete <id>` shows a session, asks, and deletes it from memory for good. Its id is remembered, so
 reading its transcript again stores nothing.
 
+`extra-memory delete --list <name>` deletes a to-do list, with its finished items. `extra-memory delete --project <name>`
+deletes every session that began in a project, and its lists. It names sessions that began in another project and ran
+partly in this one: these stay.
+
 | Flag | Meaning |
 |---|---|
+| `-p`, `--project <name>` | Everything of this project. With `--list`, only that list of it |
+| `--list <name>` | This list, of the project of the current folder or of `--project` |
+| `--dry-run` | Say what would be deleted, and delete nothing |
 | `-f`, `--force` | Do not ask first. Needed when there is no terminal |
 
 ## context

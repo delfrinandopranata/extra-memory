@@ -30,4 +30,19 @@ Use this when a session holds something that should not be kept, such as a paste
 4. Backups still hold the session until 7 newer ones exist, or the number in `XM_BACKUP_KEEP`. Delete the older files, and files you exported yourself, in
    `~/.extra-memory/backups/` if it must be gone sooner.
 
+## Delete a list or a whole project
+
+Look first at what would go, then delete it. **This cannot be undone.** Without `--dry-run` the command asks first:
+
+```bash
+bun cli/main.ts delete --project <name> --dry-run
+bun cli/main.ts delete --project <name>
+bun cli/main.ts delete --project <name> --list <list>
+```
+
+The first two are about all sessions and lists of the project, the last one about a single list. Steps 3 and 4 above
+apply here too. New sessions in the project are stored again.
+
+## Passwords and tokens
+
 If the session held a password or a token, change that password or token too.

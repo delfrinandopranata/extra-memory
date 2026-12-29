@@ -14,6 +14,7 @@ import { FileError, exportName, exportTo, importFrom } from "./files";
 import { CLIENTS, install, missingHooks } from "./install";
 import { UsageError } from "./usage";
 import { projects } from "./projects";
+import { remove } from "./remove";
 import { recap } from "./recap";
 import { removeSetup, serve, setup, whyStopped } from "./service";
 import { isUnfinished, update } from "./update";
@@ -203,22 +204,13 @@ export const COMMANDS: Record<string, Command> = {
 		run: (config, args) => projects(config, args),
 	},
 	delete: {
-		summary: "Delete one session from memory for good",
-		usage: "delete <id>",
-		examples: ["delete 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "delete <id> --force"],
-		flags: { force: "Do not ask first" },
-		args: [1, 1],
-		async run(config, [id], values) {
-			const path = `/x/session?id=${encodeURIComponent(id)}`;
-			if (!values.force) {
-				if (!process.stdin.isTTY) throw new UsageError("delete asks before it deletes, and there is no terminal to ask in. Add --force to skip the question");
-				const { session: s } = await api<{ session: Session }>(config, `${path}&limit=1`, { timeoutMs: TIMEOUT_MS });
-				console.error(`Session ${s.session_id}, project ${s.project}, ${time(s.first_ts)} UTC, ${s.events} events\n  ${oneLine(s.first_prompt, 160)}`);
-				if (!confirm("Delete it for good? This cannot be undone.")) return { data: { deleted: null }, text: "Nothing was deleted." };
-			}
-			const data = await api<{ deleted: string; events: number }>(config, path, { method: "DELETE", timeoutMs: TIMEOUT_MS });
-			return { data, text: `Deleted session ${data.deleted} (${data.events} events). Its transcripts and existing backups still hold it.` };
-		},
+		summary: "Delete a session, a to-do list or a whole project for good",
+		usage: "delete [id]",
+		examples: ["delete 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "delete --list release", "delete --project old-shop --dry-run", "delete --project old-shop"],
+		flags: { project: "Delete everything of this project. With --list, only that list of it", list: "Delete this list, of the project of the current folder or of --project",
+			"dry-run": "Say what would be deleted, and delete nothing", force: "Do not ask first" },
+		args: [0, 1],
+		run: (config, [id], values) => remove(config, { id, project: values.project, list: values.list, dryRun: values["dry-run"] === true, force: values.force === true }),
 	},
 	context: {
 		summary: "Show a project's recent sessions and open lists",
@@ -433,6 +425,8 @@ function explain(error: unknown, config?: ClientConfig, stopped: string | null =
 	if (!config) return `Cannot read the client config (${message}).\nCreate ${STATE_DIR}/client.json with "url" and "token", or set XM_URL and XM_TOKEN.`;
 	if (/ 401: /.test(message)) return `The memory API refused the token.\nCheck that "token" in ${STATE_DIR}/client.json equals XM_TOKEN on the host.`;
 	if (message.includes('404: {"error":"event not found"}')) return "No event has that id.\nFind ids with: extra-memory search <words>";
+	if (message.includes('404: {"error":"list not found"}')) return "This project has no list with that name.\nFind names with: extra-memory lists --all";
+	if (message.includes('404: {"error":"project not found"}')) return "Nothing is stored for a project with that name.\nFind names with: extra-memory projects";
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
 	if (message.includes('404: {"error":"not found"}') || message.includes('400: {"error":"id is required"}')) return "The memory is older than this command. On the host, run: extra-memory update";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);

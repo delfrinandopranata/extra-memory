@@ -94,6 +94,29 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		for (const wrong of ["%2B08", "Mars/Base"]) expect((await recap(`timezone=${wrong}`)).status).toBe(400);
 	});
 
+	test("a list and a whole project can be deleted, and nothing else goes with them", async () => {
+		const gone = `${project}-gone`, kept = `${project}-kept`, of = (n: number, session: string, over = {}) => event(n, { project: gone, session_id: `${session}-${run}`, ...over });
+		const events = [of(301, "x"), of(302, "x", { project: kept }), of(303, "y"), of(304, "z", { project: kept }), of(305, "z")];
+		await call("/x/ingest", { events });
+		for (const [name, list] of [[gone, "a"], [gone, "b"], [kept, "a"]]) await call("/x/work-state", { project: name, list, fields: { task: "t", status: "todo" } });
+		const remove = async (path: string) => {
+			const res = await handleXm(sql, new Request(`http://test${path}`, { method: "DELETE" }), path.split("?")[0]);
+			return { status: res.status, body: await res.json() as any };
+		};
+		for (const wrong of ["/x/project", `/x/project?project=${gone}&dry_run=1`, `/x/work-state?project=${gone}`, "/x/work-state?list=a"]) expect((await remove(wrong)).status).toBe(400);
+		for (const dry of ["&dry_run=true", ""]) expect((await remove(`/x/work-state?project=${gone}&list=a${dry}`)).body).toMatchObject({ entries: 1 });
+		expect((await remove(`/x/work-state?project=${gone}&list=a`)).status).toBe(404);
+		// Session x began here and went on in the other project: it goes as a whole. Session z began in the other one: it stays.
+		const counts = { project: gone, sessions: 2, events: 3, list_entries: 1, other_sessions: [`z-${run}`] };
+		expect((await remove(`/x/project?project=${gone}&dry_run=true`)).body).toEqual({ ...counts, dry_run: true });
+		expect((await remove(`/x/project?project=${gone}`)).body).toEqual({ ...counts, dry_run: false });
+		expect((await call("/x/ingest", { events })).body).toEqual({ inserted: 0 });
+		expect((await call(`/x/sessions?project=${kept}`)).body.sessions).toMatchObject([{ session_id: `z-${run}`, events: 2 }]);
+		expect((await call(`/x/work-state?project=${kept}`)).body.lists).toHaveLength(1);
+		expect((await call(`/x/context?project=${gone}`)).body).toMatchObject({ sessions: [], work_state: [] });
+		expect((await remove(`/x/project?project=${gone}-never`)).status).toBe(404);
+	});
+
 	test("work_state: latest value wins, null clears, closing the last item closes the list", async () => {
 		const write = (fields: Record<string, unknown>) => call("/x/work-state", { project, list: "todo", fields });
 		await write({ task: "a", status: "todo" });

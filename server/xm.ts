@@ -354,6 +354,54 @@ async function deleteSession(sql: Db, url: URL): Promise<Response> {
 	});
 }
 
+const required = (url: URL, name: string): string => {
+	const value = optional(url.searchParams.get(name), name);
+	if (value === null) throw new BadRequest(`${name} is required`);
+	return value;
+};
+
+/** `dry_run=true` only counts. Anything else than true or false is refused: a typing mistake must not delete. */
+function dryRun(url: URL): boolean {
+	const raw = url.searchParams.get("dry_run") ?? "false";
+	if (raw !== "true" && raw !== "false") throw new BadRequest("dry_run must be true or false");
+	return raw === "true";
+}
+
+/** Removes one list of a project, with its finished items. */
+async function deleteList(sql: Db, url: URL): Promise<Response> {
+	const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd")), list = required(url, "list");
+	if (project === null) throw new BadRequest("project is required");
+	const dry_run = dryRun(url);
+	const [{ entries }] = dry_run
+		? await sql`SELECT count(*)::int AS entries FROM xm.work_state WHERE project = ${project} AND list_name = ${list}`
+		: await sql`WITH gone AS (DELETE FROM xm.work_state WHERE project = ${project} AND list_name = ${list} RETURNING 1) SELECT count(*)::int AS entries FROM gone`;
+	return entries === 0 ? json(404, { error: "list not found" }) : json(200, { project, list, entries, dry_run });
+}
+
+/**
+ * Removes every session that began in a project, and its lists. A session that began elsewhere stays, also when part of
+ * it ran in this project: `other_sessions` names these, to be deleted one by one.
+ */
+async function deleteProject(sql: Db, url: URL): Promise<Response> {
+	const project = required(url, "project"), dry_run = dryRun(url);
+	return sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const [counts] = await tx`SELECT (SELECT count(*)::int FROM xm.sessions WHERE project = ${project}) AS sessions,
+			(SELECT count(*)::int FROM xm.events e JOIN xm.sessions s USING (session_id) WHERE s.project = ${project}) AS events,
+			(SELECT count(*)::int FROM xm.work_state WHERE project = ${project}) AS list_entries`;
+		const others = await tx`SELECT DISTINCT e.session_id FROM xm.events e JOIN xm.sessions s USING (session_id)
+			WHERE e.project = ${project} AND s.project <> ${project} ORDER BY 1`;
+		if (counts.sessions + counts.list_entries + others.length === 0) return json(404, { error: "project not found" });
+		if (!dry_run) {
+			await tx`INSERT INTO xm.deleted_sessions (session_id) SELECT session_id FROM xm.sessions WHERE project = ${project} ON CONFLICT DO NOTHING`;
+			await tx`DELETE FROM xm.events WHERE session_id IN (SELECT session_id FROM xm.sessions WHERE project = ${project})`;
+			await tx`DELETE FROM xm.sessions WHERE project = ${project}`;
+			await tx`DELETE FROM xm.work_state WHERE project = ${project}`;
+		}
+		return json(200, { project, ...counts, other_sessions: others.map((r: { session_id: string }) => r.session_id), dry_run });
+	});
+}
+
 const REDACT_BATCH = 2000;
 
 /**
@@ -599,6 +647,8 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
 	if (pathname === "/x/work-state" && (request.method === "GET" || request.method === "POST")) return workState(sql, request, url);
+	if (pathname === "/x/work-state" && request.method === "DELETE") return deleteList(sql, url);
+	if (pathname === "/x/project" && request.method === "DELETE") return deleteProject(sql, url);
 	if (pathname === "/x/restored" && request.method === "GET") return json(200, { restored: (await sql`SELECT value FROM xm.settings WHERE key = 'restored'`)[0]?.value ?? null });
 	if (pathname === "/x/projects" && (request.method === "GET" || request.method === "POST")) return projects(sql, request);
 	if (pathname === "/x/projects/sort" && request.method === "POST") return sortProjects(sql, await objectBody(request));

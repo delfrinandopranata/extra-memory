@@ -13,6 +13,8 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /x/session` | `id`, `limit` (1 to 1,000, default 200), `offset`, `kind` | `session`, `total`, `offset`, `next_offset` (null on the last page) and `events`. Text is clipped to 600 characters, and `length` is its full length |
 | `GET /x/session` | `around`: the `uuid` of an event, `limit` (1 to 1,000, default 21) | The same, with that event in the middle and its text in full, up to 50,000 characters |
 | `DELETE /x/session` | `id` | `deleted` and `events`: how many were removed. The session is never stored again |
+| `DELETE /x/work-state` | `project`, `list`, `dry_run=true` | `entries`: how many were removed, or would be |
+| `DELETE /x/project` | `project`, `dry_run=true` | `sessions`, `events` and `list_entries` removed, or that would be, and `other_sessions`: ids of sessions that ran partly in this project and stay |
 | `POST /x/redact` | `dry_run` (default true), `after` | `scanned`, `events` and `list_entries` with secrets, and `next`: pass it as `after` until it is null |
 | `GET /x/sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100, default 20) | `sessions`, newest first |
 | `GET /x/stats` | `project`, `since` (default `7d`) | `totals`, `projects`, `machines`, `clients` and `tools` |
@@ -27,7 +29,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /x/work-state` | `project`, `list`, `include_closed=true` | `lists` |
 | `POST /x/work-state` | `project`, `list`, `fields`, `machine`, `account` | `lists`: the changed list, if still open |
 
-Every route that takes `project` also takes `cwd`, a full folder path. The project is then that of the folder, and
+Every route that takes `project`, except `DELETE /x/project`, also takes `cwd`, a full folder path. The project is then that of the folder, and
 `project` is ignored.
 
 Times and search syntax are the same as in the [MCP tools](mcp-tools.md). Relevance ranks the newest 2,000 matches.
@@ -36,7 +38,7 @@ Times and search syntax are the same as in the [MCP tools](mcp-tools.md). Releva
 |---|---|
 | 400 | The request is not valid |
 | 401 | The token is missing or wrong |
-| 404 | Unknown route, session or event |
+| 404 | Unknown route, session, event, list or project |
 | 503 | The API could not do it now, for example because the database is down |
 
 ## Events

@@ -12,6 +12,8 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 	if (pathname === "/x/projects") return Response.json({ error: "not found" }, { status: 404 });
 	if (pathname === "/x/search") return Response.json({ results: [HIT] });
 	if (pathname === "/x/session" && req.method === "DELETE") return Response.json({ deleted: "s1", events: 3 });
+	if (pathname === "/x/project") return Response.json({ project: "p", sessions: 2, events: 5, list_entries: 1, other_sessions: ["s9"], dry_run: search.includes("dry_run") });
+	if (pathname === "/x/work-state") return Response.json({ error: "list not found" }, { status: 404 });
 	if (pathname === "/x/redact") {
 		const { after } = await requests.at(-1)!.body;
 		return Response.json({ scanned: 10, events: 1, list_entries: after ? 0 : 1, next: after ? null : "u1" });
@@ -49,6 +51,19 @@ test("delete needs --force without a terminal, and says what it removed", async 
 	expect(refused.err).toContain("--force");
 	expect(requests.length).toBe(before);
 	expect(await cli(["delete", "s1", "--force"])).toMatchObject({ code: 0, out: expect.stringContaining("Deleted session s1 (3 events)") });
+});
+test("delete a project or a list: one kind at a time, --dry-run only asks for the counts", async () => {
+	const before = requests.length;
+	for (const wrong of [["delete"], ["delete", "s1", "--project", "p"], ["delete", "--project", "*", "--force"], ["delete", "--project", "", "--force"], ["delete", "--list", " ", "--force"], ["delete", "--project", "p"]]) {
+		expect((await cli(wrong)).code).toBe(2);
+	}
+	expect(requests.length).toBe(before);
+	expect((await cli(["delete", "--project", "p", "--dry-run"])).out).toStartWith("Would delete:\nEverything of project p: 2 sessions (5 events) and 1 list entries\nThese sessions began in another project");
+	expect(requests.slice(before).map((r) => r.path)).toEqual(["/x/project?project=p&dry_run=true"]);
+	expect((await cli(["delete", "--project", "p", "--force"])).out).toContain("Deleted project p: 2 sessions (5 events) and 1 list entries.");
+	expect(requests.at(-1)?.path).toBe("/x/project?project=p");
+	expect(await cli(["delete", "--list", "l", "-p", "p", "--force"])).toMatchObject({ code: 1, err: expect.stringContaining("no list with that name") });
+	expect(requests.at(-1)?.path).toBe("/x/work-state?project=p&list=l");
 });
 test("search sends its filters, and the API's reason for a 400 is shown", async () => {
 	await cli(["search", "a", "-p", "*", "--since", "7d", "--machine", "mac", "--client", "codex", "--relevance"]);

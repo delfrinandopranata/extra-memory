@@ -13,6 +13,8 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
 - A found prompt, reply or tool call can be read in full, with what came before and after it: `extra-memory show <event>`,
   and `around` in the MCP tool `session`. Before, at most 600 characters of it could be seen. `search` prints the event ids.
 - What a prompt recalls names the event as well as the session, so an AI tool can open exactly that part.
+- `extra-memory delete --list <name>` deletes a to-do list, which was not possible before, and
+  `extra-memory delete --project <name>` everything of a project. Both ask first, and `--dry-run` only says what would go.
 
 ## 2.19.1
 
