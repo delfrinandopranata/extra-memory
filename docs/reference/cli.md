@@ -176,7 +176,7 @@ partly in this one: these stay.
 
 ## context
 
-`extra-memory context` shows a project's recent sessions and open lists.
+`extra-memory context` shows a project's [pinned](#pin) sessions, recent sessions and open lists.
 
 | Flag | Meaning |
 |---|---|
@@ -205,6 +205,18 @@ has at most 20,000 characters. Known [secrets](../explanation/security-model.md)
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project |
+| `--pin` | Also [pin](#pin) it |
+
+## pin
+
+`extra-memory pin <id>` shows a session or note to every new session of its project, before the recent ones. The first
+characters of the id are enough. Without an id it lists the pins of the project, newest pin first. At most 100 sessions can
+be pinned. [Keep something in view](../how-to/keep-something-in-view.md) says what a new session sees.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Without an id: the pins of another project, or of every project with `'*'` |
+| `--remove` | Take the pin off. The session stays stored |
 
 ## redact
 

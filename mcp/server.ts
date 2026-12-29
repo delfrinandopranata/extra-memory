@@ -73,7 +73,7 @@ const TOOLS = [
 	},
 	{
 		name: "context",
-		description: "Recent sessions and open work_state lists for a project (what the SessionStart hook shows).",
+		description: "Sessions and notes that the user pinned, recent sessions and open work_state lists for a project (what the SessionStart hook shows).",
 		inputSchema: { type: "object", properties: { project: str, limit: { type: "number" } } },
 	},
 	{
