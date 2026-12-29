@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.21.0
+
+### Added
+
+- To-do lists can be changed from the terminal: `extra-memory lists add release Test on a Mac`, and `start`, `done` and
+  `drop`. Before, only an AI tool could change them.
+
 ## 2.20.0
 
 ### Added

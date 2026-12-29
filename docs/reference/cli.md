@@ -134,10 +134,13 @@ partly in this one: these stay.
 
 `extra-memory lists` shows to-do lists. The AI writes them with [`work_state_write`](mcp-tools.md).
 
+`extra-memory lists <action> <list> <task>` changes one item. `add` adds it, and makes the list if there is none. `start`,
+`done` and `drop` take an item's text, or words that only one item contains. A list closes with its last open item.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project |
-| `--list <name>` | Only this list |
+| `--list <name>` | Only show this list |
 | `-a`, `--all` | Include finished lists and items |
 
 ## redact
