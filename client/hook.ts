@@ -16,7 +16,7 @@ type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string }
 interface ContextReply {
 	project: string;
-	/** Missing from an API before 2.34.0. */
+	/** Missing from an API before 2.35.0. */
 	pinned?: { session_id: string; client?: string | null; last_ts: string; first_prompt: string | null; last_reply: string | null }[];
 	sessions: { session_id: string; machine: string; account: string | null; client?: string | null; last_ts: string; first_prompt: string | null; last_reply: string | null }[];
 	work_state: { list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }[];

@@ -8,15 +8,6 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
 
 ## 2.35.0
 
-### Fixed
-
-- Search finds a part of a Chinese, Japanese, Thai, Lao, Khmer or Burmese text. These have no spaces between words, so
-  before only a whole run of characters matched. Such a search reads the texts instead of the index, so it is slower on a
-  large memory. Nothing has to be rebuilt.
-- Prompts in these languages bring up past work.
-
-## 2.34.0
-
 ### Added
 
 - `extra-memory pin <id>` shows a session or note to every new session of its project, also when newer work would push it
@@ -25,6 +16,13 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
 - Exports and backups hold the pins.
 - `extra-memory import` reads the data export of ChatGPT and of Claude, as a zip file or an unpacked folder, so that
   searches find those chats too. See [Add your ChatGPT and Claude chats](docs/how-to/add-chatgpt-and-claude-chats.md).
+
+### Fixed
+
+- Search finds a part of a Chinese, Japanese, Thai, Lao, Khmer or Burmese text. These have no spaces between words, so
+  before only a whole run of characters matched. Such a search reads the texts instead of the index, so it is slower on a
+  large memory. Nothing has to be rebuilt.
+- Prompts in these languages bring up past work.
 
 ## 2.33.0
 

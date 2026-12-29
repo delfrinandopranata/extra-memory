@@ -265,7 +265,7 @@ export const COMMANDS: Record<string, Command> = {
 		args: [0, 0],
 		async run(config, _args, values) {
 			const limit = limitOf(values, 8, 30);
-			const data = await api<{ project: string; /** Missing from an API before 2.34.0. */ pinned?: Session[]; sessions: Session[]; work_state: List[] }>(config, `/x/context?${queryOf({ ...projectIn(values), limit })}`, { timeoutMs: TIMEOUT_MS });
+			const data = await api<{ project: string; /** Missing from an API before 2.35.0. */ pinned?: Session[]; sessions: Session[]; work_state: List[] }>(config, `/x/context?${queryOf({ ...projectIn(values), limit })}`, { timeoutMs: TIMEOUT_MS });
 			const { project } = data;
 			if (data.sessions.length === 0 && data.work_state.length === 0) return { data, text: `Nothing stored for project ${project} yet.` };
 			const pinned = (data.pinned ?? []).map((s) => `${time(s.last_ts)}  ${where(s)}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`);
