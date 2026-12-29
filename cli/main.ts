@@ -6,7 +6,7 @@
  */
 import { parseArgs } from "node:util";
 import { version } from "../package.json";
-import { api, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
+import { api, dayStart, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
 import { checkBackups } from "./backups";
 import { checkWaiting } from "./waiting";
 import { demo } from "./demo";
@@ -73,7 +73,7 @@ interface Stats {
 }
 
 const PROJECT_HELP = "Project name (default: the project of the current folder)";
-const SINCE_HELP = "From this time: 12h, 7d or 2w ago, or a UTC date such as 2026-12-01";
+const SINCE_HELP = "From this time: today, yesterday, 12h, 7d or 2w ago, or a UTC date such as 2026-12-01";
 const RANGE_FLAGS = { machine: "Only this machine", client: "Only this AI tool, such as claude-code or codex", since: SINCE_HELP, until: "Before this time, written like --since" };
 /** The project named, or else the current folder, whose project the API knows. */
 const projectIn = (values: Values): { project: string; cwd?: string } => (values.project === undefined ? projectAt(process.cwd()) : { project: values.project });
@@ -169,7 +169,7 @@ export const COMMANDS: Record<string, Command> = {
 	sessions: {
 		summary: "List past sessions in a time range, newest first",
 		usage: "sessions",
-		examples: ["sessions --since 1d", "sessions --project '*' --since 2026-12-01 --until 2026-12-08"],
+		examples: ["sessions --since yesterday --until today", "sessions --project '*' --since 2026-12-01 --until 2026-12-08"],
 		flags: { project: `${PROJECT_HELP}; '*' lists every project`, ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
 		args: [0, 0],
 		async run(config, _args, values) {
@@ -182,7 +182,7 @@ export const COMMANDS: Record<string, Command> = {
 	recap: {
 		summary: "Show what was done on each day, as Markdown",
 		usage: "recap",
-		examples: ["recap", "recap --since 1d", "recap --project shop --since 2026-12-01 --until 2027-01-01 > december.md"],
+		examples: ["recap", "recap --since today", "recap --project shop --since 2026-12-01 --until 2027-01-01 > december.md"],
 		flags: { project: "Only this project (default: every project)", ...RANGE_FLAGS, since: `${SINCE_HELP} (default: today and the 6 days before)` },
 		args: [0, 0],
 		run: (config, _args, values) => recap(config, { project: values.project === "*" ? undefined : values.project, machine: values.machine,
@@ -470,6 +470,7 @@ export async function main(argv: string[]): Promise<number> {
 			throw new UsageError((error as Error).message);
 		}
 		const values = parsed.values as Values;
+		for (const flag of ["since", "until"] as const) if (values[flag] !== undefined) values[flag] = dayStart(values[flag]);
 		let [name, ...args] = parsed.positionals;
 		if (values.version) { console.log(version); return 0; }
 		if (name === "help") { values.help = true; [name, ...args] = args; }

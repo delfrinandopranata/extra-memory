@@ -41,6 +41,12 @@ export async function loadConfig(): Promise<ClientConfig> {
 	return config;
 }
 
+/** "today" and "yesterday" become the start of that day on this machine, whose time zone the API does not know. Anything else stays as it is. */
+export function dayStart<T>(value: T, now = new Date()): T | string {
+	const day = typeof value === "string" ? ["today", "yesterday"].indexOf(value.trim().toLowerCase()) : -1;
+	return day < 0 ? value : new Date(now.getFullYear(), now.getMonth(), now.getDate() - day).toISOString();
+}
+
 /** What to ask the API for the project of a folder. It knows the folders that hold projects; an older API uses `project`. */
 export const projectAt = (cwd: string) => ({ project: projectOf(cwd), cwd });
 

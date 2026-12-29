@@ -42,7 +42,7 @@ match. `"a phrase"` and `OR` work too. To leave a word out, put `--` first: `sea
 | `--kind <kind>` | Only `prompt`, `reply` or `tool` |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
-| `--since <time>`, `--until <time>` | A time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
+| `--since <time>`, `--until <time>` | `today` or `yesterday`, from midnight on this machine, a time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
 | `--relevance` | Best match first, not newest first |
 | `-n`, `--limit <n>` | 1 to 50 results, default 20 |
 
@@ -74,7 +74,7 @@ match. `"a phrase"` and `OR` work too. To leave a word out, put `--` first: `sea
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
-| `--since <time>`, `--until <time>` | A time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
+| `--since <time>`, `--until <time>` | `today` or `yesterday`, from midnight on this machine, a time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
 | `-n`, `--limit <n>` | 1 to 100 sessions, default 20 |
 
 ## recap
@@ -88,7 +88,7 @@ It is put together without AI. At most 1,000 sessions are shown.
 | `-p`, `--project <name>` | Only this project. Default: every project |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
-| `--since <time>`, `--until <time>` | A time ago (`1d`, `2w`) or a UTC date. Default: today and the 6 days before |
+| `--since <time>`, `--until <time>` | `today`, `yesterday`, a time ago (`1d`, `2w`) or a UTC date. Default: today and the 6 days before |
 
 ## stats
 

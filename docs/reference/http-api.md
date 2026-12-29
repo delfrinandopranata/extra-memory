@@ -34,7 +34,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 Every route that takes `project`, except `DELETE /x/project`, also takes `cwd`, a full folder path. The project is then that of the folder, and
 `project` is ignored.
 
-Times and search syntax are the same as in the [MCP tools](mcp-tools.md). Relevance ranks the newest 2,000 matches.
+Times and search syntax are the same as in the [MCP tools](mcp-tools.md), without `today` and `yesterday`. Relevance ranks the newest 2,000 matches.
 
 | Status | Meaning |
 |---|---|

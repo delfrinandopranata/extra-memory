@@ -21,7 +21,7 @@ In `search`, `sessions`, `recap` and `stats`, `project: "*"` means every project
 
 ## Times
 
-`since` and `until` take a time ago (`30m`, `12h`, `7d`, `2w`) or an ISO date or time (`2026-12-01`, `2026-12-01T09:00`).
+`since` and `until` take `today` or `yesterday`, from midnight on the machine of the MCP server, a time ago (`30m`, `12h`, `7d`, `2w`) or an ISO date or time (`2026-12-01`, `2026-12-01T09:00`).
 Times without a zone are UTC. `since` is included and `until` is not.
 
 ## Search syntax
