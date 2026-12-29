@@ -10,25 +10,26 @@ const REPO = resolve(import.meta.dir, "..");
 const NAME = /^extra-memory-\d{8}.*\.(dump|jsonl\.gz)(\.enc)?$/; // of backup.sh, and of the memory itself
 const DAY = 86_400_000;
 
+const units = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "systemd", "user"), agents = () => join(homedir(), "Library", "LaunchAgents");
+const read = (file: string) => Bun.file(file).text().catch(() => "");
+
+/** What the memory's service file sets. */
+export const serviceSettings = async () => settingsIn(await read(join(agents(), "com.extra-memory.server.plist")) || await read(join(units(), "extra-memory.service")));
+
 /** Every place that can name the folder, in the order in which backup.sh and the memory use them. */
-async function backupFolder(): Promise<string> {
+export async function backupFolder(): Promise<string> {
 	if (process.env.XM_BACKUP_DIR) return process.env.XM_BACKUP_DIR;
-	const units = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "systemd", "user"), agents = join(homedir(), "Library", "LaunchAgents");
-	const read = (file: string) => Bun.file(file).text().catch(() => "");
-	for (const file of existsSync(DATABASE) ? [join(agents, "com.extra-memory.server.plist"), join(units, "extra-memory.service")]
-		: [join(agents, "com.extra-memory-backup.plist"), join(units, "extra-memory-backup.service")]) {
-		const dir = settingsIn(await read(file)).XM_BACKUP_DIR;
-		if (dir) return dir;
-	}
+	const set = existsSync(DATABASE) ? await serviceSettings() : settingsIn(await read(join(agents(), "com.extra-memory-backup.plist")) || await read(join(units(), "extra-memory-backup.service")));
+	if (set.XM_BACKUP_DIR) return set.XM_BACKUP_DIR;
 	const line = existsSync(DATABASE) ? undefined : (await read(join(REPO, ".secrets.env"))).match(/^(?:export )?XM_BACKUP_DIR=(["']?)(.+)\1\s*$/m)?.[2];
 	return line?.replace(/^~(?=\/)|\$HOME\b|\$\{HOME\}/g, homedir()) ?? join(STATE_DIR, "backups");
 }
 
 export interface Newest { file: string; time: number; bytes: number }
-export async function newestBackup(dir: string): Promise<Newest | null> {
+export async function newestBackup(dir: string, kind = NAME): Promise<Newest | null> {
 	let newest: Newest | null = null;
 	for (const name of await readdir(dir).catch(() => [] as string[])) {
-		if (!NAME.test(name)) continue;
+		if (!NAME.test(name) || !kind.test(name)) continue;
 		const file = join(dir, name), { mtimeMs: time, size: bytes } = await stat(file);
 		if (newest === null || time > newest.time) newest = { file, time, bytes };
 	}

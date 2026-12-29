@@ -8,7 +8,8 @@ everything on one screen.
 | Problem | What to do |
 |---|---|
 | `doctor` cannot reach the API on the host | Run `bun cli/main.ts setup` again. Then read the log: `~/Library/Logs/com.extra-memory.server.log` on a Mac, `journalctl --user -u extra-memory` on Linux. |
-| The same, with Docker | Start the containers: `docker compose --env-file .secrets.env up -d`. Then read `docker logs extra-memory-api`. |
+| That log says the database can't be opened | [Restore the newest backup](back-up-and-restore.md#restore-a-damaged-database). |
+| `doctor` cannot reach the API, with Docker | Start the containers: `docker compose --env-file .secrets.env up -d`. Then read `docker logs extra-memory-api`. |
 | `doctor` cannot reach the API on a box | Check that the host is awake. Run `./box-connect.sh <ssh-host>` there again. |
 | `doctor` says the token is refused | With Docker, copy `XM_TOKEN` from the host's `.secrets.env` to `token` in `~/.extra-memory/client.json`. For a box, run `./box-connect.sh <ssh-host>` again. |
 | A new session shows no context | Run `bun cli/main.ts context` in that folder. If it lists sessions, check the [hooks](../reference/hooks.md). |

@@ -1,6 +1,7 @@
 /** The database behind the API: a Postgres server (DATABASE_URL), or the built-in one, which is Postgres in this process. */
 import { Database } from "bun:sqlite";
 import { SQL } from "bun";
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -22,19 +23,37 @@ export async function trimLog(sql: Query): Promise<void> {
 	if (log.files > 8 || log.unsaved > 32 * MB) await sql.unsafe("CHECKPOINT");
 }
 
-/**
- * Opens the built-in database in a folder. Two processes on one folder would destroy it, so an SQLite file beside the
- * data holds a lock: the system releases it when the process ends, however it ends.
- */
-export async function openBuiltIn(dir: string): Promise<Db> {
-	await mkdir(dir, { recursive: true, mode: 0o700 });
+/** The database is there, but Postgres can't read it. */
+export class DamagedError extends Error {}
+
+/** Two processes on one folder would destroy it, so an SQLite file beside the data holds a lock: the system releases it when the process ends, however it ends. */
+export function lockFolder(dir: string): () => void {
 	const lock = new Database(join(dir, "lock"), { create: true });
 	try { lock.exec("PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE"); } catch {
 		lock.close();
 		throw new Error(`the memory in ${dir} is already in use by another process`);
 	}
+	return () => lock.close();
+}
+
+/** Opens the built-in database in a folder. */
+export async function openBuiltIn(dir: string): Promise<Db> {
+	await mkdir(dir, { recursive: true, mode: 0o700 });
+	const unlock = lockFolder(dir);
+	try {
+		const sql = await openLocked(dir), { close } = sql;
+		return Object.assign(sql, { close: async () => { await close(); unlock(); } });
+	} catch (error) { unlock(); throw error; }
+}
+
+/** The same, for a caller that holds the lock. */
+export async function openLocked(dir: string): Promise<Db> {
 	const { PGlite } = await import("@electric-sql/pglite"); // only here: a Postgres server does not need it
-	const pg = await PGlite.create(join(dir, "postgres"), { startParams: [...PGlite.defaultStartParams, "-c", "max_wal_size=64MB", "-c", "min_wal_size=32MB"] });
+	const data = join(dir, "postgres"), existed = existsSync(data);
+	const pg = await PGlite.create(data, { startParams: [...PGlite.defaultStartParams, "-c", "max_wal_size=64MB", "-c", "min_wal_size=32MB"] }).catch((error: Error) => {
+		if (!existed) throw error;
+		throw new DamagedError(`The database in ${data} can't be opened (${error.message}).\nIf the disk is not full, it is damaged. Go back to the newest backup with: extra-memory restore`);
+	});
 	type Runner = { query: (text: string, values: unknown[]) => Promise<{ rows: unknown[] }>; exec: (text: string) => Promise<unknown> };
 	const query = (runner: Runner): Query => Object.assign(
 		async (strings: TemplateStringsArray, ...values: unknown[]) =>
@@ -45,6 +64,6 @@ export async function openBuiltIn(dir: string): Promise<Db> {
 	trimming.unref();
 	return Object.assign(sql, {
 		begin: <T>(run: (tx: Query) => Promise<T>) => pg.transaction((tx) => run(query(tx))) as Promise<T>,
-		close: async () => { clearInterval(trimming); await pg.close(); lock.close(); },
+		close: async () => { clearInterval(trimming); await pg.close(); },
 	});
 }

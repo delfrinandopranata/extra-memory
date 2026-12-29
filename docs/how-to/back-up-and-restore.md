@@ -13,11 +13,32 @@ bun cli/main.ts export /Volumes/disk/memory.jsonl.gz
 
 Anyone who has the file can read your memory, unless you [encrypt it](#encrypt-backups).
 
-To restore, read a file into a memory. It adds what is missing and changes nothing else, so it is safe to repeat:
+To add what a file holds to a memory, import it. It adds what is missing and changes nothing else, so it is safe to repeat:
 
 ```bash
 bun cli/main.ts import ~/.extra-memory/backups/<file>.jsonl.gz
 ```
+
+### Restore a damaged database
+
+A power cut can damage the built-in database, because it cannot make the disk write at once. The memory then stops at
+each start, and its log says that the database can't be opened. On the machine that runs the memory:
+
+```bash
+bun cli/main.ts restore --dry-run   # what would change
+bun cli/main.ts restore
+```
+
+This moves the damaged database aside, restores the newest backup, and stores what this machine's session files hold since
+then. Nothing is deleted. These things from after the backup do not come back by themselves:
+
+- Sessions of other machines. On each one, run
+  `mv ~/.extra-memory/ingest-state.json /tmp/ && bun client/ingest.ts --since-days 7`.
+- Sessions of Gemini CLI and Cursor, notes that an AI saved with `remember`, and changes to lists.
+
+A session that you deleted after the backup was made comes back. Delete it again.
+
+### Change the daily backups
 
 To use another folder for the daily backups, or to keep another number of them, say so when you run setup. Later runs of
 setup and updates keep these settings:
