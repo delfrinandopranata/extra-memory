@@ -12,6 +12,7 @@ everything on one screen.
 | `doctor` cannot reach the API, with Docker | Start the containers: `docker compose --env-file .secrets.env up -d`. Then read `docker logs extra-memory-api`. |
 | `doctor` cannot reach the API on a box | Check that the host is awake. Run `./box-connect.sh <ssh-host>` there again. |
 | `doctor` says the token is refused | With Docker, copy `XM_TOKEN` from the host's `.secrets.env` to `token` in `~/.extra-memory/client.json`. For a box, run `./box-connect.sh <ssh-host>` again. |
+| A prompt brings up nothing, or the wrong sessions | Run `bun cli/main.ts recall <prompt>` in that folder. It shows the words that are searched for, and says when this is off. |
 | A new session shows no context | Run `bun cli/main.ts context` in that folder. If it lists sessions, check the [hooks](../reference/hooks.md). |
 | Prompts bring up no past work | Run `doctor`: it names missing hooks. Tools [without hooks](../reference/supported-tools.md) only search when asked. Prompts with fewer than two distinctive words never bring anything up. |
 | Codex recalls nothing, and its sessions are missing or come late | Start `codex`, type `/hooks` and trust the extra-memory hooks. Without them, its sessions are only stored when another tool, such as Claude Code, finishes a turn on that machine. |

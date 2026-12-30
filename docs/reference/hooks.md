@@ -7,7 +7,7 @@
 | Argument | Claude Code, Codex CLI and Copilot CLI | Gemini CLI | What it does | API timeout |
 |---|---|---|---|---|
 | `session-start` | `SessionStart` | `SessionStart` | Gives the pinned sessions of the project (at most about 3,000 characters), up to 6 recent ones and its open lists: at most about 9,000 characters, or 7,000 in Codex CLI | 3 s |
-| `prompt` | `UserPromptSubmit` | `BeforeAgent` | Searches for the prompt's distinctive words and gives up to 5 matching past sessions, at most 2,000 characters | 1.5 s |
+| `prompt` | `UserPromptSubmit` | `BeforeAgent` | Searches for the prompt's distinctive words and gives up to 5 matching past sessions, at most 2,000 characters. [`recall --off`](cli.md#recall) stops this on a machine | 1.5 s |
 | `stop` | `Stop` | `AfterAgent` | Stores what is new, in the background | None: it does not wait |
 
 `--client codex`, `--client copilot`, `--client cursor` or `--client gemini` after the argument chooses the output that the tool reads: plain text for Claude

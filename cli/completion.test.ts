@@ -25,7 +25,7 @@ test("bash completes commands, the first word after one, and only the flags of t
 		expect(await complete("lists", "done", "d")).toBe("");
 		expect(await complete("recap", "--s")).toBe("--since");
 		expect(await complete("context", "--s")).toBe("");
-		expect(await complete("help", "rec")).toBe("recap");
+		expect(await complete("help", "rec")).toBe("recap recall");
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
