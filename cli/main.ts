@@ -9,6 +9,7 @@ import { version } from "../package.json";
 import { api, dayStart, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
 import { checkBackups } from "./backups";
 import { checkWaiting } from "./waiting";
+import { checkCopies, copies } from "./copies";
 import { completion } from "./completion";
 import { demo } from "./demo";
 import { fileHistory } from "./history";
@@ -414,6 +415,14 @@ export const COMMANDS: Record<string, Command> = {
 		args: [1, 1],
 		run: (config, [file], values) => importFrom(config, file, passwordFile(values), values["dry-run"] === true, values.project),
 	},
+	copies: {
+		summary: "Keep a daily copy of the whole memory on this machine too",
+		usage: "copies [on|off]",
+		examples: ["copies on", "copies on --password-file ~/.extra-memory/backup-password", "copies", "copies off"],
+		flags: { "password-file": "With on: encrypt the copies with the password in this file" },
+		args: [0, 1],
+		run: (config, [action], values) => copies(config, action, values["password-file"]),
+	},
 	restore: {
 		summary: "Replace a damaged database with the newest backup",
 		usage: "restore [file]",
@@ -483,13 +492,16 @@ export const COMMANDS: Record<string, Command> = {
 			if (backups?.ok) lines.push(`OK: ${backups.ok}`);
 			// A memory without sessions has nothing to back up yet.
 			if (backups?.problem && last) problems.push(backups.problem);
+			const copy = await checkCopies();
+			if (copy?.ok) lines.push(`OK: ${copy.ok}`);
+			if (copy?.problem && last) problems.push(copy.problem);
 			return { data: { ok: true, url: config.url, clients: found, last_session: last, waiting_turns: waiting.turns, last_backup: backups?.newest ? new Date(backups.newest.time).toISOString() : null, problems }, text: [...lines, ...problems.map((p) => `Problem: ${p}`)].join("\n") };
 		},
 	},
 };
 
 /** What a shell can complete as the first word after a command. */
-const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], private: ["add", "remove"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS) };
+const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], private: ["add", "remove"], copies: ["on", "off"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS) };
 
 const completable = () => Object.entries(COMMANDS).map(([name, c]) => ({ name, summary: c.summary, words: WORDS[name] ?? [],
 	flags: [...Object.entries(c.flags), ["json", "Print JSON"], ["help", "Show help"]].map(([flag, help]) => {

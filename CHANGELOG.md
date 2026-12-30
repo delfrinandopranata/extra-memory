@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.38.0
+
+### Added
+
+- `extra-memory copies on` makes a machine that uses the memory of another one keep a daily copy of all of it. If the host
+  is lost, [the memory goes on from that copy](docs/how-to/survive-the-loss-of-the-host.md). `doctor` reports copies that are too old.
+
 ## 2.37.0
 
 ### Added

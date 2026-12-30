@@ -19,6 +19,9 @@ To add what a file holds to a memory, import it. It adds what is missing and cha
 bun cli/main.ts import ~/.extra-memory/backups/<file>.jsonl.gz
 ```
 
+These backups are on the same disk as the memory. To have a copy on another machine, see
+[Survive the loss of the host](survive-the-loss-of-the-host.md).
+
 ### Restore a damaged database
 
 A power cut can damage the built-in database, because it cannot make the disk write at once. The memory then stops at
