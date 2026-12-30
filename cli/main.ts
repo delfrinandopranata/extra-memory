@@ -7,14 +7,13 @@
 import { parseArgs } from "node:util";
 import { version } from "../package.json";
 import { api, dayStart, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
-import { checkBackups } from "./backups";
-import { checkWaiting } from "./waiting";
-import { checkCopies, copies } from "./copies";
+import { copies } from "./copies";
 import { completion } from "./completion";
 import { demo } from "./demo";
+import { doctor } from "./doctor";
 import { fileHistory } from "./history";
 import { FileError, exportName, exportTo, importFrom } from "./files";
-import { CLIENTS, install, missingHooks } from "./install";
+import { CLIENTS, install } from "./install";
 import { resume, resumeCommand } from "./resume";
 import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
@@ -28,7 +27,7 @@ import { recallCommand } from "./recall";
 import { remove } from "./remove";
 import { recap } from "./recap";
 import { removeSetup, serve, setup, whyStopped } from "./service";
-import { isUnfinished, update } from "./update";
+import { update } from "./update";
 
 const DOCS = "https://github.com/delfrinandopranata/extra-memory/blob/main/docs/reference/cli.md";
 const TIMEOUT_MS = 10_000;
@@ -56,6 +55,7 @@ const OPTIONS = {
 	pin: { type: "boolean" },
 	on: { type: "boolean" },
 	off: { type: "boolean" },
+	fix: { type: "boolean" },
 	"password-file": { type: "string" },
 } as const;
 type Flag = keyof typeof OPTIONS;
@@ -466,37 +466,10 @@ export const COMMANDS: Record<string, Command> = {
 	doctor: {
 		summary: "Check that this machine can reach its memory",
 		usage: "doctor",
-		examples: ["doctor", "doctor --json"],
-		flags: {},
+		examples: ["doctor", "doctor --fix", "doctor --json"],
+		flags: { fix: "Repair what can be repaired from here: missing hooks, and sessions that wait to be stored", "dry-run": "With --fix: say what would be done, and change nothing" },
 		args: [0, 0],
-		async run(config) {
-			await api(config, "/health", { timeoutMs: TIMEOUT_MS });
-			await api(config, "/x/context?project=doctor&limit=1", { timeoutMs: TIMEOUT_MS }); // needs the token and the database
-			const { found, problems } = await missingHooks();
-			if (found.length === 0) problems.push("No supported AI tool was found on this machine.");
-			let last: string | null = null;
-			try {
-				last = (await api<{ sessions: Session[] }>(config, `/x/sessions?${queryOf({ machine: MACHINE, limit: 1 })}`, { timeoutMs: TIMEOUT_MS })).sessions[0]?.last_ts ?? null;
-				if (last === null) problems.push(`No session from this machine (${MACHINE}) is stored yet. Store past ones with: bun client/ingest.ts --all`);
-			} catch (error) {
-				if (!/ 404: /.test(String(error))) throw error;
-				problems.push("The memory API is older than this command. On the host, run: extra-memory update");
-			}
-			const lines = [`OK: memory API at ${config.url} answers and accepts this machine's token.`];
-			if (found.length > 0) lines.push(`AI tools found here: ${found.map((name) => CLIENTS[name].label).join(", ")}.`);
-			if (last) lines.push(`OK: the newest session stored from this machine (${MACHINE}) is from ${time(last)} UTC.`);
-			if (await isUnfinished()) problems.push("The last update did not finish, so the memory may still run the old version. Finish it with: extra-memory update");
-			const waiting = await checkWaiting();
-			problems.push(...waiting.problems);
-			const backups = await checkBackups();
-			if (backups?.ok) lines.push(`OK: ${backups.ok}`);
-			// A memory without sessions has nothing to back up yet.
-			if (backups?.problem && last) problems.push(backups.problem);
-			const copy = await checkCopies();
-			if (copy?.ok) lines.push(`OK: ${copy.ok}`);
-			if (copy?.problem && last) problems.push(copy.problem);
-			return { data: { ok: true, url: config.url, clients: found, last_session: last, waiting_turns: waiting.turns, last_backup: backups?.newest ? new Date(backups.newest.time).toISOString() : null, problems }, text: [...lines, ...problems.map((p) => `Problem: ${p}`)].join("\n") };
-		},
+		run: (config, _args, values) => doctor(config, values.fix === true, values["dry-run"] === true),
 	},
 };
 

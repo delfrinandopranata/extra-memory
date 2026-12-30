@@ -1,0 +1,73 @@
+/** Checks that this machine stores and finds its sessions, and repairs what can be repaired from here. */
+import { join } from "node:path";
+import { api, MACHINE, type ClientConfig } from "../client/common";
+import { checkBackups } from "./backups";
+import { checkCopies } from "./copies";
+import { CLIENTS, install, missingHooks } from "./install";
+import { warn } from "./print";
+import { isUnfinished } from "./update";
+import { UsageError } from "./usage";
+import { checkWaiting } from "./waiting";
+
+const TIMEOUT_MS = 10_000;
+const INGEST = join(import.meta.dir, "..", "client", "ingest.ts");
+
+/** `install` holds the tools to connect again, `ingest` the flags with which client/ingest.ts stores what is missing. */
+interface Fixes { install: string[]; ingest: string[] }
+
+async function examine(config: ClientConfig) {
+	await api(config, "/health", { timeoutMs: TIMEOUT_MS });
+	await api(config, "/x/context?project=doctor&limit=1", { timeoutMs: TIMEOUT_MS }); // needs the token and the database
+	const hooks = await missingHooks();
+	const { found, problems } = hooks;
+	const fixes: Fixes = { install: hooks.fixes, ingest: [] };
+	if (found.length === 0) problems.push("No supported AI tool was found on this machine.");
+	let last: string | null = null;
+	try {
+		const query = new URLSearchParams({ machine: MACHINE, limit: "1" });
+		last = (await api<{ sessions: { last_ts: string }[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS })).sessions[0]?.last_ts ?? null;
+		if (last === null) {
+			problems.push(`No session from this machine (${MACHINE}) is stored yet. Store past ones with: bun client/ingest.ts --all`);
+			fixes.ingest.push("--all");
+		}
+	} catch (error) {
+		if (!/ 404: /.test(String(error))) throw error;
+		problems.push("The memory API is older than this command. On the host, run: extra-memory update");
+	}
+	const lines = [`OK: memory API at ${config.url} answers and accepts this machine's token.`];
+	if (found.length > 0) lines.push(`AI tools found here: ${found.map((name) => CLIENTS[name].label).join(", ")}.`);
+	if (last) lines.push(`OK: the newest session stored from this machine (${MACHINE}) is from ${last.slice(0, 16).replace("T", " ")} UTC.`);
+	if (await isUnfinished()) problems.push("The last update did not finish, so the memory may still run the old version. Finish it with: extra-memory update");
+	const waiting = await checkWaiting();
+	problems.push(...waiting.problems);
+	fixes.ingest.push(...waiting.fixes);
+	const backups = await checkBackups();
+	if (backups?.ok) lines.push(`OK: ${backups.ok}`);
+	// A memory without sessions has nothing to back up yet.
+	if (backups?.problem && last) problems.push(backups.problem);
+	const copy = await checkCopies();
+	if (copy?.ok) lines.push(`OK: ${copy.ok}`);
+	if (copy?.problem && last) problems.push(copy.problem);
+	return { fixes, data: { ok: true, url: config.url, clients: found, last_session: last, waiting_turns: waiting.turns, last_backup: backups?.newest ? new Date(backups.newest.time).toISOString() : null, problems },
+		text: [...lines, ...problems.map((p) => `Problem: ${p}`)].join("\n") };
+}
+
+export async function doctor(config: ClientConfig, fix: boolean, dryRun: boolean): Promise<{ data: unknown; text: string }> {
+	if (dryRun && !fix) throw new UsageError("--dry-run needs --fix");
+	const { fixes, data, text } = await examine(config);
+	if (!fix) return { data, text };
+	const steps = [...(fixes.install.length > 0 ? [`extra-memory install ${fixes.install.join(" ")}`] : []), ...fixes.ingest.map((flag) => `bun client/ingest.ts ${flag}`)];
+	if (steps.length === 0) return { data: { ...data, repairs: [] }, text: `${text}\n\nNothing to repair from here.` };
+	if (dryRun) return { data: { ...data, dry_run: true, repairs: steps }, text: `${text}\n\nWould run:\n${steps.map((s) => `  ${s}`).join("\n")}` };
+
+	const said: string[] = [];
+	if (fixes.install.length > 0) said.push((await install(fixes.install, false)).text);
+	for (const flag of fixes.ingest) {
+		warn(`Storing sessions: client/ingest.ts ${flag} ...`);
+		// What it says goes to stderr, apart from the result. Whether it worked shows in the second look.
+		const proc = Bun.spawn([process.execPath, INGEST, flag], { stdin: "ignore", stdout: Bun.stderr, stderr: "inherit", env: process.env });
+		if (await proc.exited !== 0) said.push(`Failed: bun client/ingest.ts ${flag}`);
+	}
+	const after = await examine(config);
+	return { data: { ...after.data, repairs: steps }, text: [...said, "", `Ran:\n${steps.map((s) => `  ${s}`).join("\n")}`, "", after.text].join("\n").trim() };
+}

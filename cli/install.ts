@@ -301,11 +301,14 @@ export const CLIENTS: Record<string, Client> = {
 };
 
 /** For each tool found on this machine that has hooks: the hook events that are not registered. */
-export async function missingHooks(): Promise<{ found: string[]; problems: string[] }> {
+export async function missingHooks(): Promise<{ found: string[]; problems: string[]; /** The tools that `install` can repair. */ fixes: string[] }> {
 	const found = Object.entries(CLIENTS).filter(([, c]) => c.found());
-	const problems: string[] = [];
+	const problems: string[] = [], fixes: string[] = [];
 	for (const [name, { label, hooks, plugin }] of found) {
-		if (plugin && !plugin()) problems.push(`${label} does not store or recall by itself yet. Add its plugin with: ${NAME} install ${name}`);
+		if (plugin && !plugin()) {
+			problems.push(`${label} does not store or recall by itself yet. Add its plugin with: ${NAME} install ${name}`);
+			fixes.push(name);
+		}
 		if (!hooks) continue;
 		try {
 			const { settings } = await readJson(hooks.file());
@@ -314,10 +317,13 @@ export async function missingHooks(): Promise<{ found: string[]; problems: strin
 				return !(Array.isArray(groups) ? groups : []).some((g) => hooksOf(g).some((h) =>
 					typeof h.command === "string" && (h.command.endsWith(hookCommand(REPO, mode, hooks.client)) || hookPattern(mode).test(h.command))));
 			}).map(([event]) => event);
-			if (missing.length > 0) problems.push(`${label} does not run these hooks: ${missing.join(", ")}. Add them with: ${NAME} install ${name}`);
+			if (missing.length > 0) {
+				problems.push(`${label} does not run these hooks: ${missing.join(", ")}. Add them with: ${NAME} install ${name}`);
+				fixes.push(name);
+			}
 		} catch (error) { problems.push(`${label}: ${(error as Error).message}`); }
 	}
-	return { found: found.map(([name]) => name), problems };
+	return { found: found.map(([name]) => name), problems, fixes };
 }
 
 /** Connects the named tools, or every tool found. One that fails does not stop the others; `ok` is then false. */

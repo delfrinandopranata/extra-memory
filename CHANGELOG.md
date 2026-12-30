@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.39.0
+
+### Added
+
+- `extra-memory doctor --fix` [repairs what it finds](docs/reference/cli.md#doctor): it adds missing hooks and stores sessions
+  that wait, then checks again. With `--dry-run` it only says what it would do.
+
 ## 2.38.0
 
 ### Added
