@@ -87,6 +87,8 @@ interface Stats {
 	machines: { machine: string; sessions: number; events: number }[];
 	/** Missing from an API before 2.6.0. */
 	clients?: { client: string; sessions: number; events: number }[]; tools: { tool: string; calls: number }[];
+	/** Missing from an API before 2.46.0. */
+	days?: { day: string; sessions: number; prompts: number; events: number }[]; day_count?: number;
 }
 
 const PROJECT_HELP = "Project name (default: the project of the current folder)";
@@ -265,16 +267,22 @@ export const COMMANDS: Record<string, Command> = {
 			client: values.client, since: values.since, until: values.until }),
 	},
 	stats: {
-		summary: "Count stored sessions and events",
+		summary: "Count stored sessions and events, also per day",
 		usage: "stats",
-		examples: ["stats", "stats --project shop --since 30d"],
-		flags: { project: "Only this project (default: every project)", since: `${SINCE_HELP} (default 7d)` },
+		examples: ["stats", "stats --project shop --since 30d", "stats --client codex --since 2026-12-01 --until 2027-01-01"],
+		flags: { project: "Only this project (default: every project)", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)` },
 		args: [0, 0],
 		async run(config, _args, values) {
 			const project = values.project === "*" ? undefined : values.project;
-			const data = await api<Stats>(config, `/x/stats?${queryOf({ project, since: values.since })}`, { timeoutMs: TIMEOUT_MS });
+			const data = await api<Stats>(config, `/x/stats?${queryOf({ project, machine: values.machine, client: values.client, since: values.since, until: values.until, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })}`, { timeoutMs: TIMEOUT_MS });
+			// A memory from before 2.46.0 passes over the new filters, and counts too much.
+			if ((values.machine ?? values.client ?? values.until) !== undefined && !data.days) throw new OldMemoryError();
+			const weekday = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "short" });
+			const older = (data.day_count ?? 0) - (data.days?.length ?? 0);
 			const rows = (title: string, list: string[]) => (list.length > 0 ? ["", title, ...list.map((l) => `  ${l}`)] : []);
-			return { data, text: [`Since ${time(data.since)} UTC: ${data.totals.sessions} sessions, ${data.totals.prompts} prompts, ${data.totals.events} events`,
+			return { data, text: [`Since ${time(data.since)} UTC${values.until === undefined ? "" : `, until ${values.until}`}: ${data.totals.sessions} sessions, ${data.totals.prompts} prompts, ${data.totals.events} events`,
+				...rows("Days", [...(data.days ?? []).map((d) => `${weekday.format(new Date(`${d.day}T00:00:00Z`))} ${d.day}: ${d.sessions} sessions, ${d.prompts} prompts, ${d.events} events`),
+					...(older > 0 ? [`${older} earlier days are not shown. See them with --until`] : [])]),
 				...rows("Projects", data.projects.map((p) => `${p.project}: ${p.sessions} sessions, ${p.events} events`)),
 				...rows("Machines", data.machines.map((m) => `${m.machine}: ${m.sessions} sessions, ${m.events} events`)),
 				...rows("AI tools", (data.clients ?? []).map((c) => `${c.client}: ${c.sessions} sessions, ${c.events} events`)),
