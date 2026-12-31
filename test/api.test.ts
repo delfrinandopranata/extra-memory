@@ -84,6 +84,40 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		for (const wrong of ["", `?around=${id}:1&offset=5`, `?around=${id}:1&kind=reply`, `?around=${id}:1&id=s-${run}`]) expect((await call(`/x/session${wrong}`)).status).toBe(400);
 	});
 
+	test("a star finds words by their beginning, also in paths, versions and beside a text without spaces", async () => {
+		const mine = `${project}-star`, texts = ["we deployed it", "the deployment of 2.40.1", "see src/server/xmlparse.ts", "redeploy don't", "数据库 deploys", "auto-deployer"];
+		await call("/x/ingest", { events: texts.map((text, n) => event(970 + n, { project: mine, text })) });
+		const found = async (query: string, more = {}) => (await call("/x/search", { query, project: mine, ...more })).body.results.map((r: any) => Number(r.uuid.split("-").at(-1)) - 970).sort();
+		expect(await found("deploy")).toEqual([]);
+		expect((await call("/x/search", { query: "deploy we", project: mine })).body).toMatchObject({ results: [], try: "deploy* we*" });
+		for (const query of ["deployed", "deploy*", "nowhere", "deploy nowhere"]) expect((await call("/x/search", { query, project: mine })).body.try).toBeUndefined();
+		expect(await found("deploy*")).toEqual([0, 1, 4, 5]);
+		expect(await found("DEPLOY*", { sort: "relevance" })).toEqual([0, 1, 4, 5]);
+		expect(await found("deploy* -deployment")).toEqual([0, 4, 5]);
+		expect(await found("we* -deploy*")).toEqual([]);
+		expect(await found("server/xml*")).toEqual([2]);
+		expect(await found("2.4*")).toEqual([1]);
+		expect(await found("2.40.1*")).toEqual([1]);
+		expect(await found("auto-depl*")).toEqual([5]);
+		expect(await found("数据 deploy*")).toEqual([4]);
+		expect(await found('"deploy*"')).toEqual([]);
+		expect(await found("redep* OR xmlp*")).toEqual([2, 3]);
+		expect(await found("***")).toEqual([]);
+	});
+
+	test("search can stay inside one session, in any project", async () => {
+		const own = `inside-${run}`;
+		await call("/x/ingest", { events: [...["alpha one", "beta", "数据库 alpha"].map((text, n) => event(980 + n, { project: `${project}-in`, session_id: own, text })), event(985, { session_id: `beside-${run}`, text: "alpha 数据库 outside" })] });
+		const found = async (query: string, more = {}) => (await call("/x/search", { query, session: own, ...more })).body.results?.map((r: any) => Number(r.uuid.split("-").at(-1)) - 980).sort();
+		expect(await found("alpha")).toEqual([0, 2]);
+		expect(await found("数据")).toEqual([2]);
+		expect(await found("alpha", { sort: "relevance", session: own.slice(0, -2), cwd: "/elsewhere" })).toEqual([0, 2]);
+		expect(await found("outside")).toEqual([]);
+		expect((await call("/x/search", { query: "alpha", session: own })).body.session).toBe(own);
+		expect((await call("/x/search", { query: "alpha", session: "none-such" })).status).toBe(404);
+		expect((await call("/x/search", { query: "alpha", session: own, project })).status).toBe(400);
+	});
+
 	test("search finds a part of a text without spaces, with every filter", async () => {
 		const mine = `${project}-cjk`, texts = ["修复数据库连接超时的问题", "数据库备份 done", "WiFi設定を変更", "เชื่อมต่อฐานข้อมูล", "plain words"];
 		await call("/x/ingest", { events: [...texts.map((text, n) => event(950 + n, { project: mine, text })), event(955, { project: mine, kind: "tool", tool: "Bash", text: `${"x ".repeat(500)}数据库 数据库` })] });
@@ -129,6 +163,26 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		for (const wrong of ["", "/", 'a"b']) expect((await find(wrong)).status).toBe(400);
 		expect((await find("a", { changed: "yes" })).status).toBe(400);
 		for (const odd of ["a(b[c.ts", "src/[id]/page.tsx", "a b/ü-1.md", "-x.ts", "$a^{2}|*.ts"]) expect((await find(odd)).body.sessions).toEqual([]);
+	});
+
+	test("files lists what edit tools changed, with one path for all machines", async () => {
+		const mine = `${project}-files`;
+		const calls: [string, string, string | null, string][] = [
+			["one", "Edit", `/Users/a/${mine}`, JSON.stringify({ file_path: `/Users/a/${mine}/src/main.ts`, new_string: '"path": "no.ts"' })],
+			["one", "Read", `/Users/a/${mine}`, JSON.stringify({ file_path: `/Users/a/${mine}/read.ts` })],
+			["two", "apply_patch", `/home/b/${mine}/src`, JSON.stringify({ input: "*** Begin Patch\n*** Update File: main.ts\n+*** Add File: no.ts\n*** Add File: ../docs/a b.md\n+x" })],
+			["two", "Write", `/home/b/${mine}/src`, `{"file_path":"/etc/app.conf","content":"cut off`],
+			["two", "write", `C:\\w\\${mine}`, JSON.stringify({ filePath: `C:\\w\\${mine}\\src\\main.ts` })],
+		];
+		await call("/x/ingest", { events: calls.map(([session, tool, cwd, text], n) => event(7700 + n, { project: mine, session_id: `files-${session}-${run}`, kind: "tool", tool, text, cwd })) });
+		const files = async (query: object) => (await call(`/x/files?${new URLSearchParams({ ...query })}`)).body;
+		const all = await files({ project: mine });
+		expect(all.files.map((f: any) => [f.path, f.changes, f.sessions])).toEqual([["src/main.ts", 3, 2], ["/etc/app.conf", 1, 1], ["docs/a b.md", 1, 1]]);
+		expect(all).toMatchObject({ project: mine, session: null, total: 3, truncated: false, files: [{ event: `${run}-7704`, session_id: `files-two-${run}` }, {}, {}] });
+		expect(await files({ session: `files-one-${run}` })).toMatchObject({ session: `files-one-${run}`, total: 1, files: [{ path: "src/main.ts", changes: 1 }] });
+		expect(await files({ project: mine, limit: "1" })).toMatchObject({ total: 3, files: [{ path: "src/main.ts" }] });
+		expect((await call("/x/files?session=none-such")).status).toBe(404);
+		expect((await call(`/x/files?session=files-one-${run}&project=${mine}`)).status).toBe(400);
 	});
 
 	test("recap gives one entry per day and session, with days of the given time zone", async () => {

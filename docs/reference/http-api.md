@@ -9,18 +9,19 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 |---|---|---|
 | `GET /health` | None | `{"ok": true}` |
 | `POST /x/ingest` | `events` (at most 2,000), `own`, `cwd`: the folder where they were made, for events without one | `inserted`: how many events were new. `private`: how many were left out, if any, because their folder is private |
-| `POST /x/search` | `query` (its first 2000 characters count), `project`, `machine`, `client`, `kind`, `since`, `until`, `sort` (`recent` or `relevance`), `limit` (1 to 50, default 20) | `results`, each with the 400 characters of text that match best |
+| `POST /x/search` | `query` (its first 2000 characters count), `project` or `session` (an id or its first characters), `machine`, `client`, `kind`, `since`, `until`, `sort` (`recent` or `relevance`), `limit` (1 to 50, default 20) | `results`, each with the 400 characters of text that match best. Without any, `try` is the query with `*` after its words, if that has some |
 | `GET /x/session` | `id`, or its first 4 or more characters when only one session fits, `limit` (1 to 1,000, default 200), `offset`, `kind`, `full=true` | `session`, `total`, `offset`, `next_offset` (null on the last page) and `events`. Text is clipped to 600 characters, and `length` is its full length. With `full=true` it is clipped to 50,000, and `limit` is at most 200 |
 | `GET /x/session` | `around`: the `uuid` of an event, `limit` (1 to 1,000, default 21) | The same, with that event in the middle and its text in full, up to 50,000 characters |
 | `DELETE /x/session` | `id` | `deleted` and `events`: how many were removed. The session is never stored again |
 | `DELETE /x/work-state` | `project`, `list`, `dry_run=true` | `entries`: how many were removed, or would be |
 | `DELETE /x/project` | `project`, `dry_run=true` | `sessions`, `events` and `list_entries` removed, or that would be, and `other_sessions`: ids of sessions that ran partly in this project and stay |
-| `POST /x/redact` | `dry_run` (default true), `after` | `scanned`, `events` and `list_entries` with secrets, and `next`: pass it as `after` until it is null |
+| `POST /x/redact` | `dry_run` (default true), `after`, `text`: remove this text, not known secrets | `scanned`, `events` and `list_entries` that hold some, `chosen`: whether `text` was used, and `next`: pass it as `after` until it is null |
 | `GET /x/sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100, default 20) | `sessions`, newest first |
+| `GET /x/files` | `project` or `session`, `machine`, `client`, `since`, `until`, `limit` (1 to 100, default 20) | `files` that an edit tool changed, the latest first: `path` from the folder of the project, `project`, `changes`, `sessions`, `last_ts`, and `session_id` and `event` of the latest change. `total` counts all of them. `truncated` says that only the newest 5,000 changes were counted |
 | `GET /x/stats` | `project`, `since` (default `7d`) | `totals`, `projects`, `machines`, `clients` and `tools` |
 | `GET /x/file` | `path`, `changed=true`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100, default 20) | `sessions` with a tool call that names the file, the latest first: `calls`, `changes`, `first_ts`, `last_ts`, `first_prompt`, and `event`, the latest change or else the latest call. `truncated` says that only the newest 2,000 calls were counted |
 | `GET /x/recap` | `project`, `machine`, `client`, `since` (default `7d`), `until`, `timezone` (default `UTC`) | `entries`, one per day and session, newest day first, at most 1,000. `truncated` says if there were more |
-| `GET /x/export` | `part` (`deleted`, `lists` or `events`), `after` | `rows`, and `next`: pass it as `after` until it is null |
+| `GET /x/export` | `part` (`deleted`, `lists` or `events`), `after`, `project`: only this one | `project`, `rows`, and `next`: pass it as `after` until it is null |
 | `POST /x/import` | `part` (`deleted` or `lists`), `rows` | `inserted`. Events go to `/x/ingest` |
 | `GET /x/projects` | None | `folders` that hold projects, and `projects` |
 | `POST /x/projects` | `folders`: all of them, relative to the home folder, such as `work/clients` | The same as `GET` |

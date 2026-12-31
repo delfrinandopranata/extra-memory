@@ -16,8 +16,9 @@ A password in plain words, such as "the password is ...", is not recognized and 
   so that it never shows in a process list.
 - **Known secrets are not stored.** Private keys, passwords in URLs, and tokens with a known form (AWS, GitHub, GitLab,
   Anthropic, OpenAI, Slack, Discord, Stripe, Google, npm, PyPI, Hugging Face, Groq, xAI, Docker, DigitalOcean, SendGrid,
-  Notion, Linear, Shopify, Supabase, Tailscale, Telegram, age, JWT) become `[secret removed: <kind>]`. So do values set to
-  names such as `DB_PASSWORD` or `API_TOKEN`, and those of the headers `Authorization` and `X-Api-Key`. This happens when
+  Notion, Linear, Shopify, Supabase, Tailscale, Telegram, Cloudflare, Vercel, Databricks, Atlassian, Doppler, HashiCorp
+  Vault, Grafana, Postman, PlanetScale, Figma, Replicate, Perplexity, RubyGems, age, JWT) become
+  `[secret removed: <kind>]`. So do values set to names such as `DB_PASSWORD` or `API_TOKEN`, and those of the headers `Authorization` and `X-Api-Key`. This happens when
   text arrives. After an update that knows more kinds, run [`redact`](../reference/cli.md#redact) once for older text.
 - **Stored text cannot control your terminal.** The commands show control characters as symbols and leave out colors, so
   text that an AI tool once read cannot change the title, clear the screen or hide other text.

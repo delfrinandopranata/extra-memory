@@ -7,10 +7,11 @@ that the server was started in. Tools with a window, such as Cursor, may start i
 
 | Tool | Arguments | Result |
 |---|---|---|
-| `search` | `query`, `project`, `machine`, `client`, `kind`, `since`, `until`, `sort`, `limit` (1 to 50) | Matching prompts, replies and tool calls. `sort` is `recent` (default) or `relevance` |
+| `search` | `query`, `project` or `session`, `machine`, `client`, `kind`, `since`, `until`, `sort`, `limit` (1 to 50) | Matching prompts, replies and tool calls. `sort` is `recent` (default) or `relevance`. Without a match, `try` can name a wider query that has some |
 | `session` | `id` or `around`, `limit` (up to 1000), `offset`, `kind` | One session's events in order. The first characters of `id` are enough, each cut to 600 characters. If `next_offset` is not null, pass it as `offset` with `id` to read on. `around` is the `uuid` of a found event: it comes in full, with the events before and after it |
 | `sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first |
 | `file` | `path`, `changed`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions that changed or named a file, newest first, with the first prompt. `event` opens with `session` as `around` |
+| `files` | `project` or `session`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Files that edit tools changed, latest first, with the number of changes and sessions. `total` counts them all |
 | `stats` | `project` (default: every project), `since` (default `7d`) | Sessions and events per project, machine and AI tool, and the most used tool calls |
 | `recap` | `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `timezone` | What was done on each day, per project and session |
 | `context` | `project`, `limit` | Pinned sessions, recent sessions and open lists |
@@ -18,7 +19,7 @@ that the server was started in. Tools with a window, such as Cursor, may start i
 | `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
 | `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open |
 
-In `search`, `sessions`, `file`, `recap` and `stats`, `project: "*"` means every project.
+In `search`, `sessions`, `file`, `files`, `recap` and `stats`, `project: "*"` means every project.
 
 ## Times
 
@@ -29,6 +30,8 @@ Times without a zone are UTC. `since` is included and `until` is not.
 
 - Several words must all match.
 - `"a phrase"` matches the words in that order.
+- `deploy*` matches every word that begins with `deploy`, such as `deployed` and `deployment`. Without the star only the word
+  itself matches. It needs at least 2 characters before the star, and does not work inside quotes.
 - Upper and lower case are the same. Accents count: `cafe` does not find `café`.
 - Chinese, Japanese, Thai, Lao, Khmer and Burmese have no spaces between words, so any part of a text in them matches. Such a
   search reads the texts instead of the index, and is slower on a large memory.

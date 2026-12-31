@@ -11,8 +11,8 @@ import { copies } from "./copies";
 import { completion } from "./completion";
 import { demo } from "./demo";
 import { doctor } from "./doctor";
-import { fileHistory } from "./history";
-import { FileError, exportName, exportTo, importFrom } from "./files";
+import { changedFiles, fileHistory } from "./history";
+import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
 import { resume, resumeCommand } from "./resume";
 import { transcript } from "./transcript";
@@ -25,6 +25,7 @@ import { privacy } from "./private";
 import { projects } from "./projects";
 import { recallCommand } from "./recall";
 import { remove } from "./remove";
+import { redactStored } from "./redact";
 import { recap } from "./recap";
 import { removeSetup, serve, setup, whyStopped } from "./service";
 import { update } from "./update";
@@ -39,6 +40,7 @@ const OPTIONS = {
 	project: { type: "string", short: "p" },
 	limit: { type: "string", short: "n" },
 	kind: { type: "string" },
+	session: { type: "string" },
 	list: { type: "string" },
 	all: { type: "boolean", short: "a" },
 	machine: { type: "string" },
@@ -134,18 +136,22 @@ export const COMMANDS: Record<string, Command> = {
 	search: {
 		summary: "Search past prompts, replies and tool calls, newest first",
 		usage: "search <words...>",
-		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search deploy --kind prompt --client codex", "search -- tunnel -docker   (leaves out docker)"],
-		flags: { project: `${PROJECT_HELP}; '*' searches every project`, kind: "Only prompt, reply or tool", ...RANGE_FLAGS, relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
+		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search 'deploy*' --kind prompt --client codex", "search timeout --session 0b9c2f6e", "search -- tunnel -docker   (leaves out docker)"],
+		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", ...RANGE_FLAGS, relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
 		args: [1, Infinity],
 		async run(config, args, values) {
-			const limit = limitOf(values, 20, 50);
-			const data = await api<{ project?: string | null; results: Hit[] }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
-				body: { query: args.join(" "), ...projectFilter(values), kind: kindOf(values), limit,
+			const limit = limitOf(values, 20, 50), { session } = values;
+			if (session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
+			const data = await api<{ project?: string | null; session?: string | null; results: Hit[]; try?: string }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
+				body: { query: args.join(" "), session, ...(session === undefined ? projectFilter(values) : {}), kind: kindOf(values), limit,
 					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined } });
+			// A memory from before 2.40.0 passes over the session, and searches every project.
+			if (session !== undefined && !data.session) throw new OldMemoryError();
 			const text = data.results.length === 0
-				? `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
+				? session !== undefined ? `No matches in session ${data.session}.` : `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
 				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
-			return { data, text };
+			const wider = data.try ? `\nWords that only begin so do match: ${data.try}\nPut that in single quotes to search for it, with the same flags.` : "";
+			return { data, text: text + wider };
 		},
 	},
 	show: {
@@ -221,6 +227,18 @@ export const COMMANDS: Record<string, Command> = {
 		args: [1, 1],
 		run: (config, [path], values) => fileHistory(config, path, { ...projectFilter(values), changed: values.changed ? "true" : undefined,
 			machine: values.machine, client: values.client, since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) }),
+	},
+	files: {
+		summary: "List the files that were changed, latest first",
+		usage: "files",
+		examples: ["files", "files --since yesterday", "files --session 0b9c2f6e", "files --project '*' --client codex"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", ...RANGE_FLAGS, limit: "How many files, 1 to 100 (default 20)" },
+		args: [0, 0],
+		run(config, _args, values) {
+			if (values.session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
+			return changedFiles(config, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
+				since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) });
+		},
 	},
 	recap: {
 		summary: "Show what was done on each day, as Markdown",
@@ -342,35 +360,12 @@ export const COMMANDS: Record<string, Command> = {
 		},
 	},
 	redact: {
-		summary: "Remove known secrets from text that is already stored",
-		usage: "redact",
-		examples: ["redact --dry-run", "redact"],
+		summary: "Remove known secrets, or a text you name, from what is already stored",
+		usage: "redact [text...|-]",
+		examples: ["redact --dry-run", "redact", "redact Jane Doe --dry-run", "redact - --force < secret.txt"],
 		flags: { "dry-run": "Count what would change, and change nothing", force: "Do not ask first" },
-		args: [0, 0],
-		async run(config, _args, values) {
-			const pass = async (dry_run: boolean) => {
-				const sum = { scanned: 0, events: 0, list_entries: 0 };
-				for (let after: string | null | undefined; after !== null;) {
-					const batch: typeof sum & { next: string | null } = await api(config, "/x/redact", { body: { after, dry_run }, timeoutMs: 60_000 });
-					for (const key of ["scanned", "events", "list_entries"] as const) sum[key] += batch[key];
-					after = batch.next;
-				}
-				return sum;
-			};
-			const counts = (n: { events: number; list_entries: number }) => `${n.events} events and ${n.list_entries} list entries`;
-			if (!values["dry-run"] && !values.force && !process.stdin.isTTY) {
-				throw new UsageError("redact asks before it changes anything, and there is no terminal to ask in. Add --force to skip the question");
-			}
-			if (values["dry-run"] || !values.force) {
-				const found = await pass(true);
-				const text = `Secrets found in ${counts(found)}, of ${found.scanned} events.`;
-				if (values["dry-run"] || found.events + found.list_entries === 0) return { data: { ...found, dry_run: true }, text };
-				warn(text);
-				if (!confirm("Remove them for good? This cannot be undone.")) return { data: { ...found, dry_run: true }, text: "Nothing was changed." };
-			}
-			const done = await pass(false);
-			return { data: { ...done, dry_run: false }, text: `Removed secrets from ${counts(done)}. Transcripts and existing backups still hold them, so change those passwords and tokens.` };
-		},
+		args: [0, Infinity],
+		run: (config, words, values) => redactStored(config, words, values["dry-run"] === true, values.force === true),
 	},
 	demo: {
 		summary: "Try saving, finding and removing with made-up text, without setup",
@@ -400,12 +395,17 @@ export const COMMANDS: Record<string, Command> = {
 		run: async () => { await serve(); return { data: { ok: true }, text: "Stopped." }; },
 	},
 	export: {
-		summary: "Save the whole memory to one file",
+		summary: "Save the whole memory, or one project, to one file",
 		usage: "export [file]",
-		examples: ["export", "export ~/memory.jsonl.gz", "export --password-file ~/memory-password"],
-		flags: { force: "Replace the file if it exists", "password-file": "Encrypt with the password in this file" },
+		examples: ["export", "export ~/memory.jsonl.gz", "export --project shop", "export --password-file ~/memory-password"],
+		flags: { project: "Only this project (default: the whole memory)", force: "Replace the file if it exists", "password-file": "Encrypt with the password in this file" },
 		args: [0, 1],
-		run: (config, [file], values) => exportTo(config, file ?? `${exportName()}${passwordFile(values) ? ".enc" : ""}`, values.force === true, passwordFile(values)),
+		run(config, [given], values) {
+			const file = given ?? `${exportName()}${passwordFile(values) ? ".enc" : ""}`, { project } = values;
+			if (project === undefined || project === "*") return exportTo(config, file, values.force === true, passwordFile(values));
+			if (project.trim() === "") throw new UsageError("--project must name a project");
+			return exportProject(config, project.trim(), file, values.force === true, passwordFile(values));
+		},
 	},
 	import: {
 		summary: "Add an exported file, or your chats of ChatGPT and Claude, to the memory",
@@ -527,7 +527,7 @@ function explain(error: unknown, config?: ClientConfig, stopped: string | null =
 	if (message.includes('404: {"error":"event not found"}')) return "No event has that id.\nFind ids with: extra-memory search <words>";
 	if (message.includes('404: {"error":"list not found"}')) return "This project has no list with that name.\nFind names with: extra-memory lists --all";
 	if (message.includes('404: {"error":"project not found"}')) return "Nothing is stored for a project with that name.\nFind names with: extra-memory projects";
-	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message)) return "No session has that id.\nFind ids with: extra-memory search <words>";
+	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message) || message.includes('404: {"error":"session not found"}')) return "No session has that id.\nFind ids with: extra-memory search <words>";
 	if (error instanceof OldMemoryError || message.includes('404: {"error":"not found"}') || message.includes('400: {"error":"id is required"}')) return "The memory is older than this command. On the host, run: extra-memory update";
 	const invalid = message.match(/ 400: \{"error":"(.*)"\}$/);
 	if (error instanceof FileError || error instanceof ListError || error instanceof InputError) return message;

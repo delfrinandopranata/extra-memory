@@ -16,3 +16,28 @@ export function editPattern(path: string): string {
 	return `"(file_?path|path|notebook_?path|target_file|filename)"\\s*:\\s*"([^"]*[/\\\\])?${file}"`
 		+ `|\\*\\*\\* (Add|Update|Delete) File: ([^\\n\\\\"]*/)?${file}\\s*(\\n|\\\\[nr]|"|$)`;
 }
+
+const PATH_FIELD = /(?<!\\)"(?:file_?path|path|notebook_?path|target_file|filename)"\s*:\s*"((?:[^"\\]|\\.)*)"/i;
+const PATCH_HEADER = /(?:^|\n|\\n|")\*\*\* (?:Add|Update|Delete) File: ((?:(?!\\[nr])[^\n\r"])+)/g;
+
+/** The files that the input of an edit tool names. The input can be cut off, so it is not read as JSON. */
+export function editedPaths(text: string): string[] {
+	const field = text.match(PATH_FIELD)?.[1];
+	if (field === undefined) return [...new Set([...text.matchAll(PATCH_HEADER)].map((m) => (m[1] ?? "").trim()).filter(Boolean))];
+	try { return [JSON.parse(`"${field}"`) as string].filter((p) => p.trim()); } catch { return []; }
+}
+
+/** The path from the folder of the project, which is the same on every machine. A file outside it keeps its full path. */
+export function pathInProject(path: string, cwd: string | null, project: string): string {
+	const full = cleanPath(path), from = cleanPath(cwd ?? "");
+	const absolute = /^(?:\/|[A-Za-z]:\/|~)/.test(full);
+	if (!absolute && !from) return full;
+	const parts: string[] = [];
+	for (const part of (absolute ? full : `${from}/${full}`).split("/")) {
+		if (part === "..") parts.pop();
+		else if (part !== ".") parts.push(part);
+	}
+	const root = from.split("/"), at = root.indexOf(project);
+	const top = at > 0 ? root.slice(0, at + 1) : root;
+	return parts.length > top.length && top.every((name, i) => parts[i] === name) ? parts.slice(top.length).join("/") : parts.join("/");
+}

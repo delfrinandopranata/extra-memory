@@ -6,6 +6,32 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.40.0
+
+### Added
+
+- `extra-memory redact <text>` [removes a text you name](docs/reference/cli.md#redact), such as a name or a password, from
+  everything that is stored. `redact -` reads it from standard input, so that it is not in your shell's history.
+- Searches find words by their beginning: `extra-memory search 'deploy*'` also finds `deployed` and `deployment`. It works for
+  the AI tools too. See the [search syntax](docs/reference/mcp-tools.md#search-syntax).
+- `extra-memory search <words> --session <id>` searches [one session](docs/reference/cli.md#search), however long it is. The AI
+  tools can do so too, with `session` in the MCP tool `search`.
+- `extra-memory files` [lists the files that were changed](docs/reference/cli.md#files), latest first, by project, session, day,
+  machine or AI tool. The AI tools can do so too, with the MCP tool `files`.
+- `extra-memory export --project <name>` saves [one project](docs/reference/cli.md#export) to a file, to give to someone or to
+  move to another memory. Your other projects, folder settings and ids of deleted sessions are not in it.
+- Tokens of Cloudflare, Vercel, Databricks, Atlassian, Doppler, HashiCorp Vault, Grafana, Postman, PlanetScale, Figma,
+  Replicate, Perplexity and RubyGems, Slack app tokens and all kinds of GitLab tokens are removed before text is stored. To
+  remove them from older text, run `extra-memory redact`.
+- When a search finds nothing, it says whether longer words match, such as `deploy*` for `deploy`. The AI tools get the same
+  hint, as `try`.
+
+### Changed
+
+- A search on one machine or in one AI tool no longer slows down when that has little work: with 1 million events, the slowest
+  such search took 1.4 seconds and now takes under 10 ms. The first start after the update adds two indexes. That takes about a
+  second for 150,000 events.
+
 ## 2.39.0
 
 ### Added

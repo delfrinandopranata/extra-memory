@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { databases } from "../test/databases";
 import type { Db } from "./db";
-import { handleXm, migrateXm, parseTime, snippet, toWebQuery, unspacedQuery } from "./xm";
+import { handleXm, migrateXm, parseTime, snippet, toWebQuery, unspacedQuery, widened } from "./xm";
 
 describe("toWebQuery", () => {
 	test("turns paths and file:line into phrases, also when quoted or excluded", () => {
@@ -16,6 +16,14 @@ describe("toWebQuery", () => {
 	});
 	test("leaves ordinary queries alone", () => {
 		expect(toWebQuery('"two words" OR other -not note:')).toBe('"two words" OR other -not note:');
+	});
+	test("marks beginnings of words, but no other star", () => {
+		expect(toWebQuery("deploy* -src/xm*")).toBe('deployxqstarqx -"src xmxqstarqx"');
+		expect(toWebQuery('"deploy*" * a* **/*.ts select *')).not.toContain("xqstarqx");
+	});
+	test("widened makes beginnings of plain words only", () => {
+		expect(widened('deploy "two words" OR -no src/a.ts x 数据库 done* c++')).toBe('deploy* "two words" OR -no src/a.ts* x 数据库 done* c++');
+		expect(widened('"quoted" -x done*')).toBeNull();
 	});
 	test("a query of only separators becomes empty", () => expect(toWebQuery("/ //")).toBe(""));
 });
@@ -207,6 +215,14 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect(row.first_prompt).not.toContain("gh" + "p_");
 		expect((await call("/x/work-state?project=red")).body.lists[0].state).toEqual({ note: "[secret removed: github-token]", n: 1 });
 		expect((await call("/x/redact", { dry_run: "no" })).status).toBe(400);
+		// A chosen text, as written: `.` is no pattern, and known secrets stay.
+		await sql`UPDATE xm.events SET text = ${`Ask j.doe, not jxdoe. ${secret} j.doe`} WHERE uuid = 'r00001'`;
+		await sql`UPDATE xm.work_state SET fields = ${JSON.stringify({ note: "call j.doe" })}::text::jsonb WHERE project = 'red'`;
+		expect((await call("/x/redact", { text: "j.doe", dry_run: false })).body).toMatchObject({ events: 1, list_entries: 1, chosen: true });
+		const [chosen] = await sql`SELECT e.text, s.first_prompt FROM xm.events e JOIN xm.sessions s USING (session_id) WHERE uuid = 'r00001'`;
+		expect(chosen).toEqual({ text: `Ask [removed], not jxdoe. ${secret} [removed]`, first_prompt: `Ask [removed], not jxdoe. ${secret} [removed]` });
+		expect((await call("/x/work-state?project=red")).body.lists[0].state).toEqual({ note: "call [removed]" });
+		expect((await call("/x/redact", { text: "abc" })).status).toBe(400);
 		await sql`DELETE FROM xm.events WHERE session_id = 'sr'`;
 		await sql`DELETE FROM xm.sessions WHERE session_id = 'sr'`;
 	});

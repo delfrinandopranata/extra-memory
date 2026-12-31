@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { version } from "../package.json";
 import { COMMANDS, suggest } from "./main";
+import { redactStored } from "./redact";
 
 const HIT = { uuid: "e:1", session_id: "s1", ts: "2026-01-01T10:20:00.000Z", kind: "tool", tool: "Bash", text: "ssh  tunnel", project: "p", machine: "mac" };
 const requests: { path: string; body: any }[] = [];
@@ -10,13 +11,17 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 	requests.push({ path: pathname + search, body: req.method === "POST" ? await req.json() : null });
 	if (req.headers.get("Authorization") !== "Bearer good") return Response.json({ error: "unauthorized" }, { status: 401 });
 	if (pathname === "/x/projects") return Response.json({ error: "not found" }, { status: 404 });
-	if (pathname === "/x/search") return Response.json({ results: [HIT] });
+	if (pathname === "/x/search") {
+		const { session } = await requests.at(-1)!.body;
+		if (session === "wide") return Response.json({ session: "w", results: [], try: "deploy*" });
+		return Response.json(session === "full" ? { session: "full-id", results: [] } : { results: [HIT] });
+	}
 	if (pathname === "/x/session" && req.method === "DELETE") return Response.json({ deleted: "s1", events: 3 });
 	if (pathname === "/x/project") return Response.json({ project: "p", sessions: 2, events: 5, list_entries: 1, other_sessions: ["s9"], dry_run: search.includes("dry_run") });
 	if (pathname === "/x/work-state") return Response.json({ error: "list not found" }, { status: 404 });
 	if (pathname === "/x/redact") {
-		const { after } = await requests.at(-1)!.body;
-		return Response.json({ scanned: 10, events: 1, list_entries: after ? 0 : 1, next: after ? null : "u1" });
+		const { after, text } = await requests.at(-1)!.body;
+		return Response.json({ ...(text === "older" ? {} : { chosen: text !== undefined }), scanned: 10, events: 1, list_entries: after ? 0 : 1, next: after ? null : "u1" });
 	}
 	if (pathname === "/x/sessions" && !search.includes("since")) return Response.json({ sessions: [{ ...HIT, last_ts: HIT.ts }] });
 	if (pathname === "/x/sessions") return Response.json({ error: "since must be like 7d" }, { status: 400 });
@@ -89,12 +94,31 @@ test("search sends its filters, and the API's reason for a 400 is shown", async 
 	expect(await cli(["sessions", "--since", "soon"])).toMatchObject({ code: 1, err: expect.stringContaining("since must be like 7d") });
 });
 
+test("search stays in one session, and says so when the memory is too old for that", async () => {
+	expect((await cli(["search", "x", "--session", "full"])).out).toBe("No matches in session full-id.\n");
+	expect(requests.at(-1)?.body).toEqual({ query: "x", session: "full", limit: 20 });
+	expect((await cli(["search", "deploy", "--session", "wide"])).out).toContain("Words that only begin so do match: deploy*\n");
+	expect(await cli(["search", "x", "--session", "old"])).toMatchObject({ code: 1, err: expect.stringContaining("older than this command") });
+	expect((await cli(["search", "x", "--session", "full", "--project", "p"])).code).toBe(2);
+});
 test("redact reads every batch, changes nothing on a dry run, and needs --force without a terminal", async () => {
 	expect((await cli(["redact"])).code).toBe(2);
 	expect((await cli(["redact", "--dry-run"])).out).toBe("Secrets found in 2 events and 1 list entries, of 20 events.\n");
 	expect(requests.at(-1)?.body).toEqual({ after: "u1", dry_run: true });
 	expect((await cli(["redact", "--force"])).out).toContain("Removed secrets from 2 events and 1 list entries.");
 	expect(requests.at(-1)?.body).toEqual({ after: "u1", dry_run: false });
+});
+test("redact removes a chosen text, and stops before an older memory changes something else", async () => {
+	expect((await cli(["redact", "Jane", "Doe", "--dry-run"])).out).toBe("The text is in 2 events and 1 list entries, of 20 events.\n");
+	expect(requests.at(-1)?.body).toEqual({ after: "u1", dry_run: true, text: "Jane Doe" });
+	expect((await cli(["redact", "Jane Doe", "--force"])).out).toContain("Removed the text from 2 events");
+	expect((await cli(["redact", "-"])).code).toBe(2);
+	expect((await cli(["redact", "abc", "--force"])).code).toBe(2);
+	expect(await cli(["redact", "older", "--force"])).toMatchObject({ code: 1, err: expect.stringContaining("older version") });
+	expect(requests.at(-1)?.body).toEqual({ dry_run: true, text: "older" });
+	const { text } = await redactStored({ url: `http://127.0.0.1:${server.port}`, token: "good" }, ["-"], false, true, async () => "from a pipe\n");
+	expect(text).toContain("Removed the text");
+	expect(requests.at(-1)?.body).toEqual({ after: "u1", dry_run: false, text: "from a pipe" });
 });
 test("doctor names missing hooks and the newest session", async () => {
 	const { out, code } = await cli(["doctor"], { HOME: "/nonexistent", CLAUDE_CONFIG_DIR: import.meta.dir });

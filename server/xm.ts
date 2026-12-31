@@ -5,7 +5,7 @@
  */
 import type { Db, Query } from "./db";
 import { type IngestEvent, validEvent } from "./event";
-import { cleanPath, EDIT_TOOLS, editPattern } from "./file";
+import { cleanPath, EDIT_TOOLS, editedPaths, editPattern, pathInProject } from "./file";
 import { isAutomatic, isPrivate, privateFolder, projectFolder, projectOf } from "./project";
 import { redact } from "./redact";
 import { exportPage, importRows, PARTS, type Part } from "./transfer";
@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS xm.events (
 );
 CREATE INDEX IF NOT EXISTS events_project_ts ON xm.events (project, ts DESC);
 CREATE INDEX IF NOT EXISTS events_ts ON xm.events (ts DESC);
+CREATE INDEX IF NOT EXISTS events_machine_ts ON xm.events (machine, ts DESC);
 CREATE INDEX IF NOT EXISTS events_session_ts ON xm.events (session_id, ts);
 CREATE TABLE IF NOT EXISTS xm.sessions (
   session_id TEXT PRIMARY KEY,
@@ -63,6 +64,7 @@ ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS account TEXT;
 ALTER TABLE xm.work_state ADD COLUMN IF NOT EXISTS account TEXT;
 -- The AI tool that ran the session. Rows from before 2.0.0 have none.
 ALTER TABLE xm.events ADD COLUMN IF NOT EXISTS client TEXT;
+CREATE INDEX IF NOT EXISTS events_client_ts ON xm.events (lower(client), ts DESC);
 ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS client TEXT;
 `;
 
@@ -218,9 +220,24 @@ function termsOf(query: string): { text: string; quoted: boolean; negated: boole
 const HAS_PATH = /[/\\]|\w:\d/;
 const splitPath = (s: string) => s.replace(/[/\\:]/g, " ").trim();
 
-/** Rewrites path terms to phrases of their parts, matching how the fts column indexes them. */
+/**
+ * `deploy*` finds words that begin with deploy. websearch_to_tsquery drops the star: STAR holds its place, and becomes ":*" in the
+ * result. After a digit it is a number, because letters there would make two words of 2.4*.
+ */
+const STAR = { letters: "xqstarqx", digits: "90718253649" }, STAR_END = `(${STAR.letters}|${STAR.digits})'`, BEGINS = "':*";
+const BEGINNING = /[\p{L}\p{N}][\p{L}\p{M}\p{N}_.-]*[\p{L}\p{M}\p{N}_]\*$/u;
+const starred = (term: { text: string; quoted: boolean }) => !term.quoted && BEGINNING.test(term.text);
+
+/** The same query with every plain word as a beginning, or null when that is no other query. */
+export function widened(query: string): string | null {
+	const terms = termsOf(query), wide = terms.map((t) => (!t.quoted && !t.negated && t.text.toUpperCase() !== "OR" && !UNSPACED.test(t.text) && BEGINNING.test(`${t.text}*`) ? { ...t, text: `${t.text}*` } : t));
+	return wide.every((t, n) => t === terms[n]) ? null : wide.map((t) => `${t.negated ? "-" : ""}${t.quoted ? `"${t.text}"` : t.text}`).join(" ");
+}
+
+/** Rewrites path terms to phrases of their parts, matching how the fts column indexes them, and marks beginnings of words. */
 export function toWebQuery(query: string): string {
-	return termsOf(query).map(({ text, quoted, negated }) => {
+	return termsOf(query).map((term) => {
+		const { quoted, negated } = term, text = starred(term) ? `${term.text.slice(0, -1)}${/\d\*$/.test(term.text) ? STAR.digits : STAR.letters}` : term.text;
 		const isPath = HAS_PATH.test(text);
 		const body = isPath ? splitPath(text) : text;
 		if (!body.trim()) return "";
@@ -254,7 +271,7 @@ const SNIPPET = 400;
 export function snippet(text: string, query: string): string {
 	if (text.length <= SNIPPET) return text;
 	const words = [...new Set(termsOf(query).filter((t) => !t.negated && (t.quoted || t.text !== "OR"))
-		.flatMap((t) => (HAS_PATH.test(t.text) ? splitPath(t.text) : t.text).toLowerCase().split(/\s+/)).filter(Boolean))];
+		.map((t) => (starred(t) ? { ...t, text: t.text.slice(0, -1) } : t)).flatMap((t) => (HAS_PATH.test(t.text) ? splitPath(t.text) : t.text).toLowerCase().split(/\s+/)).filter(Boolean))];
 	// Lower-casing can change the length of rare characters; then positions would be off, so match case-sensitively.
 	const lowered = text.toLowerCase();
 	const lower = lowered.length === text.length ? lowered : text;
@@ -284,7 +301,7 @@ const MAX_QUERY = 2000;
  * Looks through the texts themselves, the newest first, because the index cannot find a part of a run. Slower than the index, so
  * it reads in steps and stops as soon as there are enough matches.
  */
-async function searchUnspaced(sql: Db, query: string, groups: { web: string; has: string[]; not: string[] }[], f: { limit: number; project: string | null; machine: string | null;
+async function searchUnspaced(sql: Db, query: string, groups: { web: string; has: string[]; not: string[] }[], f: { limit: number; session: string | null; project: string | null; machine: string | null;
 	client: string | null; kind: string | null; since: string | null; until: string | null; relevance: boolean }) {
 	const wants = JSON.stringify(groups);
 	const words = JSON.stringify([...new Set(groups.flatMap((g) => g.has))]);
@@ -293,7 +310,8 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 	const rough = JSON.stringify(runs.includes(undefined!) ? ["%"] : runs.map((run) => `%${run}%`));
 	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, text, project, machine, account, client FROM (
 			SELECT * FROM xm.events
-			WHERE (${f.project}::text IS NULL OR project = ${f.project})
+			WHERE (${f.session}::text IS NULL OR session_id = ${f.session})
+			  AND (${f.project}::text IS NULL OR project = ${f.project})
 			  AND (${f.since}::timestamptz IS NULL OR ts >= ${f.since}::timestamptz)
 			  AND (${f.until}::timestamptz IS NULL OR ts < ${f.until}::timestamptz)
 			ORDER BY ts DESC LIMIT ${newest}::bigint) e
@@ -304,7 +322,7 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 		  AND EXISTS (SELECT 1 FROM jsonb_to_recordset(${wants}::text::jsonb) AS g(web text, has jsonb, "not" jsonb)
 			WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.has) w WHERE strpos(lower(e.text), w) = 0)
 			  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g."not") w WHERE strpos(lower(e.text), w) > 0)
-			  AND (g.web = '' OR e.fts @@ websearch_to_tsquery('simple', g.web)))
+			  AND (g.web = '' OR e.fts @@ regexp_replace(websearch_to_tsquery('simple', g.web)::text, ${STAR_END}, ${BEGINS}, 'g')::tsquery))
 		ORDER BY CASE WHEN ${f.relevance}::boolean THEN (SELECT sum((length(e.text) - length(replace(lower(e.text), w, '')))::float8 / length(w))
 			FROM jsonb_array_elements_text(${words}::text::jsonb) w) / (1 + ln(1 + length(e.text))) ELSE 0 END DESC NULLS LAST, ts DESC LIMIT ${f.limit}`;
 	// The best match may be old, so only a search for the newest can stop early.
@@ -313,12 +331,17 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 	return rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) }));
 }
 
-async function search(sql: Db, body: Record<string, unknown>): Promise<Response> {
+async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	// The database fails on a query of many thousand words, such as a pasted file.
 	const query = optional(body.query, "query")?.slice(0, MAX_QUERY).trimEnd();
 	if (!query) return json(400, { error: "query is required" });
 	const limit = clampLimit(body.limit, 20, 50);
-	const project = await projectParam(sql, body.project, body.cwd);
+	const given = optional(body.session, "session");
+	if (given !== null && optional(body.project, "project") !== null) throw new BadRequest("give a session or a project, not both");
+	const found = given === null ? null : await findSession(sql, given);
+	if (found === undefined) return json(404, { error: "session not found" });
+	const session: string | null = found?.session_id ?? null;
+	const project = session === null ? await projectParam(sql, body.project, body.cwd) : null;
 	const machine = optional(body.machine, "machine"), client = optional(body.client, "client");
 	const kind = kindOf(body.kind);
 	const since = parseTime(body.since, "since");
@@ -327,25 +350,28 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 	if (sort !== "recent" && sort !== "relevance") throw new BadRequest("sort must be recent or relevance");
 	const web = toWebQuery(query);
 	const unspaced = unspacedQuery(query);
-	if (unspaced) return json(200, { project, results: await searchUnspaced(sql, query, unspaced, { limit, project, machine, client, kind, since, until, relevance: sort === "relevance" }) });
+	if (unspaced) return json(200, { project, session, results: await searchUnspaced(sql, query, unspaced, { limit, session, project, machine, client, kind, since, until, relevance: sort === "relevance" }) });
+	const [{ terms }] = await sql`SELECT regexp_replace(websearch_to_tsquery('simple', ${web})::text, ${STAR_END}, ${BEGINS}, 'g') AS terms`;
 	const relevance = sort === "relevance";
 	const wanted = relevance ? RANK_POOL : limit;
 	// A common word is in most events, so the newest ones hold enough matches. For a rare word they do not, and the
 	// full-text index finds its few matches fast. Asking that index for a common word would read most of the table.
 	const newest = await sql`SELECT uuid FROM (
 			SELECT uuid, ts, fts, machine, client, kind FROM xm.events
-			WHERE (${project}::text IS NULL OR project = ${project})
+			WHERE (${session}::text IS NULL OR session_id = ${session})
+			  AND (${project}::text IS NULL OR project = ${project})
 			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 			  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 			ORDER BY ts DESC LIMIT ${Math.max(5000, wanted * 10)}) e
-		WHERE fts @@ websearch_to_tsquery('simple', ${web})
+		WHERE fts @@ ${terms}::text::tsquery
 		  AND (${machine}::text IS NULL OR machine = ${machine})
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
 		  AND (${kind}::text IS NULL OR kind = ${kind})
 		ORDER BY ts DESC LIMIT ${wanted}`;
 	// "+ interval '0'" keeps the planner from walking through all events by time, which is slow when nothing matches.
 	const pool = newest.length === wanted ? newest : await sql`SELECT uuid FROM xm.events
-		WHERE fts @@ websearch_to_tsquery('simple', ${web})
+		WHERE fts @@ ${terms}::text::tsquery
+		  AND (${session}::text IS NULL OR session_id = ${session})
 		  AND (${project}::text IS NULL OR project = ${project})
 		  AND (${machine}::text IS NULL OR machine = ${machine})
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
@@ -355,12 +381,23 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 		ORDER BY ts + interval '0' DESC LIMIT ${wanted}`;
 	const ids = JSON.stringify(pool.map((r: { uuid: string }) => r.uuid));
 	const rows = await sql`WITH top AS (
-			SELECT uuid, CASE WHEN ${relevance}::boolean THEN ts_rank_cd(fts, websearch_to_tsquery('simple', ${web}), 1) ELSE 0 END AS score
+			SELECT uuid, CASE WHEN ${relevance}::boolean THEN ts_rank_cd(fts, ${terms}::text::tsquery, 1) ELSE 0 END AS score
 			FROM xm.events WHERE uuid IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))
 			ORDER BY score DESC, ts DESC LIMIT ${limit})
 		SELECT e.uuid, e.session_id, e.ts, e.kind, e.tool, e.text, e.project, e.machine, e.account, e.client
 		FROM top JOIN xm.events e USING (uuid) ORDER BY top.score DESC, e.ts DESC`;
-	return json(200, { project, results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
+	return json(200, { project, session, results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
+}
+
+/** Without a match, `try` is a wider query that has some. */
+async function search(sql: Db, body: Record<string, unknown>): Promise<Response> {
+	const response = await find(sql, body);
+	if (!response.ok) return response;
+	const found = await response.json() as { results: unknown[] };
+	const query = found.results.length === 0 ? widened((body.query as string).slice(0, MAX_QUERY).trim()) : null;
+	if (query === null || query.length > MAX_QUERY) return json(200, found);
+	const wide = await (await find(sql, { ...body, query, limit: 1 })).json() as { results?: unknown[] };
+	return json(200, wide.results?.length ? { ...found, try: query } : found);
 }
 
 const FILE_POOL = 2000;
@@ -395,6 +432,40 @@ async function file(sql: Db, url: URL): Promise<Response> {
 		WHERE NOT ${changed === "true"}::boolean OR f.changes > 0
 		ORDER BY f.last_ts DESC, session_id LIMIT ${limit}`;
 	return json(200, { project, path, truncated: rows[0]?.pool === FILE_POOL, sessions: rows.map(({ pool: _, ...r }: Record<string, unknown>) => r) });
+}
+
+const CHANGE_POOL = 5000;
+
+/** The files that edit tools changed, the latest first. What a shell command changed is not known. */
+async function files(sql: Db, url: URL): Promise<Response> {
+	const param = (name: string) => optional(url.searchParams.get(name), name);
+	const given = param("session");
+	if (given !== null && param("project") !== null) throw new BadRequest("give a session or a project, not both");
+	const found = given === null ? null : await findSession(sql, given);
+	if (given !== null && !found) return json(404, { error: "session not found" });
+	const session: string | null = found?.session_id ?? null;
+	const project = session === null ? await projectParam(sql, param("project"), param("cwd")) : null, machine = param("machine"), client = param("client");
+	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
+	const limit = clampLimit(param("limit"), 20, 100);
+	const rows: { uuid: string; session_id: string; ts: string; text: string; cwd: string | null; project: string }[] = await sql`SELECT uuid, session_id, ts, text, cwd, project FROM xm.events
+		WHERE kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${JSON.stringify(EDIT_TOOLS)}::text::jsonb))
+		  AND (${session}::text IS NULL OR session_id = ${session})
+		  AND (${project}::text IS NULL OR project = ${project})
+		  AND (${machine}::text IS NULL OR machine = ${machine})
+		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
+		  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
+		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CHANGE_POOL}`;
+	const changed = new Map<string, { path: string; project: string; changes: number; sessions: Set<string>; last_ts: string; session_id: string; event: string }>();
+	for (const row of rows) {
+		for (const name of new Set(editedPaths(row.text).map((p) => pathInProject(p, row.cwd, row.project)))) {
+			const key = JSON.stringify([row.project, name]), seen = changed.get(key);
+			if (seen) { seen.changes++; seen.sessions.add(row.session_id); }
+			else changed.set(key, { path: name, project: row.project, changes: 1, sessions: new Set([row.session_id]), last_ts: row.ts, session_id: row.session_id, event: row.uuid });
+		}
+	}
+	return json(200, { project, session, total: changed.size, truncated: rows.length === CHANGE_POOL,
+		files: [...changed.values()].slice(0, limit).map((f) => ({ ...f, sessions: f.sessions.size })) });
 }
 
 const CLIPPED = 600;
@@ -519,19 +590,22 @@ const REDACT_BATCH = 2000;
 
 /**
  * Applies redact() to text stored before it existed, one batch of events per call: pass `next` back as `after` until it
- * is null. List entries go with the first batch. Only counts unless dry_run is false.
+ * is null. List entries go with the first batch. Only counts unless dry_run is false. With `text`, removes that text and
+ * nothing else.
  */
 async function redactStored(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const after = optional(body.after, "after");
 	if (body.dry_run !== undefined && typeof body.dry_run !== "boolean") throw new BadRequest("dry_run must be true or false");
-	const write = body.dry_run === false;
+	const write = body.dry_run === false, chosen = body.text;
+	if (chosen !== undefined && (typeof chosen !== "string" || chosen.trim().length < 4 || chosen.length > 20_000)) throw new BadRequest("text must have 4 to 20,000 characters");
+	const cut = typeof chosen === "string" ? (text: string) => text.replaceAll(chosen, () => "[removed]") : redact;
 	return sql.begin(async (tx) => {
 		const rows: { uuid: string; session_id: string; text: string }[] = await tx`SELECT uuid, session_id, text FROM xm.events
 			WHERE ${after}::text IS NULL OR uuid > ${after} ORDER BY uuid LIMIT ${REDACT_BATCH}`;
-		const events = rows.map((r) => ({ ...r, cleaned: redact(r.text) })).filter((r) => r.cleaned !== r.text);
+		const events = rows.map((r) => ({ ...r, cleaned: cut(r.text) })).filter((r) => r.cleaned !== r.text);
 		const entries: { id: string; fields: Record<string, unknown> }[] = after === null ? await tx`SELECT id::text, fields FROM xm.work_state` : [];
 		const lists = entries.map((e) => ({ id: e.id, before: JSON.stringify(e.fields),
-			fields: Object.fromEntries(Object.entries(e.fields).map(([k, v]) => [k, typeof v === "string" ? redact(v) : v])) }))
+			fields: Object.fromEntries(Object.entries(e.fields).map(([k, v]) => [k, typeof v === "string" ? cut(v) : v])) }))
 			.filter((e) => JSON.stringify(e.fields) !== e.before);
 		if (write && events.length > 0) {
 			await tx`UPDATE xm.events e SET text = r.cleaned
@@ -548,7 +622,7 @@ async function redactStored(sql: Db, body: Record<string, unknown>): Promise<Res
 				FROM jsonb_to_recordset(${JSON.stringify(lists.map(({ id, fields }) => ({ id, fields })))}::text::jsonb) AS r(id bigint, fields jsonb)
 				WHERE w.id = r.id`;
 		}
-		return json(200, { dry_run: !write, scanned: rows.length, events: events.length, list_entries: lists.length,
+		return json(200, { dry_run: !write, scanned: rows.length, events: events.length, list_entries: lists.length, chosen: chosen !== undefined,
 			next: rows.length === REDACT_BATCH ? rows[rows.length - 1].uuid : null });
 	});
 }
@@ -818,7 +892,10 @@ async function transfer(sql: Db, request: Request, url: URL): Promise<Response> 
 	const body = request.method === "POST" ? await objectBody(request) : null;
 	const part = optional(body ? body.part : url.searchParams.get("part"), "part") as Part | null;
 	if (part === null || !PARTS.includes(part) || (body && part === "events")) throw new BadRequest(`part must be one of ${PARTS.slice(0, body ? 2 : 3).join(", ")}`);
-	if (!body) return json(200, await exportPage(sql, part, optional(url.searchParams.get("after"), "after")));
+	if (!body) {
+		const project = optional(url.searchParams.get("project"), "project");
+		return json(200, { project, ...await exportPage(sql, part, optional(url.searchParams.get("after"), "after"), project) });
+	}
 	const required = part === "deleted" ? ["session_id", "deleted_at"] : ["project", "list_name", "created_at"];
 	const valid = (row: any) => typeof row === "object" && row !== null && required.every((key) => typeof row[key] === "string" && row[key])
 		&& Number.isFinite(Date.parse(row.deleted_at ?? row.created_at)) && (part === "deleted" || (typeof row.fields === "object" && row.fields !== null && !Array.isArray(row.fields)));
@@ -836,6 +913,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/redact" && request.method === "POST") return redactStored(sql, await objectBody(request));
 	if (pathname === "/x/sessions" && request.method === "GET") return sessions(sql, url);
 	if (pathname === "/x/file" && request.method === "GET") return file(sql, url);
+	if (pathname === "/x/files" && request.method === "GET") return files(sql, url);
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);

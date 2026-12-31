@@ -34,11 +34,13 @@ ln -s "$PWD/cli/main.ts" ~/.bun/bin/extra-memory
 ## search
 
 `extra-memory search <words...>` finds past prompts, replies and tool calls, newest first. Several words must all
-match. `"a phrase"` and `OR` work too. To leave a word out, put `--` first: `search -- tunnel -docker`.
+match. `"a phrase"` and `OR` work too, and `'deploy*'` finds every word that begins with `deploy`. When nothing
+matches, the answer says whether longer words do. To leave a word out, put `--` first: `search -- tunnel -docker`.
 
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Search this project, or every project with `'*'` |
+| `--session <id>` | Only this session, in any project. The first characters of its id are enough, from 4 on |
 | `--kind <kind>` | Only `prompt`, `reply` or `tool` |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
@@ -124,6 +126,23 @@ calls that name the file are counted.
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
 | `-n`, `--limit <n>` | 1 to 100 sessions, default 20 |
+
+## files
+
+`extra-memory files` lists the files that were changed, the latest change first, with the number of changes and sessions.
+`extra-memory file <path>` then shows the history of one.
+
+Paths start at the folder of the project, so work on several machines counts together. A file outside it has its full path.
+Only changes by an edit tool of the AI count, not those of a shell command. The newest 5,000 changes are counted.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--session <id>` | Only this session, in any project. The first characters of its id are enough, from 4 on |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `sessions` |
+| `-n`, `--limit <n>` | 1 to 100 files, default 20 |
 
 ## recap
 
@@ -251,6 +270,11 @@ be pinned. [Keep something in view](../how-to/keep-something-in-view.md) says wh
 `extra-memory redact` removes known [secrets](../explanation/security-model.md) from text that is already stored.
 New text is cleaned when it arrives. It counts first, then asks.
 
+`extra-memory redact <text...>` removes that text instead, such as a name or a password without a known form, and puts
+`[removed]` in its place. It must be written exactly as it is stored, with at least 4 characters. New work that contains it is
+stored again. `redact -` reads the text from standard input, so that it is not in your shell's history. It then needs
+`--force` or `--dry-run`. Names of projects, machines, lists and folders do not change.
+
 | Flag | Meaning |
 |---|---|
 | `--dry-run` | Count what would change, and change nothing |
@@ -286,6 +310,7 @@ its name, in the current folder.
 
 | Flag | Meaning |
 |---|---|
+| `-p`, `--project <name>` | Only this project: its events, lists and pins. Folder settings and the ids of deleted sessions are not in the file |
 | `-f`, `--force` | Replace the file if it exists |
 | `--password-file <file>` | Encrypt with the password in this file. Default: the file in `XM_BACKUP_PASSWORD_FILE`, if that is set |
 
