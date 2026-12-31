@@ -17,6 +17,7 @@
 | `cli/waiting.ts` | Finds sessions that are not stored yet, for `doctor` |
 | `cli/recall.ts` | What a prompt brings up, and the switch for it |
 | `cli/browse.ts` | The memory as pages for a browser on this machine |
+| `cli/machines.ts` | The machines whose work is stored, and a new name for one |
 | `cli/recap.ts` | What was done on each day, as Markdown |
 | `cli/history.ts` | Which past sessions changed or read a file, and which files changed |
 | `cli/completion.ts` | Scripts that complete commands and flags in bash, zsh and fish |

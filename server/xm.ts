@@ -985,6 +985,34 @@ async function renameProject(sql: Db, body: Record<string, unknown>): Promise<Re
 	});
 }
 
+/** The machines whose work is stored, the latest first. */
+async function machines(sql: Db): Promise<Response> {
+	return json(200, { machines: await sql`SELECT machine, count(*)::int AS sessions, max(last_ts) AS last_ts FROM xm.sessions GROUP BY machine ORDER BY max(last_ts) DESC, machine` });
+}
+
+/** Gives everything of a machine another name, after the machine got one. When that name has work already, the two become one. */
+async function renameMachine(sql: Db, body: Record<string, unknown>): Promise<Response> {
+	const machine = optional(body.machine, "machine"), to = optional(body.to, "to");
+	if (machine === null || to === null) throw new BadRequest("machine and to are required");
+	if (machine === to) throw new BadRequest("machine and to are the same name");
+	if (body.dry_run !== undefined && typeof body.dry_run !== "boolean") throw new BadRequest("dry_run must be true or false");
+	const dry_run = body.dry_run === true;
+	return sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const count = async (name: string) => (await tx`SELECT (SELECT count(*)::int FROM xm.sessions WHERE machine = ${name}) AS sessions,
+			(SELECT count(*)::int FROM xm.events WHERE machine = ${name}) AS events,
+			(SELECT count(*)::int FROM xm.work_state WHERE machine = ${name}) AS list_entries`)[0] as { sessions: number; events: number; list_entries: number };
+		const moved = await count(machine), there = await count(to);
+		if (moved.sessions + moved.events + moved.list_entries === 0) return json(404, { error: "machine not found" });
+		if (!dry_run) {
+			await tx`UPDATE xm.events SET machine = ${to} WHERE machine = ${machine}`;
+			await tx`UPDATE xm.sessions SET machine = ${to} WHERE machine = ${machine}`;
+			await tx`UPDATE xm.work_state SET machine = ${to} WHERE machine = ${machine}`;
+		}
+		return json(200, { machine, to, ...moved, merged: there.sessions + there.events + there.list_entries > 0, dry_run });
+	});
+}
+
 async function transfer(sql: Db, request: Request, url: URL): Promise<Response> {
 	const body = request.method === "POST" ? await objectBody(request) : null;
 	const part = optional(body ? body.part : url.searchParams.get("part"), "part") as Part | null;
@@ -1024,6 +1052,8 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/pins" && (request.method === "GET" || request.method === "POST")) return pins(sql, request, url);
 	if (pathname === "/x/projects/sort" && request.method === "POST") return sortProjects(sql, await objectBody(request));
 	if (pathname === "/x/projects/rename" && request.method === "POST") return renameProject(sql, await objectBody(request));
+	if (pathname === "/x/machines" && request.method === "GET") return machines(sql);
+	if (pathname === "/x/machines/rename" && request.method === "POST") return renameMachine(sql, await objectBody(request));
 	if (pathname === "/x/export" && request.method === "GET") return transfer(sql, request, url);
 	if (pathname === "/x/import" && request.method === "POST") return transfer(sql, request, url);
 	return json(404, { error: "not found" });

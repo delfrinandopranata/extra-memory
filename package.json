@@ -1,6 +1,6 @@
 {
 	"name": "extra-memory",
-	"version": "2.49.0",
+	"version": "2.50.0",
 	"description": "One memory for all your AI coding tools, on your own machine",
 	"license": "Apache-2.0",
 	"private": true,

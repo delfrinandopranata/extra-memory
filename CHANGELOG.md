@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.50.0
+
+### Added
+
+- `extra-memory machines` lists the machines whose work is stored, and `machines rename <name> <new name>`
+  [renames one](docs/reference/cli.md#machines), for when its host name changed.
+
 ## 2.49.0
 
 ### Added

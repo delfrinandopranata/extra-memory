@@ -12,6 +12,7 @@ import { browse } from "./browse";
 import { completion } from "./completion";
 import { demo } from "./demo";
 import { doctor } from "./doctor";
+import { machines } from "./machines";
 import { changedFiles, fileHistory } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
@@ -298,6 +299,14 @@ export const COMMANDS: Record<string, Command> = {
 		args: [0, 3],
 		run: (config, args, values) => projects(config, args, { dryRun: values["dry-run"] === true, force: values.force === true }),
 	},
+	machines: {
+		summary: "List the machines, and rename one",
+		usage: "machines [rename <name> <new name>]",
+		examples: ["machines", "machines rename MacBook-Pro-2 MacBook-Pro"],
+		flags: { "dry-run": "With rename: say what would change, and change nothing", force: "With rename: do not ask when the new name has work already" },
+		args: [0, 3],
+		run: (config, args, values) => machines(config, args, { dryRun: values["dry-run"] === true, force: values.force === true }),
+	},
 	private: {
 		summary: "List private folders, whose work is never stored, and change them",
 		usage: "private [add|remove <folder>]",
@@ -499,7 +508,7 @@ export const COMMANDS: Record<string, Command> = {
 };
 
 /** What a shell can complete as the first word after a command. */
-const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], private: ["add", "remove"], copies: ["on", "off"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS) };
+const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], machines: ["rename"], private: ["add", "remove"], copies: ["on", "off"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS) };
 
 const completable = () => Object.entries(COMMANDS).map(([name, c]) => ({ name, summary: c.summary, words: WORDS[name] ?? [],
 	flags: [...Object.entries(c.flags), ["json", "Print JSON"], ["help", "Show help"]].map(([flag, help]) => {
@@ -550,6 +559,7 @@ function explain(error: unknown, config?: ClientConfig, stopped: string | null =
 	if (!config) return `Cannot read the client config (${message}).\nCreate ${STATE_DIR}/client.json with "url" and "token", or set XM_URL and XM_TOKEN.`;
 	if (/ 401: /.test(message)) return `The memory API refused the token.\nCheck that "token" in ${STATE_DIR}/client.json equals XM_TOKEN on the host.`;
 	if (message.includes('404: {"error":"event not found"}')) return "No event has that id.\nFind ids with: extra-memory search <words>";
+	if (message.includes('404: {"error":"machine not found"}')) return "No machine has that name.\nFind names with: extra-memory machines";
 	if (message.includes('404: {"error":"list not found"}')) return "This project has no list with that name.\nFind names with: extra-memory lists --all";
 	if (message.includes('404: {"error":"project not found"}')) return "Nothing is stored for a project with that name.\nFind names with: extra-memory projects";
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message) || message.includes('404: {"error":"session not found"}')) return "No session has that id.\nFind ids with: extra-memory search <words>";
