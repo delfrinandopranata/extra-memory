@@ -9,7 +9,7 @@ test("a note is one prompt of its own session, in the project of the folder or t
 	const failure = (...args: Parameters<typeof note> extends [any, ...infer R] ? R : never) => note(config, ...args).then(() => "ok", (e: Error) => e.constructor.name);
 	try {
 		const { data, text } = await note(config, ["port", "8082", "is", "taken"], undefined, false, "/home/u/shop/api");
-		expect(text).toBe(`Stored. To delete it: extra-memory delete ${data.session_id}`);
+		expect(text).toBe(`Stored. To change it: extra-memory note --edit ${data.session_id} <text>. To delete it: extra-memory delete ${data.session_id}`);
 		expect(sent[0]).toMatchObject({ cwd: "/home/u/shop/api", events: [{ session_id: data.session_id, kind: "prompt", text: "port 8082 is taken", project: "shop", cwd: "/home/u/shop/api", client: "note" }] });
 		await note(config, ["-"], "web", false, "/home/u/shop", async () => "line 1\nline 2\n");
 		expect(sent[1]).toMatchObject({ cwd: "/home/u/shop", events: [{ text: "line 1\nline 2", project: "web", cwd: null }] });

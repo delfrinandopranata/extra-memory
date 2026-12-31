@@ -27,7 +27,7 @@ import { resume, resumeCommand } from "./resume";
 import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
-import { note } from "./note";
+import { editNote, note, notes } from "./note";
 import { printResult, warn } from "./print";
 import { pin } from "./pin";
 import { privacy } from "./private";
@@ -68,6 +68,7 @@ const OPTIONS = {
 	remove: { type: "boolean" },
 	"new-token": { type: "boolean" },
 	pin: { type: "boolean" },
+	edit: { type: "string" },
 	on: { type: "boolean" },
 	off: { type: "boolean" },
 	fix: { type: "boolean" },
@@ -485,10 +486,22 @@ export const COMMANDS: Record<string, Command> = {
 	note: {
 		summary: "Store a note of your own, which later sessions and searches find",
 		usage: "note <text...>",
-		examples: ["note Port 8082 is taken by the old proxy", "note --project shop Deploy only after 18:00", "note --pin Never deploy on a Friday", "note - < decision.md"],
-		flags: { project: PROJECT_HELP, pin: "Also pin it, so that every new session of the project sees it" },
+		examples: ["note Port 8082 is taken by the old proxy", "note --project shop Deploy only after 18:00", "note --pin Never deploy on a Friday", "note --edit note:0b9c2f6e Port 8082 is free again", "note - < decision.md"],
+		flags: { project: PROJECT_HELP, pin: "Also pin it, so that every new session of the project sees it", edit: "Put this text in the note with this id instead. The old text is gone" },
 		args: [1, Infinity],
-		run: (config, args, values) => note(config, args, values.project, values.pin === true),
+		run(config, args, values) {
+			if (values.edit === undefined) return note(config, args, values.project, values.pin === true);
+			if (values.project !== undefined || values.pin) throw new UsageError("--edit only changes the text: use move for the project, and pin for the pin");
+			return editNote(config, values.edit, args);
+		},
+	},
+	notes: {
+		summary: "List your notes, newest first",
+		usage: "notes [words]",
+		examples: ["notes", "notes port", "notes --project '*'"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, limit: "How many notes, 1 to 50 (default 20)" },
+		args: [0, Infinity],
+		run: (config, words, values) => notes(config, words, projectFilter(values), limitOf(values, 20, 50)),
 	},
 	pin: {
 		summary: "Show a session or note to every new session of its project",

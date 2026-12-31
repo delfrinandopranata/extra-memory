@@ -1175,6 +1175,25 @@ async function nameSession(sql: Db, body: Record<string, unknown>): Promise<Resp
 	});
 }
 
+const MAX_NOTE = 20_000;
+
+/** Puts another text in a note. The old text is gone. */
+async function editNote(sql: Db, body: Record<string, unknown>): Promise<Response> {
+	const given = optional(body.id, "id"), wanted = optional(body.text, "text");
+	if (given === null || wanted === null) throw new BadRequest("id and text are required");
+	const text = redact(clean(wanted) as string);
+	if (text.length > MAX_NOTE) throw new BadRequest(`text must have at most ${MAX_NOTE} characters`);
+	return sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const found = await findSession(tx, given);
+		if (!found) return json(404, { error: "session not found" });
+		if (found.client !== "note") throw new BadRequest("this is not a note, and what a session did cannot be changed");
+		await tx`UPDATE xm.events SET text = ${text} WHERE session_id = ${found.session_id} AND kind = 'prompt'`;
+		await tx`UPDATE xm.sessions SET first_prompt = left(${text}, 2000) WHERE session_id = ${found.session_id}`;
+		return json(200, { session_id: found.session_id, project: found.project });
+	});
+}
+
 async function moveSession(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const given = optional(body.id, "id"), to = optional(body.to, "to");
 	if (given === null || to === null) throw new BadRequest("id and to are required");
@@ -1276,6 +1295,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/session" && request.method === "DELETE") return deleteSession(sql, url);
 	if (pathname === "/x/redact" && request.method === "POST") return redactStored(sql, await objectBody(request));
 	if (pathname === "/x/session/name" && request.method === "POST") return nameSession(sql, await objectBody(request));
+	if (pathname === "/x/note" && request.method === "POST") return editNote(sql, await objectBody(request));
 	if (pathname === "/x/session/move" && request.method === "POST") return moveSession(sql, await objectBody(request));
 	if (pathname === "/x/sessions" && request.method === "GET") return sessions(sql, url);
 	if (pathname === "/x/sessions" && request.method === "DELETE") return deleteOld(sql, url);
