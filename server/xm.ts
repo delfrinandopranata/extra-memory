@@ -3,6 +3,7 @@
  * Events come from the session files and hooks of AI tools (client/); work_state is the agents' to-do lists.
  * All routes need `Authorization: Bearer <XM_TOKEN>`.
  */
+import { createHash } from "node:crypto";
 import type { Db, Query } from "./db";
 import { webAddresses } from "./link";
 import { SHELL_TOOLS, shellCommand } from "./command";
@@ -70,6 +71,8 @@ CREATE INDEX IF NOT EXISTS events_client_ts ON xm.events (lower(client), ts DESC
 ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS client TEXT;
 -- Someone put the session in its project, so what it still does goes there too, whatever its folder says.
 ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS moved BOOLEAN NOT NULL DEFAULT false;
+-- A name that someone gave the session: a copy of the text of its event "title:...", which exports, searches and redacts like any other.
+ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS title TEXT;
 `;
 
 /**
@@ -106,6 +109,8 @@ const clean = (v: unknown) => (typeof v === "string" ? v.replaceAll("\u0000", ""
 const clampLimit = (raw: unknown, fallback: number, max: number) =>
 	Math.min(max, Math.max(1, Number.parseInt(String(raw ?? fallback), 10) || fallback));
 
+const NAME_TOOL = "session_name", MAX_NAME = 200;
+
 async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const events = body.events as IngestEvent[] | undefined;
 	if (!Array.isArray(events) || events.length > MAX_BATCH || !events.every(validEvent)) {
@@ -130,15 +135,15 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 				kind text, tool text, text text, project text, cwd text, machine text, account text, client text)
 			WHERE NOT EXISTS (SELECT 1 FROM xm.deleted_sessions d WHERE d.session_id = r.session_id)
 			ON CONFLICT (uuid) DO NOTHING
-			RETURNING session_id, ts, kind, text, project, cwd, machine, account, client`;
+			RETURNING uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client`;
 		// Session rows are folded from only the newly inserted events, so re-ingesting never double counts.
-		await tx`INSERT INTO xm.sessions AS s (session_id, project, cwd, machine, account, client, first_ts, last_ts, first_prompt, last_reply, last_reply_ts, events)
+		await tx`INSERT INTO xm.sessions AS s (session_id, project, cwd, machine, account, client, first_ts, last_ts, first_prompt, last_reply, last_reply_ts, events, title)
 			SELECT session_id, (array_agg(project ORDER BY ts))[1], (array_agg(cwd ORDER BY ts) FILTER (WHERE cwd IS NOT NULL))[1], min(machine), min(account), min(client), min(ts), max(ts),
 				left((array_agg(text ORDER BY ts) FILTER (WHERE kind = 'prompt'))[1], 2000),
 				left((array_agg(text ORDER BY ts DESC) FILTER (WHERE kind = 'reply'))[1], 4000),
-				max(ts) FILTER (WHERE kind = 'reply'), count(*)
-			FROM jsonb_to_recordset(${JSON.stringify(added)}::text::jsonb) AS a(session_id text, ts timestamptz, kind text,
-				text text, project text, cwd text, machine text, account text, client text)
+				max(ts) FILTER (WHERE kind = 'reply'), count(*), (array_agg(text) FILTER (WHERE tool = ${NAME_TOOL} AND starts_with(uuid, 'title:')))[1]
+			FROM jsonb_to_recordset(${JSON.stringify(added)}::text::jsonb) AS a(uuid text, session_id text, ts timestamptz, kind text,
+				tool text, text text, project text, cwd text, machine text, account text, client text)
 			GROUP BY session_id
 			ON CONFLICT (session_id) DO UPDATE SET
 				-- A session belongs to the project in which it began, also when an import brings its events in another order.
@@ -151,7 +156,7 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 					THEN EXCLUDED.last_reply ELSE s.last_reply END,
 				last_reply_ts = greatest(s.last_reply_ts, EXCLUDED.last_reply_ts),
 				account = coalesce(s.account, EXCLUDED.account), client = coalesce(s.client, EXCLUDED.client),
-				events = s.events + EXCLUDED.events`;
+				title = coalesce(s.title, EXCLUDED.title), events = s.events + EXCLUDED.events`;
 		if (body.own === true) {
 			// The machine that ran these events wins the label over a synced copy ingested elsewhere first. Only this
 			// batch's events: earlier turns of the session may have run on another machine or account.
@@ -497,7 +502,7 @@ async function file(sql: Db, url: URL): Promise<Response> {
 		found AS (SELECT session_id, min(ts) AS first_ts, max(ts) AS last_ts, count(*)::int AS calls, (count(*) FILTER (WHERE edit))::int AS changes,
 				(array_agg(uuid ORDER BY edit DESC, ts DESC, length(uuid) DESC, uuid DESC))[1] AS event
 			FROM calls GROUP BY session_id)
-		SELECT f.*, s.project, s.machine, s.client, left(s.first_prompt, 240) AS first_prompt, (SELECT count(*)::int FROM named) AS pool
+		SELECT f.*, s.project, s.machine, s.client, left(coalesce(s.title, s.first_prompt), 240) AS first_prompt, (SELECT count(*)::int FROM named) AS pool
 		FROM found f JOIN xm.sessions s USING (session_id)
 		WHERE NOT ${changed === "true"}::boolean OR f.changes > 0
 		ORDER BY f.last_ts DESC, session_id LIMIT ${limit}`;
@@ -586,7 +591,7 @@ async function related(sql: Db, url: URL): Promise<Response> {
 	const weight = (path: string) => 1 / (changedBy.get(path) ?? 1);
 	const best = [...others].map(([session_id, shared]) => ({ session_id, files: [...shared].sort((a, b) => weight(b) - weight(a)), score: [...shared].reduce((sum, path) => sum + weight(path), 0) }))
 		.sort((a, b) => b.score - a.score).slice(0, limit); // sort keeps the order of equals: the latest first
-	const about = new Map((await sql`SELECT session_id, machine, client, first_ts, last_ts, left(first_prompt, 240) AS first_prompt FROM xm.sessions
+	const about = new Map((await sql`SELECT session_id, machine, client, first_ts, last_ts, left(coalesce(title, first_prompt), 240) AS first_prompt FROM xm.sessions
 		WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(best.map((b) => b.session_id))}::text::jsonb))`).map((s) => [s.session_id, s]));
 	return json(200, { session: session.session_id, project: session.project, files_changed: mine.size, total: others.size, truncated: pool.length === CHANGE_POOL,
 		sessions: best.map(({ session_id, files }) => ({ ...about.get(session_id), session_id, files_shared: files.length, files: files.slice(0, RELATED_FILES) })) });
@@ -663,7 +668,7 @@ async function session(sql: Db, url: URL): Promise<Response> {
 		WHERE session_id = ${id} AND (${kind}::text IS NULL OR kind = ${kind})
 		ORDER BY ts, length(uuid), uuid LIMIT ${limit} OFFSET ${offset}`;
 	const end = offset + events.length;
-	return json(200, { session: meta, total, offset, next_offset: events.length > 0 && end < total ? end : null, events });
+	return json(200, { session: { ...meta, first_prompt: meta.title ?? meta.first_prompt }, total, offset, next_offset: events.length > 0 && end < total ? end : null, events });
 }
 
 /** Removes a session for good, and remembers its id so that a later ingest of its transcript stores nothing. */
@@ -804,7 +809,8 @@ async function redactStored(sql: Db, body: Record<string, unknown>): Promise<Res
 			// Session rows hold cut copies of these texts. Copy them again: a secret cut in half would not be recognized.
 			await tx`UPDATE xm.sessions s SET
 				first_prompt = (SELECT left(text, 2000) FROM xm.events e WHERE e.session_id = s.session_id AND kind = 'prompt' ORDER BY ts, length(uuid), uuid LIMIT 1),
-				last_reply = (SELECT left(text, 4000) FROM xm.events e WHERE e.session_id = s.session_id AND kind = 'reply' ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT 1)
+				last_reply = (SELECT left(text, 4000) FROM xm.events e WHERE e.session_id = s.session_id AND kind = 'reply' ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT 1),
+				title = (SELECT text FROM xm.events e WHERE e.session_id = s.session_id AND tool = ${NAME_TOOL} AND starts_with(uuid, 'title:') LIMIT 1)
 				WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify([...new Set(events.map((e) => e.session_id))])}::text::jsonb))`;
 		}
 		if (write && lists.length > 0) {
@@ -825,7 +831,7 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 	const limit = clampLimit(url.searchParams.get("limit"), 20, 100), offset = Number(param("offset") ?? 0);
 	if (!Number.isSafeInteger(offset) || offset < 0) throw new BadRequest("offset must be a whole number, 0 or more");
 	const rows = await sql`SELECT session_id, project, machine, account, client, first_ts, last_ts, events,
-			left(first_prompt, 240) AS first_prompt, left(last_reply, 400) AS last_reply
+			left(coalesce(title, first_prompt), 240) AS first_prompt, left(last_reply, 400) AS last_reply
 		FROM xm.sessions
 		WHERE first_prompt IS NOT NULL
 		  AND (${project}::text IS NULL OR project = ${project})
@@ -897,7 +903,7 @@ async function recap(sql: Db, url: URL): Promise<Response> {
 	// The sessions narrow it down first: events have no index on time alone.
 	const rows = await sql`SELECT to_char(e.ts AT TIME ZONE ${zone}, 'YYYY-MM-DD') AS day, e.project, e.session_id, s.machine, s.client,
 			min(e.ts) AS first_ts, max(e.ts) AS last_ts, count(*)::int AS events, (count(*) FILTER (WHERE e.kind = 'prompt'))::int AS prompts,
-			(array_agg(left(e.text, 240) ORDER BY e.ts, length(e.uuid), e.uuid) FILTER (WHERE e.kind = 'prompt'))[1] AS first_prompt,
+			coalesce(min(s.title), (array_agg(left(e.text, 240) ORDER BY e.ts, length(e.uuid), e.uuid) FILTER (WHERE e.kind = 'prompt'))[1]) AS first_prompt,
 			(array_agg(left(e.text, 400) ORDER BY e.ts DESC, length(e.uuid) DESC, e.uuid DESC) FILTER (WHERE e.kind = 'reply'))[1] AS last_reply
 		FROM xm.sessions s JOIN xm.events e USING (session_id)
 		WHERE s.last_ts >= ${since}::timestamptz AND e.ts >= ${since}::timestamptz
@@ -934,7 +940,7 @@ async function context(sql: Db, url: URL): Promise<Response> {
 	const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd"));
 	if (!project) return json(400, { error: "project is required" });
 	const limit = clampLimit(url.searchParams.get("limit"), 8, 30);
-	const sessions = await sql`SELECT session_id, machine, account, client, first_ts, last_ts, left(first_prompt, 240) AS first_prompt,
+	const sessions = await sql`SELECT session_id, machine, account, client, first_ts, last_ts, left(coalesce(title, first_prompt), 240) AS first_prompt,
 			left(last_reply, 400) AS last_reply, events
 		FROM xm.sessions WHERE project = ${project} AND first_prompt IS NOT NULL
 		ORDER BY last_ts DESC LIMIT ${limit}`;
@@ -1056,7 +1062,7 @@ const MAX_PINS = 100;
 
 /** Newest pin first. A pin belongs to the project that its session has now. */
 async function pinnedSessions(sql: Db, project: string | null) {
-	return sql`SELECT s.session_id, s.project, s.machine, s.client, s.first_ts, s.last_ts, s.events, s.first_prompt, left(s.last_reply, 1000) AS last_reply
+	return sql`SELECT s.session_id, s.project, s.machine, s.client, s.first_ts, s.last_ts, s.events, coalesce(s.title, s.first_prompt) AS first_prompt, left(s.last_reply, 1000) AS last_reply
 		FROM xm.settings, jsonb_array_elements_text(value) WITH ORDINALITY AS p(session_id, n) JOIN xm.sessions s USING (session_id)
 		WHERE key = 'pinned_sessions' AND s.first_prompt IS NOT NULL AND (${project}::text IS NULL OR s.project = ${project}) ORDER BY p.n DESC`;
 }
@@ -1113,6 +1119,30 @@ async function sortProjects(sql: Db, body: Record<string, unknown>): Promise<Res
 }
 
 /** Gives everything stored for a project another name. When that name has work already, the two become one. */
+/** Gives a session a name, which stands in place of its first prompt wherever sessions are listed. Without a name: takes it off. */
+async function nameSession(sql: Db, body: Record<string, unknown>): Promise<Response> {
+	const given = optional(body.id, "id"), wanted = optional(body.name, "name");
+	if (given === null || body.name === undefined) throw new BadRequest("id and name are required");
+	const name = wanted === null ? null : redact(clean(wanted.replace(/\s+/g, " ").trim()) as string);
+	if (name === "") throw new BadRequest("name must not be empty: null takes it off");
+	if (name !== null && name.length > MAX_NAME) throw new BadRequest(`name must have at most ${MAX_NAME} characters`);
+	return sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const found = await findSession(tx, given);
+		if (!found) return json(404, { error: "session not found" });
+		if (found.client === "note") throw new BadRequest("this is a note: its text says what it is, so it needs no name");
+		if (found.first_prompt === null) throw new BadRequest("this session has no prompt, so no list shows it");
+		const id: string = found.session_id, uuid = `title:${createHash("sha256").update(id).digest("hex")}`;
+		await tx`DELETE FROM xm.events WHERE uuid = ${uuid}`;
+		if (name !== null) {
+			await tx`INSERT INTO xm.events (uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client)
+				SELECT ${uuid}, session_id, first_ts, 'tool', ${NAME_TOOL}, ${name}, project, cwd, machine, account, client FROM xm.sessions WHERE session_id = ${id}`;
+		}
+		await tx`UPDATE xm.sessions SET title = ${name}, events = events + ${(name === null ? 0 : 1) - (found.title === null ? 0 : 1)}::int WHERE session_id = ${id}`;
+		return json(200, { session_id: id, project: found.project, name, before: found.title });
+	});
+}
+
 async function moveSession(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const given = optional(body.id, "id"), to = optional(body.to, "to");
 	if (given === null || to === null) throw new BadRequest("id and to are required");
@@ -1213,6 +1243,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/session" && request.method === "GET") return session(sql, url);
 	if (pathname === "/x/session" && request.method === "DELETE") return deleteSession(sql, url);
 	if (pathname === "/x/redact" && request.method === "POST") return redactStored(sql, await objectBody(request));
+	if (pathname === "/x/session/name" && request.method === "POST") return nameSession(sql, await objectBody(request));
 	if (pathname === "/x/session/move" && request.method === "POST") return moveSession(sql, await objectBody(request));
 	if (pathname === "/x/sessions" && request.method === "GET") return sessions(sql, url);
 	if (pathname === "/x/sessions" && request.method === "DELETE") return deleteOld(sql, url);

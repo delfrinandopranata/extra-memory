@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.74.0
+
+### Added
+
+- [`extra-memory name <id> <words>`](docs/reference/cli.md#name) gives a session a name. Every list shows it in place of the first
+  prompt, search finds it, and exports keep it.
+
 ## 2.73.0
 
 ### Added

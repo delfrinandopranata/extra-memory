@@ -16,6 +16,7 @@ import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { keep } from "./keep";
 import { move } from "./move";
+import { name } from "./name";
 import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
 import { changedFiles, fileHistory, ranCommands, relatedSessions, webLinks } from "./history";
@@ -350,6 +351,14 @@ export const COMMANDS: Record<string, Command> = {
 		flags: { "dry-run": "With rename: say what would change, and change nothing", force: "With rename: do not ask when the new name has work already" },
 		args: [0, 3],
 		run: (config, args, values) => projects(config, args, { dryRun: values["dry-run"] === true, force: values.force === true }),
+	},
+	name: {
+		summary: "Give a session a name, shown in place of its first prompt",
+		usage: "name <id> <words...>",
+		examples: ["name 0b9c2f6e Payment retries", "name 0b9c2f6e --remove"],
+		flags: { remove: "Take the name off" },
+		args: [1, Infinity],
+		run: (config, [id, ...words], values) => name(config, id, words, values.remove === true),
 	},
 	move: {
 		summary: "Put a session in another project",

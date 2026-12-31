@@ -265,6 +265,16 @@ folder.
 | `--dry-run` | With `rename`: say what would change, and change nothing |
 | `-f`, `--force` | With `rename`: do not ask when the new name has work already. Needed then when there is no terminal |
 
+## name
+
+`extra-memory name <id> <words...>` gives a session a name of up to 200 characters. Every list shows it in place of the first prompt,
+in [`browse`](#browse) and for a new AI session too. The first characters of the id are enough, and [`sessions`](#sessions) shows it.
+[`search`](#search) finds the name, and exports and backups keep it. A new name replaces the old one.
+
+| Flag | Meaning |
+|---|---|
+| `--remove` | Take the name off |
+
 ## move
 
 `extra-memory move <id> <project>` puts one session in another project, such as one that you began in the wrong folder. The first
