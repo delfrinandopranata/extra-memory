@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.70.0
+
+### Added
+
+- [`extra-memory keep 365d`](docs/reference/cli.md#keep) deletes sessions by themselves a year after their last work. Nothing is
+  deleted until you choose a time. Pinned sessions stay.
+
 ## 2.69.0
 
 ### Added

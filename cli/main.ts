@@ -14,6 +14,7 @@ import { demo } from "./demo";
 import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
+import { keep } from "./keep";
 import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
 import { changedFiles, fileHistory, ranCommands, relatedSessions, webLinks } from "./history";
@@ -349,6 +350,14 @@ export const COMMANDS: Record<string, Command> = {
 		args: [0, 3],
 		run: (config, args, values) => projects(config, args, { dryRun: values["dry-run"] === true, force: values.force === true }),
 	},
+	keep: {
+		summary: "Say for how long sessions are kept, and delete older ones by themselves",
+		usage: "keep [<time> | forever]",
+		examples: ["keep", "keep 365d --dry-run", "keep 2y", "keep forever"],
+		flags: { "dry-run": "Say what would be deleted, and change nothing", force: "Do not ask" },
+		args: [0, 1],
+		run: (config, [time], values) => keep(config, time, { dryRun: values["dry-run"] === true, force: values.force === true }),
+	},
 	compact: {
 		summary: "Give the disk space of deleted sessions back",
 		usage: "compact",
@@ -578,7 +587,7 @@ export const COMMANDS: Record<string, Command> = {
 };
 
 /** What a shell can complete as the first word after a command. */
-const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], machines: ["rename"], private: ["add", "remove"], copies: ["on", "off"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS) };
+const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], machines: ["rename"], private: ["add", "remove"], keep: ["forever"], copies: ["on", "off"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS) };
 
 const completable = () => Object.entries(COMMANDS).map(([name, c]) => ({ name, summary: c.summary, words: WORDS[name] ?? [],
 	flags: [...Object.entries(c.flags), ["json", "Print JSON"], ["help", "Show help"]].map(([flag, help]) => {
