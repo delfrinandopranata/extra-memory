@@ -6,7 +6,7 @@
 |---|---|
 | `cli/` | The `extra-memory` command |
 | `client/ingest.ts` | Reads session files and sends them to the API |
-| `client/codex.ts` | Reads the session files of Codex CLI |
+| `client/codex.ts` | Reads the session files of Codex CLI and Open Interpreter |
 | `client/copilot.ts` | Reads the session files of Copilot CLI |
 | `client/cline.ts` | Reads the session files of Cline |
 | `client/cline-plugin.ts` | Plugin of Cline, which calls `client/hook.ts` |
@@ -44,7 +44,7 @@
 | `cli/docker.ts` | Lets `update` build when Docker's password helper hangs |
 | `cli/demo.ts` | The demo, in a temporary database |
 | `client/outbox.ts` | Keeps turns of Gemini CLI, Cursor, opencode and Kilo Code until they are sent |
-| `client/hook.ts` | Hooks of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor |
+| `client/hook.ts` | Hooks of Claude Code, Codex CLI, Open Interpreter, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor |
 | `client/recall.ts` | Picks a prompt's words, builds the queries and ranks the matches |
 | `client/common.ts` | Client config, project names and API calls |
 | `mcp/client.ts` | Which AI tool runs the MCP server, and whether its sessions are stored already |

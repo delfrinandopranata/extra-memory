@@ -1,9 +1,9 @@
 /**
- * Hook of Claude Code, Codex CLI, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose, OpenHands CLI and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Claude Code, Codex CLI, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose, OpenHands CLI and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|kilo|kimi|omp|openclaw|opencode|openhands|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|interpreter|kilo|kimi|omp|openclaw|opencode|openhands|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -19,7 +19,9 @@ import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInp
 import { isFirstPrompt, openhandsConversation, openhandsSessions } from "./openhands";
 import { isRecallOff, keywords, recall, renderRecall } from "./recall";
 
-const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "kilo", "kimi", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
+/** Open Interpreter is a fork of Codex. */
+const isCodex = (client: string) => client === "codex" || client === "interpreter";
+const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "interpreter", "kilo", "kimi", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null }
 interface ContextReply {
@@ -103,7 +105,7 @@ export function output(client: Client, mode: string, event: string | undefined, 
 	if (client === "openhands") return text && JSON.stringify({ additionalContext: text });
 	if (client === "copilot") return JSON.stringify(text ? { additionalContext: text } : {});
 	if (client === "cursor") return JSON.stringify(text ? { additional_context: text } : {});
-	return text ?? ((client === "codex" || client === "opencode" || client === "kilo") && mode === "stop" ? "{}" : null);
+	return text ?? ((isCodex(client) || client === "opencode" || client === "kilo") && mode === "stop" ? "{}" : null);
 }
 
 async function textFor(mode: string, client: Client, input: HookInput): Promise<string | null> {
@@ -119,7 +121,7 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 		const config = await loadConfig();
 		const ctx = await api<ContextReply>(config, `/x/context?${new URLSearchParams({ ...here, limit: "6" })}`, { timeoutMs: 3000 });
 		return ctx.sessions.length > 0 || (ctx.pinned ?? []).length > 0 || ctx.work_state.length > 0
-			? renderContext(ctx, client === "codex" ? MAX_CONTEXT_CODEX : MAX_CONTEXT) : null;
+			? renderContext(ctx, isCodex(client) ? MAX_CONTEXT_CODEX : MAX_CONTEXT) : null;
 	}
 	if (mode === "prompt") {
 		const words = keywords((client === "kimi" ? kimiText(input.prompt) : input.prompt ?? "").replace(/<hook_context>[\s\S]*?<\/hook_context>/g, ""));

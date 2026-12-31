@@ -12,6 +12,7 @@ import { callsUs, cursorHooks, kiloDir, kiloPlugin, opencodeDir, opencodePlugin 
 import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
 import { openclawDir, openclawLinked, openclawPluginDir } from "../client/openclaw";
+import { interpreterDir } from "../client/codex";
 import { openhandsDir, openhandsHooks } from "../client/openhands";
 import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
@@ -47,7 +48,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "kimi" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "interpreter" | "kimi" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
 
 type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
@@ -197,16 +198,16 @@ async function byCommand(dryRun: boolean, program: string, remove: string[][], a
 }
 
 /** Codex reads its MCP servers from config.toml, also where only its app or editor extension is installed. */
-const codexConfig = (dryRun: boolean) => editFile(join(codexDir(), "config.toml"), dryRun, async (file) => {
+const codexConfig = (dir: string, dryRun: boolean, env?: Record<string, string>) => editFile(join(dir, "config.toml"), dryRun, async (file) => {
 	const text = await Bun.file(file).text().catch((error) => { if (error.code === "ENOENT") return ""; throw error; });
 	const servers = (Bun.TOML.parse(text) as { mcp_servers?: Record<string, unknown> }).mcp_servers ?? {};
 	if (servers[OLD_NAME]) throw new Error(`${file} still has [mcp_servers.${OLD_NAME}]. Remove it by hand, then run this again`);
 	if (servers[NAME]) {
-		if (Bun.deepEquals(servers[NAME], STDIO)) return { text, next: text };
+		if (Bun.deepEquals(servers[NAME], env ? { ...STDIO, env } : STDIO)) return { text, next: text };
 		throw new Error(`${file} has another [mcp_servers.${NAME}]. Remove it by hand, then run this again`);
 	}
 	// A new table can always go at the end of a TOML file. JSON strings and lists are valid TOML.
-	const next = `${text}${text && !text.endsWith("\n") ? "\n" : ""}${text ? "\n" : ""}[mcp_servers.${NAME}]\ncommand = ${JSON.stringify(BUN)}\nargs = ${JSON.stringify([SERVER])}\n`;
+	const next = `${text}${text && !text.endsWith("\n") ? "\n" : ""}${text ? "\n" : ""}[mcp_servers.${NAME}]\ncommand = ${JSON.stringify(BUN)}\nargs = ${JSON.stringify([SERVER])}\n${env ? `env = { ${Object.entries(env).map(([key, value]) => `${key} = ${JSON.stringify(value)}`).join(", ")} }\n` : ""}`;
 	return { text: existsSync(file) ? text : null, next };
 });
 
@@ -329,6 +330,7 @@ const installHooks = (set: HookSet & { file: () => string }, dryRun: boolean) =>
 
 const claudeHooks = { hooks: CLAUDE_HOOKS, timeout: 5, file: () => join(claudeDir(), "settings.json") };
 const codexHooks = { hooks: CLAUDE_HOOKS, client: "codex" as const, timeout: 5, file: () => join(codexDir(), "hooks.json") };
+const interpreterHooks = { ...codexHooks, client: "interpreter" as const, file: () => join(interpreterDir(), "hooks.json") };
 const geminiHooks = { hooks: GEMINI_HOOKS, client: "gemini" as const, timeout: 5000, file: () => inHome(".gemini", "settings.json") }; // milliseconds
 /** Newer versions count in seconds, but read 1000 and more as the milliseconds of older ones. */
 const codebuddyHooks = { hooks: CLAUDE_HOOKS, client: "codebuddy" as const, timeout: 5, file: () => join(codebuddyDir(), "settings.json") };
@@ -382,8 +384,16 @@ export const CLIENTS: Record<string, Client> = {
 		found: () => has("codex") || existsSync(codexDir()),
 		hooks: codexHooks,
 		install: async (dryRun) => [...await installHooks(codexHooks, dryRun),
-			...has("codex") ? await byCommand(dryRun, "codex", [["mcp", "remove", OLD_NAME]], ["mcp", "add", NAME, "--", BUN, SERVER]) : await codexConfig(dryRun),
+			...has("codex") ? await byCommand(dryRun, "codex", [["mcp", "remove", OLD_NAME]], ["mcp", "add", NAME, "--", BUN, SERVER]) : await codexConfig(codexDir(), dryRun),
 			"Codex runs new hooks only after you trust them: start codex and type /hooks. Until then it recalls nothing, and its sessions are stored only when another tool, such as Claude Code, finishes a turn here"],
+	},
+	interpreter: {
+		label: "Open Interpreter",
+		found: () => has("interpreter") || existsSync(interpreterDir()),
+		hooks: interpreterHooks,
+		install: async (dryRun) => [...await installHooks(interpreterHooks, dryRun),
+			...await codexConfig(interpreterDir(), dryRun, { XM_CLIENT: "interpreter" }), // it gives the MCP server the name of Codex
+			"Open Interpreter runs new hooks only after you trust them: start interpreter and type /hooks. Until then it recalls nothing, and its sessions are stored only when another tool, such as Claude Code, finishes a turn here"],
 	},
 	gemini: {
 		label: "Gemini CLI",

@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.81.0
+
+### Added
+
+- [Open Interpreter](docs/reference/supported-tools.md), a fork of Codex CLI, is supported: `extra-memory install interpreter` adds
+  the hooks and the MCP server. Its sessions are stored, past work comes with your prompts, and `resume` opens a session again.
+  It was tested with Codex CLI in its place, not with the program itself.
+
 ## 2.80.0
 
 ### Added

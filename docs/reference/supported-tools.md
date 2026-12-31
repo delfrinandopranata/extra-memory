@@ -8,6 +8,7 @@
 |---|---|---|
 | `claude-code` | Claude Code | Hooks in `~/.claude/settings.json`, and `claude mcp add` |
 | `codex` | Codex CLI | Hooks in `~/.codex/hooks.json`, and `codex mcp add`, or `~/.codex/config.toml` where that command is missing |
+| `interpreter` | Open Interpreter | Hooks in `~/.openinterpreter/hooks.json`, and MCP server in `~/.openinterpreter/config.toml` |
 | `gemini` | Gemini CLI | Hooks and MCP server in `~/.gemini/settings.json` |
 | `cline` | Cline | Plugin in `~/.cline/plugins/extra-memory.js`, and MCP server in `~/.cline/data/settings/cline_mcp_settings.json` |
 | `codebuddy` | CodeBuddy Code | Hooks in `~/.codebuddy/settings.json`, and MCP server in `~/.codebuddy/.mcp.json` |
@@ -29,12 +30,12 @@
 | `opencode` | opencode | Plugin in `~/.config/opencode/plugins/extra-memory.js`, and MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 | `kilo` | Kilo Code | Plugin in `~/.config/kilo/plugins/extra-memory.js`, and MCP server in `~/.config/kilo/kilo.json` or `kilo.jsonc` |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `CRUSH_GLOBAL_CONFIG`, `FACTORY_HOME_OVERRIDE`, `GOOSE_PATH_ROOT`, `OPENHANDS_PERSISTENCE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `INTERPRETER_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `CRUSH_GLOBAL_CONFIG`, `FACTORY_HOME_OVERRIDE`, `GOOSE_PATH_ROOT`, `OPENHANDS_PERSISTENCE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Kilo Code, Kimi Code, Mistral Vibe, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
+Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Kilo Code, Kimi Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, opencode, OpenHands CLI, Pi,
 Qwen Code and Zed ran against a stand-in for their model.
 
 | Tool | Version | Tested | Not tested |
@@ -42,6 +43,7 @@ Qwen Code and Zed ran against a stand-in for their model.
 | Claude Code | 2.1.358 | Install, sessions stored, recall in the model request, a call of the MCP search tool | The hooks in its desktop and editor versions |
 | Copilot CLI | 1.0.129 | Install, sessions stored, recall in the model request, a call of the MCP search tool | Subagents: read as its event format describes them |
 | Codex CLI | 0.180.0 | Install, sessions stored, recall in the model request, MCP tools offered to the model | The `/hooks` trust screen: the test skipped it |
+| Open Interpreter | Source of 14 December 2026 | With Codex CLI 0.180.0 in the folder of Open Interpreter: install, sessions stored, recall in the model request, a call of the MCP search tool | The program itself, its harnesses other than the one of Codex, and its desktop app |
 | Gemini CLI | 0.74.1 | Install, sessions stored, recall in the model request, MCP server connects | A model that calls the MCP tools |
 | opencode | 1.19.6 | Install, sessions stored, recall in the model request, a call of the MCP search tool | Its desktop app, and version 2 |
 | Kilo Code | 7.11.3 | Install, also into a settings file with comments, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `--session` | Its extensions for VS Code and JetBrains |
@@ -101,6 +103,8 @@ If a tool works or fails for you, please open an issue with its version.
 - **Oh My Pi**: `install` connects the default profile only. Sessions of other profiles, and sessions in folders of `XDG_DATA_HOME`,
   are not stored. When `PI_CODING_AGENT_DIR` is set, `install` still uses `~/.omp`, so unset it for Oh My Pi. With `--no-session`
   nothing is stored.
+- **Open Interpreter** is a fork of Codex CLI, so the same goes for its hooks: trust them with `/hooks`. The first Python version of
+  Open Interpreter is another program and is not supported.
 - **VS Code**: its sessions are listed as `copilot`. Sessions of its Claude and Codex agents need the hooks of `claude-code`
   and `codex`. Its older "Local" agent keeps its sessions elsewhere, so they are not stored.
 - **Cursor**: tool calls are not stored, and neither are sessions from before the hooks were installed. In some versions

@@ -11,12 +11,14 @@ test("a tool is known by the name that it gives an MCP server", () => {
 	expect(toolOf("pipeline-tool")).toEqual({ name: "pipeline-tool", stored: false });
 	expect(toolOf("claude-ai")).toEqual({ name: "claude-ai", stored: false });
 });
-test("OpenHands gives the name of a library, so its settings name it", () => {
+test("a tool that gives another name is named by its settings", () => {
 	expect(toolOf("fastmcp").name).toBe("fastmcp");
 	process.env.XM_CLIENT = "openhands";
 	try {
 		expect(toolOf("fastmcp").name).toBe("openhands");
 		expect(toolOf("codex-mcp-client").name).toBe("codex");
+		process.env.XM_CLIENT = "interpreter"; // Open Interpreter gives the name of Codex
+		expect(toolOf("codex-mcp-client")).toEqual({ name: "interpreter", stored: true });
 	} finally { delete process.env.XM_CLIENT; }
 });
 test("a tool that a plugin or hook of ours stores counts only when that is installed", () => {

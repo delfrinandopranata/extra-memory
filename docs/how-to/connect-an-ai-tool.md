@@ -19,6 +19,7 @@ This connects every [supported tool](../reference/supported-tools.md) on the mac
 
 Then restart the tool. Some of them need one more step:
 
+- **Open Interpreter:** start `interpreter`, type `/hooks` and trust the three extra-memory hooks, as in Codex.
 - **Codex CLI:** start `codex`, type `/hooks` and trust the three extra-memory hooks. Until you do, Codex
   recalls nothing, and its sessions are stored only when another tool, such as Claude Code, finishes a turn.
 - **Claude Desktop:** quit it completely, then start it again. Closing the window is not enough.

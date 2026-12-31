@@ -9,6 +9,7 @@ test("each tool has its own command, in the folder of the session", () => {
 	const s = { session_id: "0b9c-1", cwd: "/home/me/app" };
 	expect(resumeCommand({ ...s, client: null })).toBe("cd /home/me/app && claude --resume 0b9c-1");
 	expect(resumeCommand({ ...s, client: "codex" })).toBe("cd /home/me/app && codex resume 0b9c-1");
+	expect(resumeCommand({ ...s, client: "interpreter" })).toBe("cd /home/me/app && interpreter resume 0b9c-1");
 	expect(resumeCommand({ ...s, client: "copilot" })).toBe("cd /home/me/app && copilot --resume=0b9c-1");
 	expect(resumeCommand({ ...s, client: "gemini" })).toBe("cd /home/me/app && gemini --resume 0b9c-1");
 	expect(resumeCommand({ ...s, client: "cline" })).toBe("cd /home/me/app && cline --id 0b9c-1");

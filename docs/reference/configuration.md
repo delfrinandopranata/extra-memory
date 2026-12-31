@@ -44,6 +44,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `XM_PORT` | The port of a memory that `setup` creates. Default 37791. The first run writes it to `client.json` |
 | `CLAUDE_CONFIG_DIR` | Where the account label is read from (`.claude.json` in that folder), and which Claude Code `install` connects |
 | `CODEX_HOME` | Where Codex CLI keeps its hooks and sessions. Default `~/.codex` |
+| `INTERPRETER_HOME` | Where Open Interpreter keeps its hooks, settings and sessions. Default `~/.openinterpreter` |
 | `COPILOT_HOME` | Where Copilot CLI keeps its hooks and sessions. Default `~/.copilot` |
 | `CLINE_DIR`, `CLINE_DATA_DIR`, `CLINE_SESSION_DATA_DIR`, `CLINE_MCP_SETTINGS_PATH` | Where Cline keeps its plugins, and its data, sessions and MCP servers when those are elsewhere. Default `~/.cline` |
 | `CODEBUDDY_CONFIG_DIR` | Where CodeBuddy Code keeps its settings and sessions. Default `~/.codebuddy` |

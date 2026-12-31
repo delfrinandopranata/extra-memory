@@ -28,6 +28,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 |---|---|---|---|
 | Claude Code | Yes | Yes | Yes, with tool calls |
 | Codex CLI | Yes | Yes, after you trust the hooks | Yes, with tool calls |
+| Open Interpreter | Yes | Yes, after you trust the hooks | Yes, with tool calls |
 | GitHub Copilot CLI | Yes | Yes | Yes, with tool calls |
 | opencode | Yes | Yes | Yes, with tool calls |
 | Kilo Code | Yes | Yes | Yes, with tool calls |

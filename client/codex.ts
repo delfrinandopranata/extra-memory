@@ -1,14 +1,19 @@
-/** Reads Codex CLI session files ($CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl). */
+/**
+ * Reads session files of Codex CLI ($CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl) and of Open Interpreter, a fork of it
+ * that writes the same files in its own folder ($INTERPRETER_HOME/sessions).
+ */
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
 import { projectOf } from "./common";
 
 export const codexSessions = () => join(process.env.CODEX_HOME || join(homedir(), ".codex"), "sessions");
+export const interpreterDir = () => process.env.INTERPRETER_HOME || join(homedir(), ".openinterpreter");
+export const interpreterSessions = () => join(interpreterDir(), "sessions");
 export const isCodexFile = (path: string) => /^rollout-.*\.jsonl$/.test(basename(path));
 
-export interface CodexMeta { session: string; cwd: string | null; subagent: boolean }
+export interface CodexMeta { session: string; cwd: string | null; subagent: boolean; client: "codex" | "interpreter" }
 
 /** The session's id and folder, from the file's first line. Null when that line is something else. */
 export async function codexMeta(path: string): Promise<CodexMeta | null> {
@@ -19,7 +24,7 @@ export async function codexMeta(path: string): Promise<CodexMeta | null> {
 		const id = line.payload?.id ?? line.payload?.session_id;
 		if (line.type !== "session_meta" || typeof id !== "string") return null;
 		const { cwd, source, thread_source } = line.payload!;
-		return { session: id, cwd: typeof cwd === "string" ? cwd : null,
+		return { session: id, client: path.startsWith(interpreterSessions() + sep) ? "interpreter" : "codex", cwd: typeof cwd === "string" ? cwd : null,
 			subagent: thread_source === "subagent" || (typeof source === "object" && source !== null && "subagent" in source) };
 	} catch { return null; }
 }
@@ -39,8 +44,8 @@ export function codexEvents(raw: string, meta: CodexMeta): XmEvent[] {
 	if (line.type !== "response_item" || !item || !line.timestamp) return [];
 	const event = (kind: XmEvent["kind"], tool: string | null, text: string): XmEvent[] => [{
 		// Lines have no id of their own. The same line in a synced copy gets the same one.
-		uuid: `codex:${createHash("sha256").update(`${meta.session}\n${raw}`).digest("hex").slice(0, 40)}`,
-		session_id: meta.session, ts: line.timestamp!, kind, tool, text, project: projectOf(meta.cwd), cwd: meta.cwd, machine: MACHINE, client: "codex" }];
+		uuid: `${meta.client}:${createHash("sha256").update(`${meta.session}\n${raw}`).digest("hex").slice(0, 40)}`,
+		session_id: meta.session, ts: line.timestamp!, kind, tool, text, project: projectOf(meta.cwd), cwd: meta.cwd, machine: MACHINE, client: meta.client }];
 	if (item.type === "message" && (item.role === "user" || item.role === "assistant")) {
 		const user = item.role === "user";
 		const text = (item.content ?? []).filter((c) => (c?.type === "input_text" || c?.type === "output_text") && typeof c.text === "string")
