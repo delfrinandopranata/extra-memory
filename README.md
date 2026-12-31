@@ -35,6 +35,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | Cline | Yes | Yes | Yes, with tool calls |
 | Qwen Code | Yes | Yes | Yes, with tool calls |
 | CodeBuddy Code | Yes | Yes | Yes, with tool calls |
+| Factory droid | Yes | Yes | Yes, with tool calls |
 | Kimi Code | Yes | Yes | Yes, with tool calls |
 | Mistral Vibe | Yes | Yes | Yes, with tool calls |
 | OpenClaw | Yes | In its terminal and Control UI | What you typed, with the answers and tool calls |

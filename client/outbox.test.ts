@@ -58,6 +58,7 @@ test("each tool gets the output it can read", () => {
 	expect(output("kimi", "stop", "Stop", null)).toBeNull();
 	expect(JSON.parse(output("kimi", "session-start", "SessionStart", "x")!).hookSpecificOutput).toEqual({ hookEventName: "SessionStart", additionalContext: "x" });
 	expect(output("codebuddy", "prompt", "UserPromptSubmit", "x")).toBe("x");
+	expect(output("droid", "prompt", "UserPromptSubmit", "x")).toBe("x");
 	expect(output("cline", "prompt", undefined, "x")).toBe("x");
 	expect(output("openclaw", "prompt", undefined, "x")).toBe("x");
 	expect(output("vibe", "prompt", "pre_agent", null)).toBeNull();
