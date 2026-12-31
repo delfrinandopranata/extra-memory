@@ -20,7 +20,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /x/files` | `project` or `session`, `machine`, `client`, `since`, `until`, `limit` (1 to 100, default 20) | `files` that an edit tool changed, the latest first: `path` from the folder of the project, `project`, `changes`, `sessions`, `last_ts`, and `session_id` and `event` of the latest change. `total` counts all of them. `truncated` says that only the newest 5,000 changes were counted |
 | `GET /x/stats` | `project`, `since` (default `7d`) | `totals`, `projects`, `machines`, `clients` and `tools` |
 | `GET /x/file` | `path`, `changed=true`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100, default 20) | `sessions` with a tool call that names the file, the latest first: `calls`, `changes`, `first_ts`, `last_ts`, `first_prompt`, and `event`, the latest change or else the latest call. `truncated` says that only the newest 2,000 calls were counted |
-| `GET /x/recap` | `project`, `machine`, `client`, `since` (default `7d`), `until`, `timezone` (default `UTC`) | `entries`, one per day and session, newest day first, at most 1,000. `truncated` says if there were more |
+| `GET /x/recap` | `project`, `machine`, `client`, `since` (default `7d`), `until`, `timezone` (default `UTC`) | `entries`, one per day and session, newest day first, at most 1,000. `truncated` says if there were more. `files` holds the paths of up to 10 files that the session changed that day, and `files_changed` counts them all. `files_truncated` says that only the newest 5,000 changes were read |
 | `GET /x/export` | `part` (`deleted`, `lists` or `events`), `after`, `project`: only this one | `project`, `rows`, and `next`: pass it as `after` until it is null |
 | `POST /x/import` | `part` (`deleted` or `lists`), `rows` | `inserted`. Events go to `/x/ingest` |
 | `GET /x/projects` | None | `folders` that hold projects, and `projects` |
@@ -33,7 +33,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `POST /x/projects/sort` | `after` | Moves stored work to the project of its folder: `scanned`, `events` and `sessions` moved, and `next` |
 | `POST /x/projects/rename` | `project`, `to`, `dry_run` (default false) | `sessions`, `events` and `list_entries` that got the name `to`, or would. `merged` says if that name had work already |
 | `GET /x/context` | `project`, `limit` (1 to 30, default 8) | `pinned`, `sessions` and `work_state` |
-| `GET /x/work-state` | `project`, `list`, `include_closed=true` | `lists` |
+| `GET /x/work-state` | `project`, or `*` for every one, `list`, `include_closed=true` | `lists`. With `*`, each has its `project` |
 | `POST /x/work-state` | `project`, `list`, `fields`, `machine`, `account`, `from`: the folder where it was made, refused when that is private | `lists`: the changed list, if still open |
 
 Every route that takes `project`, except `DELETE /x/project` and `POST /x/projects/rename`, also takes `cwd`, a full folder path. The project is then that of the folder, and

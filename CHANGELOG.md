@@ -6,6 +6,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.42.0
+
+### Added
+
+- `extra-memory recap` names [the files that each session changed](docs/reference/cli.md#recap) on that day. The MCP tool
+  `recap` and `GET /x/recap` give them too.
+- `extra-memory lists --project '*'` shows [the open to-do lists of every project](docs/reference/cli.md#lists). The AI tools
+  can do so too, with `project: "*"` in the MCP tool `work_state_read`.
+
 ## 2.41.0
 
 ### Added

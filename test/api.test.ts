@@ -185,6 +185,29 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call(`/x/files?session=files-one-${run}&project=${mine}`)).status).toBe(400);
 	});
 
+	test("the lists of every project are read together, and one is changed only by its project", async () => {
+		const [a, b] = [`${project}-la`, `${project}-lb`], list = `same-${run}`;
+		for (const [name, task] of [[a, "one"], [b, "two"], [b, "three"]]) await call("/x/work-state", { project: name, list, fields: { task, status: "todo" } });
+		await call("/x/work-state", { project: b, list, fields: { task: "two", status: "done" } });
+		const { body } = await call(`/x/work-state?project=*&list=${list}`);
+		expect(body.project).toBeNull();
+		expect(body.lists.map((l: any) => [l.project, l.list, l.items.map((i: any) => i.task)])).toEqual([[b, list, ["three"]], [a, list, ["one"]]]);
+		expect((await call(`/x/work-state?project=${a}`)).body.lists[0].project).toBeUndefined();
+		expect((await call("/x/work-state", { project: "*", list, fields: { task: "x" } })).status).toBe(400);
+	});
+
+	test("recap names the files that each session changed on each day", async () => {
+		const mine = `${project}-recap-files`, cwd = `/home/u/${mine}`;
+		const at = (n: number, ts: string, over = {}) => event(7800 + n, { project: mine, session_id: `recap-files-${run}`, ts, cwd, ...over });
+		const edit = (n: number, ts: string, path: string) => at(n, ts, { kind: "tool", tool: "Edit", text: JSON.stringify({ file_path: `${cwd}/${path}` }) });
+		await call("/x/ingest", { events: [at(0, "2026-03-01T10:00:00Z"), edit(1, "2026-03-01T10:01:00Z", "a.ts"), edit(2, "2026-03-01T10:02:00Z", "b.ts"), edit(3, "2026-03-01T10:03:00Z", "a.ts"),
+			at(4, "2026-03-02T10:00:00Z"), ...Array.from({ length: 12 }, (_, n) => edit(10 + n, `2026-03-02T10:${10 + n}:00Z`, `f${n}.ts`)), at(30, "2026-03-03T10:00:00Z")] });
+		const { body } = await call(`/x/recap?project=${mine}&since=2026-03-01`);
+		expect(body.files_truncated).toBe(false);
+		expect(body.entries.map((e: any) => [e.day, e.files_changed, e.files.slice(0, 2), e.files.length])).toEqual(
+			[["2026-03-03", 0, [], 0], ["2026-03-02", 12, ["f11.ts", "f10.ts"], 10], ["2026-03-01", 2, ["a.ts", "b.ts"], 2]]);
+	});
+
 	test("recap gives one entry per day and session, with days of the given time zone", async () => {
 		const mine = `${project}-recap`, at = (n: number, ts: string, over = {}) => event(n, { project: mine, session_id: `recap-${run}`, ts, ...over });
 		await call("/x/ingest", { events: [at(201, "2026-03-01T10:00:00Z", { text: "one" }), at(202, "2026-03-01T16:00:00Z", { kind: "reply", text: "early" }),

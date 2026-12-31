@@ -2,7 +2,7 @@
 import { api, MACHINE, type ClientConfig } from "../client/common";
 import { UsageError } from "./usage";
 
-export interface List { list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }
+export interface List { /** Only in the lists of every project. */ project?: string; list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }
 interface Lists { project: string; lists: List[] }
 
 const STATUS: Record<string, string> = { add: "todo", start: "doing", done: "done", drop: "dropped" };
@@ -24,6 +24,7 @@ export async function changeList(config: ClientConfig, where: { project: string;
 	if (!Object.hasOwn(STATUS, action)) throw new UsageError(`lists knows ${Object.keys(STATUS).join(", ")}, not "${action}"`);
 	const text = words.join(" ").trim(), name = list?.trim();
 	if (!name || !text) throw new UsageError(`usage: extra-memory lists ${action} <list> <task>`);
+	if (where.project.trim() === "*") throw new UsageError("--project must name one project to change a list");
 	let task = text;
 	if (action !== "add") {
 		const query = new URLSearchParams({ ...where, list: name, include_closed: "true" });
