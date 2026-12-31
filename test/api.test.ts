@@ -216,6 +216,17 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/search", { query: "a", exact: "yes" })).status).toBe(400);
 	});
 
+	test("a search can look at the calls of one tool only", async () => {
+		const mine = `${project}-tool`;
+		await call("/x/ingest", { events: [["Bash", "deploy 数据库"], ["WebFetch", "deploy 数据库"], [null, "deploy 数据库"]].map(([tool, text], n) => event(8800 + n, { project: mine, text, tool, ...(tool ? { kind: "tool" } : {}) })) });
+		for (const more of [{ query: "deploy" }, { query: "deploy", sort: "relevance" }, { query: "数据" }, { query: "deploy", exact: true }]) {
+			const { body } = await call("/x/search", { project: mine, tool: "webfetch", ...more });
+			expect([body.tool, body.results.map((r: any) => r.uuid)]).toEqual(["webfetch", [`${run}-8801`]]);
+			expect((await call("/x/search", { project: mine, ...more })).body.results).toHaveLength(3);
+		}
+		expect((await call("/x/stats")).body.database_bytes).toBeGreaterThan(1e6);
+	});
+
 	test("related finds the sessions that changed the same files, a rare one first", async () => {
 		const mine = `${project}-related`, of = (session: string) => `rel-${session}-${run}`;
 		const calls: [string, string, string?][] = [["a", "main.ts"], ["a", "rare.ts"], ["a", "own.ts"], ["b", "rare.ts"], ["c", "main.ts"], ["d", "main.ts"], ["d", "main.ts"], ["e", "other.ts"], ["f", "main.ts", "elsewhere"], ["g", "lonely.ts"]];

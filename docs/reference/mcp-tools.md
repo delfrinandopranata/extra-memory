@@ -7,7 +7,7 @@ that the server was started in. Tools with a window, such as Cursor, may start i
 
 | Tool | Arguments | Result |
 |---|---|---|
-| `search` | `query`, `project` or `session`, `machine`, `client`, `kind`, `since`, `until`, `sort`, `exact`, `limit` (1 to 50) | Matching prompts, replies and tool calls. `sort` is `recent` (default) or `relevance`. Without a match, `try` can name a wider query that has some |
+| `search` | `query`, `project` or `session`, `machine`, `client`, `kind`, `tool`, `since`, `until`, `sort`, `exact`, `limit` (1 to 50) | Matching prompts, replies and tool calls. `sort` is `recent` (default) or `relevance`. Without a match, `try` can name a wider query that has some |
 | `session` | `id` or `around`, `limit` (up to 1000), `offset`, `kind` | One session's events in order. The first characters of `id` are enough, each cut to 600 characters. If `next_offset` is not null, pass it as `offset` with `id` to read on. `around` is the `uuid` of a found event: it comes in full, with the events before and after it |
 | `sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first |
 | `file` | `path`, `changed`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions that changed or named a file, newest first, with the first prompt. `event` opens with `session` as `around` |

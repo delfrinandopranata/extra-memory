@@ -49,6 +49,7 @@ reads the texts themselves, so it is slower in a large memory.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
 | `--since <time>`, `--until <time>` | `today` or `yesterday`, from midnight on this machine, a time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
+| `--tool <name>` | Only calls of this tool, such as `Bash` or `WebFetch`. `extra-memory stats` names those that are used most |
 | `--exact` | Find the words as one text, with its punctuation and capitals |
 | `--relevance` | Best match first, not newest first |
 | `-n`, `--limit <n>` | 1 to 50 results, default 20 |
@@ -215,6 +216,7 @@ It is put together without AI. At most 1,000 sessions are shown.
 
 `extra-memory stats` counts sessions and events per day, project, machine and AI tool, and the most used tool calls.
 Days start at midnight of this machine. The newest 31 days with work are shown.
+The last line is the size of the whole database, whatever the flags.
 
 | Flag | Meaning |
 |---|---|

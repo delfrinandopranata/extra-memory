@@ -54,6 +54,7 @@ const OPTIONS = {
 	before: { type: "string" },
 	relevance: { type: "boolean" },
 	exact: { type: "boolean" },
+	tool: { type: "string" },
 	changed: { type: "boolean" },
 	markdown: { type: "boolean" },
 	offset: { type: "string" },
@@ -89,6 +90,8 @@ interface Session { session_id: string; project: string; machine: string; client
 interface Stats {
 	since: string; totals: { events: number; sessions: number; prompts: number };
 	projects: { project: string; sessions: number; events: number }[];
+	/** Missing from an API before 2.62.0. */
+	database_bytes?: number;
 	machines: { machine: string; sessions: number; events: number }[];
 	/** Missing from an API before 2.6.0. */
 	clients?: { client: string; sessions: number; events: number }[]; tools: { tool: string; calls: number }[];
@@ -147,19 +150,21 @@ export const COMMANDS: Record<string, Command> = {
 		summary: "Search past prompts, replies and tool calls, newest first",
 		usage: "search <words...>",
 		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search 'deploy*' --kind prompt --client codex", "search timeout --session 0b9c2f6e", "search --exact 'retry(3, {'", "search -- tunnel -docker   (leaves out docker)"],
-		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", ...RANGE_FLAGS, exact: "Find the words as one text, with its punctuation and capitals", relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
+		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", tool: "Only calls of this tool, such as Bash or WebFetch", ...RANGE_FLAGS, exact: "Find the words as one text, with its punctuation and capitals", relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
 		args: [1, Infinity],
 		async run(config, args, values) {
 			const limit = limitOf(values, 20, 50), { session } = values;
 			if (session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
 			if (values.exact && values.relevance) throw new UsageError("an exact search is always newest first, so --relevance does not apply");
-			const data = await api<{ project?: string | null; session?: string | null; exact?: boolean; results: Hit[]; try?: string }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
-				body: { query: args.join(" "), session, ...(session === undefined ? projectFilter(values) : {}), kind: kindOf(values), limit,
+			const data = await api<{ project?: string | null; session?: string | null; exact?: boolean; tool?: string; results: Hit[]; try?: string }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
+				body: { query: args.join(" "), session, ...(session === undefined ? projectFilter(values) : {}), kind: kindOf(values), tool: values.tool, limit,
 					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined, exact: values.exact } });
 			// A memory from before 2.40.0 passes over the session, and searches every project.
 			if (session !== undefined && !data.session) throw new OldMemoryError();
 			// One from before 2.60.0 looks for the words apart.
 			if (values.exact && !data.exact) throw new OldMemoryError();
+			// And one from before 2.62.0 finds more than the calls of one tool.
+			if (values.tool?.trim() && !data.tool) throw new OldMemoryError();
 			const text = data.results.length === 0
 				? session !== undefined ? `No matches in session ${data.session}.` : `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
 				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
@@ -318,7 +323,8 @@ export const COMMANDS: Record<string, Command> = {
 				...rows("Projects", data.projects.map((p) => `${p.project}: ${p.sessions} sessions, ${p.events} events`)),
 				...rows("Machines", data.machines.map((m) => `${m.machine}: ${m.sessions} sessions, ${m.events} events`)),
 				...rows("AI tools", (data.clients ?? []).map((c) => `${c.client}: ${c.sessions} sessions, ${c.events} events`)),
-				...rows("Most used tools", data.tools.map((t) => `${t.tool}: ${t.calls}`))].join("\n") };
+				...rows("Most used tools", data.tools.map((t) => `${t.tool}: ${t.calls}`)),
+				...(data.database_bytes === undefined ? [] : ["", `The whole database takes ${(data.database_bytes / 1e6).toFixed(1)} MB.`])].join("\n") };
 		},
 	},
 	projects: {
