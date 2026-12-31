@@ -37,6 +37,7 @@
 | `cli/compact.ts` | The disk space of deleted sessions, given back |
 | `cli/machines.ts` | The machines whose work is stored, and a new name for one |
 | `cli/recap.ts` | What was done on each day, as Markdown |
+| `cli/follow.ts` | New work as it is stored |
 | `cli/history.ts` | Which past sessions changed or read a file, which files changed, which shell commands ran, which web addresses were there, and which sessions changed the same files |
 | `cli/completion.ts` | Scripts that complete commands and flags in bash, zsh and fish |
 | `cli/docker.ts` | Lets `update` build when Docker's password helper hangs |

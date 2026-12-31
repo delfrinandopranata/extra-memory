@@ -15,6 +15,7 @@ import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { keep } from "./keep";
+import { follow } from "./follow";
 import { move } from "./move";
 import { name } from "./name";
 import { exportMarkdown } from "./folder";
@@ -285,6 +286,18 @@ export const COMMANDS: Record<string, Command> = {
 			if (values.session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
 			return ranCommands(config, words, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
 				since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) });
+		},
+	},
+	follow: {
+		summary: "Show new work of every machine as it is stored, until Ctrl+C",
+		usage: "follow",
+		examples: ["follow", "follow --project '*' --kind prompt", "follow --json --limit 0"],
+		flags: { project: `${PROJECT_HELP}; '*' follows every project`, kind: "Only prompt, reply or tool", machine: "Only this machine", client: RANGE_FLAGS.client, limit: "How many past events to begin with, 0 to 100 (default 10)" },
+		args: [0, 0],
+		async run(config, _args, values) {
+			await follow(config, { ...projectFilter(values), kind: kindOf(values), machine: values.machine, client: values.client },
+				{ json: values.json === true, show: values.limit === "0" ? 0 : limitOf(values, 10, 100) });
+			return { data: { ok: true }, text: "Stopped." };
 		},
 	},
 	links: {
