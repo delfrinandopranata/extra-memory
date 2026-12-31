@@ -25,7 +25,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | `backups/` | Daily backups of the built-in database |
 | `copies/` | Daily copies of the memory of another machine, made with `extra-memory copies on` |
 | `copies.json` | Says that this machine makes these copies, and the full path of the password file, if any |
-| `outbox/` | Turns of Gemini CLI, Cursor and opencode that still have to be sent |
+| `outbox/` | Turns of Gemini CLI, Cursor, opencode and Kilo Code that still have to be sent |
 | `recall-off` | While it exists, prompts bring up nothing on this machine. Made by `recall --off` |
 | `recent.ok` | Start of the last catch-up pass without failures |
 | `recent.stamp` | Start of the last catch-up pass |

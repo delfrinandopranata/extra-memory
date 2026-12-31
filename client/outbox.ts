@@ -1,5 +1,5 @@
 /**
- * Events of tools whose hooks hand over the text itself (Gemini CLI, Cursor, opencode). They wait in a file until the API has them, so
+ * Events of tools whose hooks hand over the text itself (Gemini CLI, Cursor, opencode, Kilo Code). They wait in a file until the API has them, so
  * nothing is lost while the host is asleep.
  */
 import { createHash } from "node:crypto";
@@ -71,12 +71,12 @@ export interface OpencodeMessages {
 		tool?: string; state?: { input?: unknown; time?: { start: number } } }[] }[];
 }
 
-/** Messages of an opencode session -> events. A subagent has a session of its own, which counts as part of its parent. */
-export function opencodeEvents({ session_id, parent_id, cwd, messages = [] }: OpencodeMessages): XmEvent[] {
+/** Messages of an opencode or Kilo Code session -> events. A subagent has a session of its own, which counts as part of its parent. */
+export function opencodeEvents({ session_id, parent_id, cwd, messages = [] }: OpencodeMessages, client: "opencode" | "kilo" = "opencode"): XmEvent[] {
 	if (!session_id) return [];
-	const base = { session_id: parent_id ?? session_id, project: projectOf(cwd), cwd: cwd ?? null, machine: MACHINE, client: "opencode" };
+	const base = { session_id: parent_id ?? session_id, project: projectOf(cwd), cwd: cwd ?? null, machine: MACHINE, client };
 	return messages.flatMap(({ info, parts }) => parts.flatMap((part): XmEvent[] => {
-		const event = (kind: XmEvent["kind"], tool: string | null, text: string): XmEvent[] => [{ ...base, uuid: `opencode:${part.id}`,
+		const event = (kind: XmEvent["kind"], tool: string | null, text: string): XmEvent[] => [{ ...base, uuid: `${client}:${part.id}`,
 			ts: new Date(part.time?.start ?? part.state?.time?.start ?? info.time.created).toISOString(), kind, tool, text }];
 		if (part.type === "tool") return event("tool", part.tool ?? "unknown", clip(JSON.stringify(part.state?.input ?? {}), MAX_TOOL));
 		const text = part.type === "text" ? part.text?.trim() : "";

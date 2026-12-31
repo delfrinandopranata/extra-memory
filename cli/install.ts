@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { callsUs, cursorHooks, opencodeDir, opencodePlugin } from "../client/common";
+import { callsUs, cursorHooks, kiloDir, kiloPlugin, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
 import { openclawDir, openclawLinked, openclawPluginDir } from "../client/openclaw";
@@ -237,10 +237,10 @@ const installTomlHooks = (set: TomlHookSet & { file: () => string }, dryRun: boo
 	return { text, next: withTomlHooks(text ?? "", file, set, BUN, REPO) };
 });
 
-/** A file of our own: opencode loads every file in that folder. */
-const opencodeLoader = () => `// Written by ${NAME} install. It loads the plugin from your copy of the repository.
+/** A file of our own: opencode and Kilo Code load every file in that folder. */
+const opencodeLoader = (name: "opencode" | "kilo") => `// Written by ${NAME} install. It loads the plugin from your copy of the repository.
 import { ExtraMemory as plugin } from ${JSON.stringify(join(REPO, "client", "opencode.ts"))};
-export const ExtraMemory = (input) => plugin(input, { bun: ${JSON.stringify(BUN)} });
+export const ExtraMemory = (input) => plugin(input, { bun: ${JSON.stringify(BUN)}${name === "opencode" ? "" : `, name: ${JSON.stringify(name)}`} });
 `;
 
 /** Pi loads every file in that folder too. */
@@ -303,6 +303,14 @@ const editCommented = (file: string, dryRun: boolean, key: string, entry: Record
 	const text = existsSync(path) ? await Bun.file(path).text() : null;
 	return { text, next: addToCommented(text?.trim() ? text : "{}\n", key, entry) };
 });
+
+async function installOpencode(name: "opencode" | "kilo", label: string, dir: string, file: string, dryRun: boolean): Promise<string[]> {
+	const plugin = await editFile(file, dryRun, async (path) => ({ text: await readText(path), next: opencodeLoader(name) }));
+	const note = `The next start of ${label} can take a minute or two: it downloads its own plugin package once`;
+	const commented = join(dir, `${name}.jsonc`), entry = { type: "local", command: [BUN, SERVER], enabled: true };
+	const server = existsSync(commented) ? await editCommented(commented, dryRun, "mcp", entry) : await editJson(join(dir, `${name}.json`), dryRun, (s) => withServer(s, "mcp", entry));
+	return [...plugin, ...server, note];
+}
 
 export const CLIENTS: Record<string, Client> = {
 	"claude-code": {
@@ -388,14 +396,13 @@ export const CLIENTS: Record<string, Client> = {
 		label: "opencode",
 		found: () => has("opencode") || existsSync(opencodeDir()),
 		plugin: () => callsUs(opencodePlugin()),
-		install: async (dryRun) => {
-			const plugin = await editFile(opencodePlugin(), dryRun, async (file) => ({ text: await readText(file), next: opencodeLoader() }));
-			const note = "The next start of opencode can take a minute or two: it downloads its own plugin package once";
-			const commented = join(opencodeDir(), "opencode.jsonc");
-			const entry = { type: "local", command: [BUN, SERVER], enabled: true };
-			if (!existsSync(commented)) return [...plugin, ...await editJson(join(opencodeDir(), "opencode.json"), dryRun, (s) => withServer(s, "mcp", entry)), note];
-			return [...plugin, ...await editCommented(commented, dryRun, "mcp", entry), note];
-		},
+		install: (dryRun) => installOpencode("opencode", "opencode", opencodeDir(), opencodePlugin(), dryRun),
+	},
+	kilo: {
+		label: "Kilo Code",
+		found: () => has("kilo") || existsSync(kiloDir()),
+		plugin: () => callsUs(kiloPlugin()),
+		install: (dryRun) => installOpencode("kilo", "Kilo Code", kiloDir(), kiloPlugin(), dryRun),
 	},
 	copilot: {
 		label: "Copilot CLI",

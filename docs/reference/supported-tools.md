@@ -20,13 +20,14 @@
 | `claude-desktop` | Claude Desktop | MCP server in `claude_desktop_config.json`, in `~/Library/Application Support/Claude` on macOS and `~/.config/Claude` on Linux |
 | `zed` | Zed | MCP server in `~/.config/zed/settings.json`, which also stores its threads |
 | `opencode` | opencode | Plugin in `~/.config/opencode/plugins/extra-memory.js`, and MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
+| `kilo` | Kilo Code | Plugin in `~/.config/kilo/plugins/extra-memory.js`, and MCP server in `~/.config/kilo/kilo.json` or `kilo.jsonc` |
 
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Kimi Code, Mistral Vibe, OpenClaw, opencode, Pi,
+Tested on Linux in December 2026. Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Kilo Code, Kimi Code, Mistral Vibe, OpenClaw, opencode, Pi,
 Qwen Code and Zed ran against a stand-in for their model.
 
 | Tool | Version | Tested | Not tested |
@@ -36,6 +37,7 @@ Qwen Code and Zed ran against a stand-in for their model.
 | Codex CLI | 0.180.0 | Install, sessions stored, recall in the model request, MCP tools offered to the model | The `/hooks` trust screen: the test skipped it |
 | Gemini CLI | 0.74.1 | Install, sessions stored, recall in the model request, MCP server connects | A model that calls the MCP tools |
 | opencode | 1.19.6 | Install, sessions stored, recall in the model request, a call of the MCP search tool | Its desktop app, and version 2 |
+| Kilo Code | 7.11.3 | Install, also into a settings file with comments, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `--session` | Its extensions for VS Code and JetBrains |
 | Qwen Code | 0.35.1 | Install, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `resume` | Its editor extensions and its server mode |
 | Kimi Code | 2.12.0 | Install, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `resume` | Its editor and web versions, forks, and skills typed as commands: read as its source writes them |
 | Mistral Vibe | 3.2.10 | Install, sessions stored, also of `vibe -p` and from before the install, recall in the model request, a call of the MCP search tool, subagents, skills, commands typed with `!`, a session continued with `vibe --resume` | Its editor versions and forks |
@@ -72,9 +74,9 @@ If a tool works or fails for you, please open an issue with its version.
   Cursor drops what a `sessionStart` hook returns, a
   [known bug](https://forum.cursor.com/t/sessionstart-hook-additional-context-is-never-injected-into-agents-initial-system-context/158452).
   The AI can still search through MCP then.
-- **opencode** downloads its own plugin package when it first finds a plugin, so its next start can take a minute or two.
-  It also reads the recalled text when it makes up the title of a session. Sessions from before the plugin was installed
-  are stored when you continue them.
+- **opencode** and **Kilo Code**, which is built on it, download a plugin package when they first find a plugin, so their next
+  start can take a minute or two. They also read the recalled text when they make up the title of a session. Sessions from
+  before the plugin was installed are stored when you continue them.
 - **Zed**: a thread is stored about 2 minutes after its last change, or the next time you open Zed. Zed keeps no time per
   message, so later prompts of a thread get the time of its last change. Threads from before are stored by
   `bun client/ingest.ts --all`. Claude, Codex and other agents that run inside Zed keep their own sessions, so

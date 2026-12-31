@@ -13,6 +13,7 @@ test("each tool has its own command, in the folder of the session", () => {
 	expect(resumeCommand({ ...s, client: "gemini" })).toBe("cd /home/me/app && gemini --resume 0b9c-1");
 	expect(resumeCommand({ ...s, client: "vibe" })).toBe("cd /home/me/app && vibe --resume 0b9c-1");
 	expect(resumeCommand({ session_id: "ses_1", client: "opencode" })).toBe("opencode --session ses_1");
+	expect(resumeCommand({ session_id: "ses_1", client: "kilo" })).toBe("kilo --session ses_1");
 });
 test("tools that cannot open a session by its id get none", () => {
 	for (const client of ["cursor", "zed", "note", "constructor"]) expect(resumeCommand({ session_id: "a", client })).toBeNull();

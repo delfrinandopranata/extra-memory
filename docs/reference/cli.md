@@ -81,7 +81,7 @@ Go on with this session: cd /Users/me/app && claude --resume 0b9c2f6e-6c0b-4a57-
 ```
 
 It works on the machine where the session ran, as long as the AI tool still keeps it there. Sessions of Claude Code, Codex CLI,
-Copilot CLI, Gemini CLI, Kimi Code, Mistral Vibe, opencode, Pi and Qwen Code have this line. Sessions of Cursor, OpenClaw and Zed do not. A session of VS Code's Copilot agent is
+Copilot CLI, Gemini CLI, Kilo Code, Kimi Code, Mistral Vibe, opencode, Pi and Qwen Code have this line. Sessions of Cursor, OpenClaw and Zed do not. A session of VS Code's Copilot agent is
 stored as `copilot`, so its line can name a session that Copilot CLI does not have. With `--json` the command is in `resume`,
 or null. `--markdown` leaves it out.
 

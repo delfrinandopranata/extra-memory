@@ -15,7 +15,7 @@
 | `client/openclaw-plugin.ts` | Plugin of OpenClaw, which calls `client/hook.ts` |
 | `client/pi.ts` | Reads the session files of Pi |
 | `client/zed.ts` | Reads the threads of Zed |
-| `client/opencode.ts` | Plugin of opencode |
+| `client/opencode.ts` | Plugin of opencode and Kilo Code |
 | `client/pi-extension.ts` | Extension of Pi |
 | `client/plugin.ts` | What both of them share: calling `hook.ts` |
 | `cli/backups.ts` | Finds the newest backup, for `doctor` |
@@ -31,7 +31,7 @@
 | `cli/completion.ts` | Scripts that complete commands and flags in bash, zsh and fish |
 | `cli/docker.ts` | Lets `update` build when Docker's password helper hangs |
 | `cli/demo.ts` | The demo, in a temporary database |
-| `client/outbox.ts` | Keeps turns of Gemini CLI, Cursor and opencode until they are sent |
+| `client/outbox.ts` | Keeps turns of Gemini CLI, Cursor, opencode and Kilo Code until they are sent |
 | `client/hook.ts` | Hooks of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor |
 | `client/recall.ts` | Picks a prompt's words, builds the queries and ranks the matches |
 | `client/common.ts` | Client config, project names and API calls |

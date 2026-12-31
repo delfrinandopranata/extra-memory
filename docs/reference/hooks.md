@@ -68,12 +68,15 @@ Cursor calls `session-start` in its `sessionStart` hook, and `stop` in both `bef
 the first stores the prompt, the second the reply. None of its hooks can add text to a prompt, so `prompt` is not used.
 The hooks are in `~/.cursor/hooks.json`.
 
-## opencode
+## opencode and Kilo Code
 
 opencode has no hooks like these. `install` writes `~/.config/opencode/plugins/extra-memory.js`, which loads the plugin
 `client/opencode.ts` from your copy of the repository. The plugin calls `client/hook.ts` with `--client opencode`: at the
 first prompt of a session for `session-start`, at every prompt for `prompt`, and when opencode has finished its answer
 for `stop`. It waits at most 5 seconds for an answer.
+
+Kilo Code is built on opencode and uses the same plugin: `install` writes `~/.config/kilo/plugins/extra-memory.js`, and the
+plugin calls `client/hook.ts` with `--client kilo`.
 
 ## OpenClaw
 
