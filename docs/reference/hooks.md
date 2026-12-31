@@ -31,7 +31,7 @@ the repository:
 }
 ```
 
-`~/.codex/hooks.json` has the same form, and so has `~/.copilot/hooks/extra-memory.json`, a file of its own. `~/.gemini/settings.json` uses the event names above, and its timeouts are in
+`~/.codex/hooks.json` has the same form, and so have `~/.openinterpreter/hooks.json`, with `--client interpreter`, and `~/.copilot/hooks/extra-memory.json`, a file of its own. `~/.gemini/settings.json` uses the event names above, and its timeouts are in
 milliseconds. `~/.qwen/settings.json` has the form of Claude Code, with timeouts in milliseconds.
 
 `~/.kimi-code/config.toml` has one table for each hook, with its timeout in seconds:

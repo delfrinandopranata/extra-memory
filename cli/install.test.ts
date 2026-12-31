@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const run = async (args: string[], env: Record<string, string> = {}) => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -223,6 +223,13 @@ test("Codex without its command is connected through config.toml", async () => {
 	expect(text).toStartWith('model = "x"\n[mcp_servers.other]\ncommand = "o"\n\n[mcp_servers.extra-memory]\n');
 	expect((Bun.TOML.parse(text) as any).mcp_servers["extra-memory"].args[0]).toEndWith("mcp/server.ts");
 	expect((await run(["codex"], env)).out).toContain("config.toml is already right");
+});
+test("Open Interpreter is connected like Codex, and its settings name it to the MCP server", async () => {
+	const home = join(dir, "interpreter"), env = { INTERPRETER_HOME: home, PATH: "/usr/bin:/bin" };
+	expect((await run(["interpreter"], env)).out).toContain("type /hooks");
+	expect((await Bun.file(join(home, "hooks.json")).json()).hooks.Stop[0].hooks[0]).toMatchObject({ timeout: 5, command: expect.stringContaining("stop --client interpreter") });
+	expect(Bun.TOML.parse(await Bun.file(join(home, "config.toml")).text())).toMatchObject({ mcp_servers: { "extra-memory": { command: process.execPath, env: { XM_CLIENT: "interpreter" } } } });
+	expect((await run(["interpreter"], env)).out).toContain("config.toml is already right");
 });
 test("a command that hangs is given up", async () => {
 	const bin = join(dir, "slow");

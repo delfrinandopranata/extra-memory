@@ -34,6 +34,7 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		env = { ...process.env as Record<string, string>, HOME: home, XM_URL: `http://127.0.0.1:${port}`, XM_TOKEN: TOKEN };
 		delete env.CLAUDE_CONFIG_DIR;
 		delete env.CODEX_HOME;
+		delete env.INTERPRETER_HOME;
 		delete env.COPILOT_HOME;
 		delete env.CLINE_DIR;
 		delete env.CLINE_DATA_DIR;
