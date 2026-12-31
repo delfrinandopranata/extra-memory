@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.49.0
+
+### Added
+
+- What subagents of [Qwen Code](docs/reference/supported-tools.md) say and change is stored too, as part of the session that
+  started them. Subagents that finished while 2.47.0 or 2.48.0 ran stay left out.
+
 ## 2.48.0
 
 ### Added

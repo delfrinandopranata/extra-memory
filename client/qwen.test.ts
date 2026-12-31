@@ -23,9 +23,11 @@ test("what nobody typed is left out", () => {
 	for (const type of ["system", "tool_result"]) expect(qwenEvents(line(type, [{ text: "x" }]))).toEqual([]);
 	expect(qwenEvents(JSON.stringify({ type: "user", uuid: "u", sessionId: "s", timestamp: "2026-01-01T00:00:00Z" }))).toEqual([]);
 });
-test("a subagent's text is tool output", () => {
+test("a subagent's text is tool output, and its tool calls are kept", () => {
+	expect(qwenEvents(line("user", [{ text: "look" }], { isSidechain: true }))).toMatchObject([{ kind: "tool", tool: "subagent", text: "look" }]);
+	expect(qwenEvents(line("assistant", [{ functionCall: { name: "edit", args: {} } }], { isSidechain: true }))).toMatchObject([{ kind: "tool", tool: "edit" }]);
 	expect(qwenEvents(line("assistant", [{ text: "found" }], { isSidechain: true }))).toMatchObject([{ kind: "tool", tool: "subagent", text: "found" }]);
 });
 test("only session files are read as such", () => {
-	expect(["/h/.qwen/projects/-h-shop/chats/a.jsonl", "/h/.claude/projects/-h-shop/a.jsonl", "/h/.qwen/usage_record.jsonl"].map(isQwenFile)).toEqual([true, false, false]);
+	expect(["/h/.qwen/projects/-h-shop/chats/a.jsonl", "/h/.qwen/projects/-h-shop/subagents/s/agent-1.jsonl", "/h/.claude/projects/-h-shop/a.jsonl", "/h/.claude/projects/-h-shop/s/subagents/agent-1.jsonl", "/h/.qwen/usage_record.jsonl"].map(isQwenFile)).toEqual([true, true, false, false, false]);
 });
