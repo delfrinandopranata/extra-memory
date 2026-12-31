@@ -68,6 +68,11 @@ Cursor calls `session-start` in its `sessionStart` hook, and `stop` in both `bef
 the first stores the prompt, the second the reply. None of its hooks can add text to a prompt, so `prompt` is not used.
 The hooks are in `~/.cursor/hooks.json`.
 
+## Crush
+
+Crush calls `stop` in its `TurnEnd` hook, with `--client crush`. No hook of Crush can add text to a prompt, so `session-start` and
+`prompt` are not used. The hook is in `~/.config/crush/crush.json`.
+
 ## opencode and Kilo Code
 
 opencode has no hooks like these. `install` writes `~/.config/opencode/plugins/extra-memory.js`, which loads the plugin

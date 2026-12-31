@@ -11,6 +11,7 @@
 | `client/cline.ts` | Reads the session files of Cline |
 | `client/cline-plugin.ts` | Plugin of Cline, which calls `client/hook.ts` |
 | `client/codebuddy.ts` | Reads the session files of CodeBuddy Code |
+| `client/crush.ts` | Reads the session databases of Crush |
 | `client/droid.ts` | Reads the session files of Factory's droid |
 | `client/qwen.ts` | Reads the session files of Qwen Code |
 | `client/kimi.ts` | Reads the session files of Kimi Code |

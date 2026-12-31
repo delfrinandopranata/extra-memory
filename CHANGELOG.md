@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.69.0
+
+### Added
+
+- [Crush](docs/reference/supported-tools.md) is supported: `extra-memory install crush` adds its hook and the MCP server. Its
+  sessions, with their tool calls and subagents, are stored, also from before the install, and `extra-memory resume` opens a
+  session again. Its hooks cannot add text to a prompt, so past work comes only when the AI searches for it.
+
 ## 2.68.0
 
 ### Added
