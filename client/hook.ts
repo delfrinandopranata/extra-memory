@@ -1,9 +1,9 @@
 /**
- * Hook of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor, also called by the plugins of opencode, OpenClaw and Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor, also called by the plugins of opencode, Kilo Code, OpenClaw and Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|copilot|cursor|gemini|kimi|openclaw|opencode|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|copilot|cursor|gemini|kilo|kimi|openclaw|opencode|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ import { kimiText } from "./kimi";
 import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInput, type GeminiTurn, type OpencodeMessages } from "./outbox";
 import { isRecallOff, keywords, recall, renderRecall } from "./recall";
 
-const CLIENTS = ["claude-code", "codex", "copilot", "cursor", "gemini", "kimi", "openclaw", "opencode", "pi", "qwen", "vibe"] as const;
+const CLIENTS = ["claude-code", "codex", "copilot", "cursor", "gemini", "kilo", "kimi", "openclaw", "opencode", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string }
 interface ContextReply {
@@ -88,14 +88,14 @@ export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 	return [...head, ...tail].join("\n");
 }
 
-/** What the hook prints: Kimi Code gives a new session only what comes as JSON, and would pass on an empty object as text. Gemini CLI, Qwen Code, Mistral Vibe, Copilot CLI and Cursor read only JSON, Codex wants JSON from a Stop hook, and the opencode plugin a sign that it worked. */
+/** What the hook prints: Kimi Code gives a new session only what comes as JSON, and would pass on an empty object as text. Gemini CLI, Qwen Code, Mistral Vibe, Copilot CLI and Cursor read only JSON, Codex wants JSON from a Stop hook, and the plugin of opencode and Kilo Code a sign that it worked. */
 export function output(client: Client, mode: string, event: string | undefined, text: string | null): string | null {
 	if (client === "gemini" || client === "qwen") return JSON.stringify(text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {});
 	if (client === "kimi") return text && JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } });
 	if (client === "vibe") return text && JSON.stringify({ hook_specific_output: { additional_context: text } });
 	if (client === "copilot") return JSON.stringify(text ? { additionalContext: text } : {});
 	if (client === "cursor") return JSON.stringify(text ? { additional_context: text } : {});
-	return text ?? ((client === "codex" || client === "opencode") && mode === "stop" ? "{}" : null);
+	return text ?? ((client === "codex" || client === "opencode" || client === "kilo") && mode === "stop" ? "{}" : null);
 }
 
 async function textFor(mode: string, client: Client, input: HookInput): Promise<string | null> {
@@ -117,7 +117,7 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 		return hits.length > 0 ? renderRecall(hits, words) : null;
 	}
 	if (mode === "stop") {
-		const events = client === "gemini" ? geminiEvents(input, input.transcript_path ? await Bun.file(input.transcript_path).text().catch(() => "") : "") : client === "opencode" ? opencodeEvents(input) : client === "cursor" ? cursorEvents(input) : null;
+		const events = client === "gemini" ? geminiEvents(input, input.transcript_path ? await Bun.file(input.transcript_path).text().catch(() => "") : "") : client === "opencode" || client === "kilo" ? opencodeEvents(input, client) : client === "cursor" ? cursorEvents(input) : null;
 		if (events) {
 			await putInOutbox(events);
 			ingest("--outbox");

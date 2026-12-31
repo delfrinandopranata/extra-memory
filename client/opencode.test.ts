@@ -62,3 +62,11 @@ test("messages become events, without the text that opencode adds", () => {
 	expect(opencodeEvents({ session_id: "child", parent_id: "s", cwd: "/x", messages })).toMatchObject([
 		{ session_id: "s", kind: "tool", tool: "subagent" }, { session_id: "s", tool: "subagent" }, { session_id: "s", tool: "bash" }]);
 });
+test("Kilo Code uses the same plugin under its own name", async () => {
+	const client = { session: { get: async () => ({ data: { id: "k", directory: "/w" } }), messages: async () => ({ data: [message("k", "user", text("hi"))] }) } };
+	const plugin = await ExtraMemory({ client, directory: "/w" } as never, { bun: process.execPath, hook, name: "kilo" });
+	await plugin.event({ event: { type: "session.idle", properties: { sessionID: "k" } } });
+	const last = (await calls()).at(-1);
+	expect(last).toMatchObject({ mode: "stop", client: "kilo", session_id: "k" });
+	expect(opencodeEvents(last, "kilo")).toMatchObject([{ uuid: "kilo:prt_k0", client: "kilo", kind: "prompt", text: "hi" }]);
+});

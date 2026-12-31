@@ -14,6 +14,9 @@ export function stateDir(home = homedir()): string {
 /** Where `install` puts the plugin of opencode. */
 export const opencodeDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode");
 export const opencodePlugin = () => join(opencodeDir(), "plugins", "extra-memory.js");
+/** Kilo Code is built on opencode, and has the same folders under its own name. */
+export const kiloDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "kilo");
+export const kiloPlugin = () => join(kiloDir(), "plugins", "extra-memory.js");
 export const cursorHooks = () => join(homedir(), ".cursor", "hooks.json");
 /** Whether `install` put our hook or plugin in this file. */
 export function callsUs(file: string): boolean {

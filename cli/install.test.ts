@@ -75,6 +75,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".pi/agent/mcp.json"), '{"mcpServers":{"other":{"command":"o"}}}');
 	await Bun.write(file(".cursor/keep"), "");
 	await Bun.write(file(".config/opencode/keep"), "");
+	await Bun.write(file(".config/kilo/kilo.jsonc"), '{\n  // mine\n  "model": "m"\n}\n');
 	await Bun.write(file(".copilot/mcp-config.json"), '{"mcpServers":{"other":{"type":"local","command":"o","args":[],"tools":["*"]}}}');
 	const zed = '// my settings\n{\n  "theme": "One Dark", // dark\n  "vim_mode": true,\n}\n';
 	await Bun.write(file(".config/zed/settings.json"), zed);
@@ -120,6 +121,9 @@ test("without names, every tool that is found is connected, and other settings s
 	const events: string[] = [];
 	(await import(file(".pi/agent/extensions/extra-memory.js").name!)).default({ on: (event: string) => events.push(event) });
 	expect(events).toEqual(["before_agent_start", "agent_settled"]);
+	expect(await file(".config/kilo/plugins/extra-memory.js").text()).toContain(', name: "kilo" }');
+	expect(await file(".config/kilo/kilo.jsonc").text()).toContain("// mine");
+	expect(Bun.JSONC.parse(await file(".config/kilo/kilo.jsonc").text())).toMatchObject({ model: "m", mcp: { "extra-memory": { type: "local", enabled: true } } });
 	const loader = file(".config/opencode/plugins/extra-memory.js");
 	expect(Object.keys(await import(loader.name!))).toEqual(["ExtraMemory"]);
 	expect(await loader.text()).toContain(JSON.stringify(process.execPath));
