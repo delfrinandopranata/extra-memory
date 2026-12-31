@@ -1,6 +1,6 @@
 /**
  * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions), Copilot CLI
- * (~/.copilot/session-state), Cline (~/.cline/data/sessions), CodeBuddy Code (~/.codebuddy/projects), droid (~/.factory/sessions), Crush (.crush/crush.db in each project), goose (~/.local/share/goose/sessions), OpenHands CLI (~/.openhands/conversations), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * (~/.copilot/session-state), Cline (~/.cline/data/sessions), CodeBuddy Code (~/.codebuddy/projects), droid (~/.factory/sessions), Crush (.crush/crush.db in each project), goose (~/.local/share/goose/sessions), OpenHands CLI (~/.openhands/conversations), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions), Oh My Pi (~/.omp/agent/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
  * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
  *
  * Usage: bun client/ingest.ts --help
@@ -23,7 +23,7 @@ import { isKimiFile, kimiEvents, kimiMeta, kimiSessions } from "./kimi";
 import { isOpenclawFile, openclawFiles, openclawSessions } from "./openclaw";
 import { isOpenhandsDir, openhandsNew, openhandsSessions } from "./openhands";
 import { sendOutbox } from "./outbox";
-import { isPiFile, piEvents, piMeta, piSessions } from "./pi";
+import { isPiFile, ompSessions, piEvents, piMeta, piSessions } from "./pi";
 import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
 import { isVibeSession, vibeChanged, vibeEvents, vibeSessions } from "./vibe";
 import { QUIET_MS, zedEvents, zedRows, zedThreads } from "./zed";
@@ -186,11 +186,11 @@ export async function ingestVibe(config: ClientConfig, dir: string, state: State
 	return sent;
 }
 
-/** Cline saves the end of an answer only after its plugins ran. */
-const CLINE_SAVES_MS = 1500;
+/** Cline and Oh My Pi save the end of an answer only after their plugins ran. */
+const SAVES_MS = 1500;
 
 /** Sends what is new in one messages file of Cline. The state keeps the newest message that is stored and the time of the file. */
-export async function ingestCline(config: ClientConfig, path: string, state: State, own = false, wait = own && !isClineSubagent(path) ? CLINE_SAVES_MS : 0): Promise<number> {
+export async function ingestCline(config: ClientConfig, path: string, state: State, own = false, wait = own && !isClineSubagent(path) ? SAVES_MS : 0): Promise<number> {
 	await Bun.sleep(wait);
 	const { mtimeMs } = await stat(path);
 	if (state[path]?.size === mtimeMs) return 0;
@@ -272,7 +272,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, droid, Crush, goose, OpenHands CLI, Qwen Code, Kimi Code, Pi, Mistral Vibe, OpenClaw and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, droid, Crush, goose, OpenHands CLI, Qwen Code, Kimi Code, Pi, Oh My Pi, Mistral Vibe, OpenClaw and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -326,7 +326,7 @@ async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): A
 	for await (const path of clineFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for await (const path of openhandsSessions(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for await (const path of vibeSessions(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for (const dir of [PROJECTS, codexSessions(), copilotSessions(), codebuddySessions(), droidSessions(), qwenSessions(), kimiSessions(), piSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
+	for (const dir of [PROJECTS, codexSessions(), copilotSessions(), codebuddySessions(), droidSessions(), qwenSessions(), kimiSessions(), piSessions(), ompSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
 }
 
 if (import.meta.main) {
@@ -356,6 +356,7 @@ if (import.meta.main) {
 	}
 	for await (const { path, own } of targetsOf(args, sinceMs)) {
 		try {
+			if (own && isPiFile(path) && (await piMeta(path))?.client !== "pi") await Bun.sleep(SAVES_MS); // also when the file is not there yet
 			total += isVibeSession(path) ? await ingestVibe(config, path, state, own) : isClineFile(path) ? await ingestCline(config, path, state, own) : isCrushFile(path) ? await ingestCrush(config, path, state, own) : isGooseFile(path) ? await ingestGoose(config, path, state, own) : isOpenhandsDir(path) ? await ingestOpenhands(config, path, state, own) : isOpenclawFile(path) ? await ingestOpenclaw(config, path, state, own) : await ingestFile(config, path, state, own, own ? account : null);
 			count++;
 			if (count % 200 === 0) { await saveState(state); console.log(`${count} files, ${total} events`); }

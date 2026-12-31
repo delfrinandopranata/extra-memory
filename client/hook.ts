@@ -1,9 +1,9 @@
 /**
- * Hook of Claude Code, Codex CLI, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose, OpenHands CLI and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw and Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Claude Code, Codex CLI, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose, OpenHands CLI and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|kilo|kimi|openclaw|opencode|openhands|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|kilo|kimi|omp|openclaw|opencode|openhands|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -19,7 +19,7 @@ import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInp
 import { isFirstPrompt, openhandsConversation, openhandsSessions } from "./openhands";
 import { isRecallOff, keywords, recall, renderRecall } from "./recall";
 
-const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "kilo", "kimi", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
+const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "kilo", "kimi", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null }
 interface ContextReply {

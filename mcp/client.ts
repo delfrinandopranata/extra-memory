@@ -6,7 +6,7 @@ import { callsUs, cursorHooks, kiloPlugin, opencodePlugin } from "../client/comm
 import { gooseHooks } from "../client/goose";
 import { openclawLinked } from "../client/openclaw";
 import { openhandsHooks } from "../client/openhands";
-import { piExtension } from "../client/pi";
+import { ompExtension, piExtension } from "../client/pi";
 
 const always = () => true;
 /** Tools stored from their session files or by hooks. One that only a plugin of ours stores counts when the plugin is there. */
@@ -22,6 +22,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "goose", says: /^goose/i, stored: () => callsUs(gooseHooks()) },
 	{ name: "kilo", says: /^kilo/i, stored: () => callsUs(kiloPlugin()) },
 	{ name: "kimi", says: /^kimi/i, stored: always },
+	{ name: "omp", says: /^omp\b/i, stored: () => callsUs(ompExtension()) },
 	{ name: "openclaw", says: /^openclaw/i, stored: openclawLinked },
 	{ name: "opencode", says: /^opencode/i, stored: () => callsUs(opencodePlugin()) },
 	{ name: "openhands", says: /^openhands/i, stored: () => callsUs(openhandsHooks()) },

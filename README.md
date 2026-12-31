@@ -40,6 +40,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | Mistral Vibe | Yes | Yes | Yes, with tool calls |
 | OpenClaw | Yes | In its terminal and Control UI | What you typed, with the answers and tool calls |
 | Pi | Yes | Yes | Yes, with tool calls |
+| Oh My Pi | Yes | Yes | Yes, with tool calls |
 | Cursor | Yes | At the start of a session | Yes, prompts and replies |
 | VS Code, with its Copilot agent | Yes | Yes, not tried in VS Code yet | Yes, not tried in VS Code yet |
 | OpenHands CLI | Yes | Yes | Yes, with tool calls |

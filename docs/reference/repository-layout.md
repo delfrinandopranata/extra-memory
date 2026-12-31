@@ -20,10 +20,10 @@
 | `client/vibe.ts` | Reads the session folders of Mistral Vibe |
 | `client/openclaw.ts` | Reads the session databases of OpenClaw |
 | `client/openclaw-plugin.ts` | Plugin of OpenClaw, which calls `client/hook.ts` |
-| `client/pi.ts` | Reads the session files of Pi |
+| `client/pi.ts` | Reads the session files of Pi and Oh My Pi |
 | `client/zed.ts` | Reads the threads of Zed |
 | `client/opencode.ts` | Plugin of opencode and Kilo Code |
-| `client/pi-extension.ts` | Extension of Pi |
+| `client/pi-extension.ts` | Extension of Pi and Oh My Pi |
 | `client/plugin.ts` | What both of them share: calling `hook.ts` |
 | `cli/backups.ts` | Finds the newest backup, for `doctor` |
 | `cli/restore.ts` | Replaces a damaged database with a backup |

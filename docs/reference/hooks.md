@@ -121,6 +121,11 @@ Pi has extensions instead of hooks. `install` writes `~/.pi/agent/extensions/ext
 prompt for `session-start`, before every prompt for `prompt`, and when Pi has finished for `stop`. It waits at most 5 seconds
 for an answer. What it adds stays in the session file, but not on your screen.
 
+## Oh My Pi
+
+Oh My Pi loads the same extension from `~/.omp/agent/extensions/extra-memory.js`, with `--client omp`. It calls `stop` when an answer is
+finished and again when Oh My Pi closes. A subagent gets no past work, but what it does is stored with the session that started it.
+
 ## Which words a prompt searches for
 
 - Words of 4 characters or more that are not common words or plain numbers.

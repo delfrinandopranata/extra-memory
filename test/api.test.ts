@@ -187,14 +187,16 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 			["two", "apply_patch", `/home/b/${mine}/src`, JSON.stringify({ input: "*** Begin Patch\n*** Update File: main.ts\n+*** Add File: no.ts\n*** Add File: ../docs/a b.md\n+x" })],
 			["two", "Write", `/home/b/${mine}/src`, `{"file_path":"/etc/app.conf","content":"cut off`],
 			["two", "write", `C:\\w\\${mine}`, JSON.stringify({ filePath: `C:\\w\\${mine}\\src\\main.ts` })],
+			["three", "edit", `/home/b/${mine}`, JSON.stringify({ input: "@@:open src/main.ts\n@@:find\na\n@@:rep\nb" })],
 		];
 		await call("/x/ingest", { events: calls.map(([session, tool, cwd, text], n) => event(7700 + n, { project: mine, session_id: `files-${session}-${run}`, kind: "tool", tool, text, cwd })) });
 		const files = async (query: object) => (await call(`/x/files?${new URLSearchParams({ ...query })}`)).body;
 		const all = await files({ project: mine });
-		expect(all.files.map((f: any) => [f.path, f.changes, f.sessions])).toEqual([["src/main.ts", 3, 2], ["/etc/app.conf", 1, 1], ["docs/a b.md", 1, 1]]);
-		expect(all).toMatchObject({ project: mine, session: null, total: 3, truncated: false, files: [{ event: `${run}-7704`, session_id: `files-two-${run}` }, {}, {}] });
+		expect(all.files.map((f: any) => [f.path, f.changes, f.sessions])).toEqual([["src/main.ts", 4, 3], ["/etc/app.conf", 1, 1], ["docs/a b.md", 1, 1]]);
+		expect(all).toMatchObject({ project: mine, session: null, total: 3, truncated: false, files: [{ event: `${run}-7705`, session_id: `files-three-${run}` }, {}, {}] });
 		expect(await files({ session: `files-one-${run}` })).toMatchObject({ session: `files-one-${run}`, total: 1, files: [{ path: "src/main.ts", changes: 1 }] });
 		expect(await files({ project: mine, limit: "1" })).toMatchObject({ total: 3, files: [{ path: "src/main.ts" }] });
+		expect((await call(`/x/file?path=main.ts&changed=true&project=${mine}`)).body.sessions.map((s: any) => s.session_id)).toContain(`files-three-${run}`);
 		expect((await call("/x/files?session=none-such")).status).toBe(404);
 		expect((await call(`/x/files?session=files-one-${run}&project=${mine}`)).status).toBe(400);
 	});

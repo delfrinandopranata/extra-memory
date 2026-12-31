@@ -51,6 +51,7 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		delete env.OPENCLAW_STATE_DIR;
 		delete env.OPENCLAW_HOME;
 		delete env.PI_CODING_AGENT_DIR;
+		delete env.PI_CONFIG_DIR;
 		delete env.PI_CODING_AGENT_SESSION_DIR;
 		delete env.QWEN_RUNTIME_DIR;
 		const [command, extra] = kind === "Postgres" ? ["server/main.ts", { DATABASE_URL: url!, XM_PORT: String(port) }] : ["cli/main.ts", {}];
