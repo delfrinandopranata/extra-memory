@@ -3,13 +3,14 @@ import { existsSync } from "node:fs";
 import { api, MACHINE, type ClientConfig } from "../client/common";
 import { warn } from "./print";
 import { gooseOwnId } from "../client/goose";
+import { lettaResume } from "../client/letta";
 import { InputError, UsageError } from "./usage";
 
 /** The program and its arguments, for a session id. */
 const TOOLS: Record<string, (id: string) => string[]> = {
 	"claude-code": (id) => ["claude", "--resume", id], codebuddy: (id) => ["codebuddy", "--resume", id], droid: (id) => ["droid", "--resume", id], crush: (id) => ["crush", "--session", id], goose: (id) => ["goose", "session", "--resume", "--session-id", gooseOwnId(id)], cline: (id) => ["cline", "--id", id], codex: (id) => ["codex", "resume", id], copilot: (id) => ["copilot", `--resume=${id}`],
 	gemini: (id) => ["gemini", "--resume", id], opencode: (id) => ["opencode", "--session", id], kilo: (id) => ["kilo", "--session", id], qwen: (id) => ["qwen", "--resume", id],
-	interpreter: (id) => ["interpreter", "resume", id], kimi: (id) => ["kimi", "--session", id], omp: (id) => ["omp", "--resume", id], pi: (id) => ["pi", "--session", id], openhands: (id) => ["openhands", "--resume", id], vibe: (id) => ["vibe", "--resume", id],
+	interpreter: (id) => ["interpreter", "resume", id], kimi: (id) => ["kimi", "--session", id], letta: (id) => ["letta", ...lettaResume(id)], omp: (id) => ["omp", "--resume", id], pi: (id) => ["pi", "--session", id], openhands: (id) => ["openhands", "--resume", id], vibe: (id) => ["vibe", "--resume", id],
 };
 /** An id comes from the memory and ends up in a command: anything else than these characters gets none. */
 const PLAIN_ID = /^[A-Za-z0-9][\w-]*$/;

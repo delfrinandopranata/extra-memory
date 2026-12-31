@@ -3,7 +3,7 @@
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|interpreter|kilo|kimi|omp|openclaw|opencode|openhands|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|interpreter|kilo|kimi|letta|omp|openclaw|opencode|openhands|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -15,15 +15,16 @@ import { droidMeta } from "./droid";
 import { gooseDb } from "./goose";
 import { api, currentAccount, loadConfig, projectAt } from "./common";
 import { kimiText } from "./kimi";
+import { isFromLettaChannel, lettaCloudEvents, lettaFile, lettaId, lettaTyped, type LettaTurn } from "./letta";
 import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInput, type GeminiTurn, type OpencodeMessages } from "./outbox";
 import { isFirstPrompt, openhandsConversation, openhandsSessions } from "./openhands";
 import { isRecallOff, keywords, recall, renderRecall } from "./recall";
 
 /** Open Interpreter is a fork of Codex. */
 const isCodex = (client: string) => client === "codex" || client === "interpreter";
-const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "interpreter", "kilo", "kimi", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
+const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "interpreter", "kilo", "kimi", "letta", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
-interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null }
+interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages">, Pick<LettaTurn, "agent_id"> { /** What a turn of Letta begins with. */ content?: unknown; transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null }
 interface ContextReply {
 	project: string;
 	/** Missing from an API before 2.36.0. */
@@ -114,6 +115,7 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 		spawn(process.execPath, [join(import.meta.dir, "ingest.ts"), ...args], { stdio: "ignore", detached: true }).unref();
 	// In a chat that Cline answers for others, what is recalled could reach someone else.
 	if (client === "cline" && mode !== "stop" && !(await clineManifest(clineSession(input.session_id ?? "")))) return null;
+	if (client === "letta" && mode !== "stop" && isFromLettaChannel(input.content)) return null;
 	if (client === "codebuddy" && mode === "prompt" && isFromChannel(input.prompt ?? "")) return null;
 	if (client === "droid" && mode !== "stop" && (await droidMeta(input.transcript_path ?? ""))?.parent) return null; // a subagent
 	if (mode === "session-start") {
@@ -131,7 +133,7 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 		return hits.length > 0 ? renderRecall(hits, words) : null;
 	}
 	if (mode === "stop") {
-		const events = client === "gemini" ? geminiEvents(input, input.transcript_path ? await Bun.file(input.transcript_path).text().catch(() => "") : "") : client === "opencode" || client === "kilo" ? opencodeEvents(input, client) : client === "cursor" ? cursorEvents(input) : null;
+		const events = client === "gemini" ? geminiEvents(input, input.transcript_path ? await Bun.file(input.transcript_path).text().catch(() => "") : "") : client === "opencode" || client === "kilo" ? opencodeEvents(input, client) : client === "cursor" ? cursorEvents(input) : client === "letta" && input.messages ? lettaCloudEvents(input, input.cwd ?? null) : null;
 		if (events) {
 			await putInOutbox(events);
 			ingest("--outbox");
@@ -163,6 +165,7 @@ if (import.meta.main) {
 	try {
 		const input = JSON.parse((await Bun.stdin.text()) || "{}") as HookInput;
 		event = input.hook_event_name;
+		if (client === "letta" && input.conversation_id && input.agent_id) Object.assign(input, { session_id: lettaId(input.conversation_id, input.agent_id), prompt: lettaTyped(input.content), transcript_path: lettaFile(input.conversation_id, input.agent_id) });
 		if (client === "openhands") Object.assign(input, { prompt: input.message ?? undefined, cwd: input.working_dir ?? undefined });
 		// OpenHands passes no text of a session's start on to the model, so the first prompt brings it.
 		const start = client === "openhands" && mode === "prompt" && await isFirstPrompt(input.session_id ?? "") ? await textFor("session-start", client, input).catch(() => null) : null;

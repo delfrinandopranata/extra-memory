@@ -4,6 +4,7 @@ import { clinePlugin } from "../client/cline";
 import { codebuddyDir } from "../client/codebuddy";
 import { callsUs, cursorHooks, kiloPlugin, opencodePlugin } from "../client/common";
 import { gooseHooks } from "../client/goose";
+import { lettaMod } from "../client/letta";
 import { openclawLinked } from "../client/openclaw";
 import { openhandsHooks } from "../client/openhands";
 import { ompExtension, piExtension } from "../client/pi";
@@ -23,6 +24,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "interpreter", says: /^interpreter$/i, stored: always },
 	{ name: "kilo", says: /^kilo/i, stored: () => callsUs(kiloPlugin()) },
 	{ name: "kimi", says: /^kimi/i, stored: always },
+	{ name: "letta", says: /^letta/i, stored: () => callsUs(lettaMod()) },
 	{ name: "omp", says: /^omp\b/i, stored: () => callsUs(ompExtension()) },
 	{ name: "openclaw", says: /^openclaw/i, stored: openclawLinked },
 	{ name: "opencode", says: /^opencode/i, stored: () => callsUs(opencodePlugin()) },
