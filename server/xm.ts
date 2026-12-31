@@ -732,9 +732,7 @@ async function deleteProject(sql: Db, url: URL): Promise<Response> {
  * Removes the sessions whose last event is older than `before`, of one project or, with `*`, of all. Pinned sessions stay:
  * someone chose to keep them. So do lists, which have no age of their own.
  */
-async function deleteOld(sql: Db, url: URL): Promise<Response> {
-	const project = required(url, "project"), before = parseTime(required(url, "before"), "before")!, dry_run = dryRun(url);
-	const machine = optional(url.searchParams.get("machine"), "machine"), client = optional(url.searchParams.get("client"), "client");
+async function removeOld(sql: Db, { project = "*", before, machine = null, client = null, dry_run = false }: { project?: string; before: string; machine?: string | null; client?: string | null; dry_run?: boolean }) {
 	return sql.begin(async (tx) => {
 		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
 		const old: { session_id: string; pinned: boolean; events: number }[] = await tx`SELECT session_id, events, EXISTS (SELECT 1 FROM xm.settings WHERE key = 'pinned_sessions' AND value ? session_id) AS pinned
@@ -748,8 +746,32 @@ async function deleteOld(sql: Db, url: URL): Promise<Response> {
 			await tx`DELETE FROM xm.events WHERE session_id IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))`;
 			await tx`DELETE FROM xm.sessions WHERE session_id IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))`;
 		}
-		return json(200, { project: project === "*" ? null : project, before, sessions: gone.length, events: gone.reduce((n, s) => n + s.events, 0), pinned: old.length - gone.length, dry_run });
+		return { project: project === "*" ? null : project, before, sessions: gone.length, events: gone.reduce((n, s) => n + s.events, 0), pinned: old.length - gone.length, dry_run };
 	});
+}
+
+const deleteOld = async (sql: Db, url: URL): Promise<Response> => json(200, await removeOld(sql, { project: required(url, "project"), before: parseTime(required(url, "before"), "before")!, dry_run: dryRun(url),
+	machine: optional(url.searchParams.get("machine"), "machine"), client: optional(url.searchParams.get("client"), "client") }));
+
+async function keepDays(sql: Db): Promise<number | null> {
+	const [row] = await sql`SELECT value FROM xm.settings WHERE key = 'keep_days'`;
+	return typeof row?.value === "number" ? row.value : null;
+}
+
+/** Deletes what is older than the time that the owner chose to keep. Does nothing until they chose one. */
+export async function removeExpired(sql: Db, now = Date.now()) {
+	const days = await keepDays(sql);
+	return days === null ? null : removeOld(sql, { before: new Date(now - days * UNIT_MS.d).toISOString() });
+}
+
+/** GET: for how many days sessions are kept, or null for ever. POST: sets it, and deletes older ones now and from then on. */
+async function keep(sql: Db, request: Request): Promise<Response> {
+	if (request.method === "GET") return json(200, { days: await keepDays(sql) });
+	const { days } = await objectBody(request);
+	if (days !== null && !(Number.isInteger(days) && (days as number) >= 1 && (days as number) <= 36_500)) throw new BadRequest("days must be a whole number from 1 to 36500, or null to keep everything");
+	if (days === null) await sql`DELETE FROM xm.settings WHERE key = 'keep_days'`;
+	else await sql`INSERT INTO xm.settings (key, value) VALUES ('keep_days', ${JSON.stringify(days)}::text::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+	return json(200, { days, deleted: await removeExpired(sql) });
 }
 
 const REDACT_BATCH = 2000;
@@ -1192,6 +1214,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/projects/rename" && request.method === "POST") return renameProject(sql, await objectBody(request));
 	if (pathname === "/x/machines" && request.method === "GET") return machines(sql);
 	if (pathname === "/x/machines/rename" && request.method === "POST") return renameMachine(sql, await objectBody(request));
+	if (pathname === "/x/keep" && (request.method === "GET" || request.method === "POST")) return keep(sql, request);
 	if (pathname === "/x/compact" && request.method === "POST") return compact(sql);
 	if (pathname === "/x/export" && request.method === "GET") return transfer(sql, request, url);
 	if (pathname === "/x/import" && request.method === "POST") return transfer(sql, request, url);

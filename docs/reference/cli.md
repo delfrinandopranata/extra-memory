@@ -265,6 +265,22 @@ folder.
 | `--dry-run` | With `rename`: say what would change, and change nothing |
 | `-f`, `--force` | With `rename`: do not ask when the new name has work already. Needed then when there is no terminal |
 
+## keep
+
+`extra-memory keep` says for how long sessions are kept. Everything is, until you choose a time.
+
+`extra-memory keep 365d` deletes the sessions of every project that had no work in the last 365 days, and from then on each
+session 365 days after its last work. It shows how many there are now, and asks first. A time is a number of days (`365d`), weeks (`52w`) or years
+(`2y`). [Pinned](#pin) sessions and to-do lists stay. `extra-memory keep forever` stops it. What was deleted does not come back.
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | Say what would be deleted, and change nothing |
+| `-f`, `--force` | Do not ask |
+
+The setting is not in backups or exports, so a memory that is restored keeps everything until you choose again. Older chats that you
+[`import`](#import) while a time is set are deleted within the hour.
+
 ## compact
 
 `extra-memory compact` gives the disk space of [deleted](#delete) sessions back. New work takes that space by itself, so this only

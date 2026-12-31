@@ -6,7 +6,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { connect, openBuiltIn, type Db } from "./db";
 import { dailyBackup } from "./transfer";
-import { handleXm, migrateXm } from "./xm";
+import { handleXm, migrateXm, removeExpired } from "./xm";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
 const json = (status: number, body: unknown) => Response.json(body, { status });
@@ -31,6 +31,9 @@ export function listen(sql: Db, token: string, hostname: string, port: number) {
 	});
 }
 
+const HOUR = 3_600_000;
+const expire = (sql: Db) => removeExpired(sql).then((d) => { if (d?.sessions) console.log(`deleted ${d.sessions} sessions without work since ${d.before}`); }, (error) => console.error("deleting old sessions failed:", error));
+
 /** Runs until it is stopped. */
 export async function serveBuiltIn({ dir, backups, keep, passwordFile, token, port, started }: { dir: string; backups: string; keep: number; passwordFile?: string; token: string; port: number; started?: () => Promise<void> }): Promise<void> {
 	const sql = await openBuiltIn(dir);
@@ -39,8 +42,9 @@ export async function serveBuiltIn({ dir, backups, keep, passwordFile, token, po
 	console.log(`extra-memory listens on http://127.0.0.1:${port}, with its data in ${dir}`);
 	await started?.();
 	const backup = () => dailyBackup(sql, backups, Date.now(), keep, passwordFile).then((file) => file && console.log(`backup: ${file}`), (error) => console.error("backup failed:", error));
-	let running = backup();
-	const timer = setInterval(() => { running = backup(); }, 3_600_000);
+	const hourly = async () => { await backup(); await expire(sql); };
+	let running = hourly();
+	const timer = setInterval(() => { running = hourly(); }, HOUR);
 	const { promise, resolve } = Promise.withResolvers<void>();
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => resolve());
 	await promise;
@@ -60,4 +64,6 @@ if (import.meta.main) {
 	await migrateXm(sql);
 	listen(sql, env("XM_TOKEN"), "0.0.0.0", Number(process.env.XM_PORT ?? 8082));
 	console.log("extra-memory API listening");
+	await expire(sql);
+	setInterval(() => expire(sql), HOUR);
 }

@@ -35,6 +35,8 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `POST /x/pins` | `id`, or its first 4 or more characters when only one session fits, `pinned` (default true): false takes the pin off | `session_id`, `project` and `pinned` |
 | `GET /x/restored` | None | `restored`: null, or the `id` of the last restore and `since`, from when on clients send their sessions again |
 | `POST /x/projects/sort` | `after` | Moves stored work to the project of its folder: `scanned`, `events` and `sessions` moved, and `next` |
+| `GET /x/keep` | | `days`: how long after its last work a session is deleted, or null when everything is kept |
+| `POST /x/keep` | `days` (1 to 36,500, or null) | `days`, and `deleted`: what was deleted at once, as for `DELETE /x/sessions`. From then on it happens every hour |
 | `POST /x/compact` | | `bytes_before` and `bytes_after`, the size of the database. Other requests wait until it is done |
 | `GET /x/machines` | | `machines`, the latest work first: `machine`, `sessions` and `last_ts` |
 | `POST /x/machines/rename` | `machine`, `to`, `dry_run` (default false) | `sessions`, `events` and `list_entries` that got the name `to`, or would. `merged` says if that name had work already |
