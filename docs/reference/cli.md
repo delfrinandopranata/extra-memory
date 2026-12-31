@@ -190,6 +190,20 @@ Work that arrives more than an hour after it was done, such as from a machine th
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `-n`, `--limit <n>` | How many past events to begin with, 0 to 100, default 10 |
 
+## prompts
+
+`extra-memory prompts` lists what was asked more than once, the most often first. What you ask again and again may belong in the
+instructions of your AI tool, such as `AGENTS.md`, or in a command of its own. Capitals, spaces and the punctuation at the end make no difference.
+`extra-memory prompts release` lists only those with that word, and [`extra-memory show <event>`](#show) prints one in full.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project together with `'*'` |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `sessions` |
+| `-n`, `--limit <n>` | 1 to 100 prompts, default 20 |
+
 ## links
 
 `extra-memory links` lists the web addresses in past prompts, replies and tool calls, the latest first and each once.
