@@ -1,0 +1,35 @@
+/** Which AI tool runs this MCP server, from the name that it gives in `initialize`, and whether its sessions are stored without the model's help. */
+import { join } from "node:path";
+import { clinePlugin } from "../client/cline";
+import { codebuddyDir } from "../client/codebuddy";
+import { callsUs, cursorHooks, kiloPlugin, opencodePlugin } from "../client/common";
+import { openclawLinked } from "../client/openclaw";
+import { piExtension } from "../client/pi";
+
+const always = () => true;
+/** Tools stored from their session files or by hooks. One that only a plugin of ours stores counts when the plugin is there. */
+const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
+	{ name: "claude-code", says: /^claude-code/i, stored: always },
+	{ name: "cline", says: /^(@cline\/|cline)/i, stored: () => callsUs(clinePlugin()) },
+	{ name: "codex", says: /^codex/i, stored: always },
+	{ name: "copilot", says: /^(github-)?copilot/i, stored: always },
+	{ name: "crush", says: /^crush/i, stored: always },
+	{ name: "cursor", says: /^cursor/i, stored: () => callsUs(cursorHooks()) },
+	{ name: "droid", says: /^factory-cli/i, stored: always },
+	{ name: "gemini", says: /^gemini/i, stored: always },
+	{ name: "kilo", says: /^kilo/i, stored: () => callsUs(kiloPlugin()) },
+	{ name: "kimi", says: /^kimi/i, stored: always },
+	{ name: "openclaw", says: /^openclaw/i, stored: openclawLinked },
+	{ name: "opencode", says: /^opencode/i, stored: () => callsUs(opencodePlugin()) },
+	{ name: "pi", says: /^pi$/i, stored: () => callsUs(piExtension()) },
+	{ name: "qwen", says: /^qwen/i, stored: always },
+	{ name: "vibe", says: /^mistral(ai)?-vibe/i, stored: always },
+	{ name: "zed", says: /^zed/i, stored: always },
+];
+
+export function toolOf(client: string): { name: string; stored: boolean } {
+	// CodeBuddy Code gives the name under which the server is registered, so ours, instead of its own.
+	if (client === "extra-memory" && callsUs(join(codebuddyDir(), "settings.json"))) return { name: "codebuddy", stored: true };
+	const tool = TOOLS.find(({ says }) => says.test(client));
+	return tool ? { name: tool.name, stored: tool.stored() } : { name: client, stored: false };
+}

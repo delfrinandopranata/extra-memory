@@ -6,6 +6,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.71.0
+
+### Fixed
+
+- Cline, CodeBuddy Code, Factory droid, Kilo Code, Kimi Code, Mistral Vibe, OpenClaw, Pi and Qwen Code are no longer asked to
+  store a session with `remember` when extra-memory already stores it, which left a second copy in memory.
+- A note stored with `remember` carries the name that the tool's sessions have, such as `codex` instead of
+  `codex-mcp-client`, so `--client` finds both.
+
 ## 2.70.0
 
 ### Added

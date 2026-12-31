@@ -65,7 +65,7 @@ test("remember stores a request and what came of it, labelled with the client", 
 	const config = { url: `http://127.0.0.1:${store.port}`, token: "t" };
 	await handle(config, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "remember", arguments: { text: "Use port 8082", project: "p" } } });
 	await store.stop(true);
-	expect(seen[1].events).toMatchObject([{ kind: "prompt", text: "Remember: Use port 8082", project: "p", client: "Cursor", account: null }, { kind: "reply", text: "Use port 8082" }]);
+	expect(seen[1].events).toMatchObject([{ kind: "prompt", text: "Remember: Use port 8082", project: "p", client: "cursor", account: null }, { kind: "reply", text: "Use port 8082" }]);
 	expect(seen[1].events[0].session_id).not.toBe(seen[0].events[0].session_id);
 	expect((await rpc("tools/call", { name: "remember", arguments: {} })).isError).toBe(true);
 	const hidden = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json({ inserted: 0, private: 2 }) });
