@@ -5,7 +5,7 @@ import type { XmEvent } from "../client/events";
 import { validEvent } from "../server/event";
 import { passwordFrom } from "../server/encrypt";
 import { type Counts, isSetting, type Page, type Part, readExport, writeExport } from "../server/transfer";
-import { isChatExport, readChats, type Source } from "./chats";
+import { APPS, isChatExport, readChats, type Source } from "./chats";
 import { OldMemoryError, UsageError } from "./usage";
 
 /** A problem with the file itself, not with the API. */
@@ -55,7 +55,7 @@ export async function exportProject(config: ClientConfig, project: string, file:
 
 const BATCH = 1000;
 
-/** The chats of ChatGPT or Claude. Like a memory file, it is read to its end before anything is sent. */
+/** The chats of an AI app. Like a memory file, it is read to its end before anything is sent. */
 async function importChats(config: ClientConfig, file: string, project: string | undefined, dryRun: boolean) {
 	const sources = new Set<Source>();
 	let conversations = 0, events = 0, added = 0, sent = false;
@@ -87,7 +87,7 @@ export async function importFrom(config: ClientConfig, file: string, passwordFil
 	if (!existsSync(file)) throw new FileError(`There is no file ${file}`);
 	if (project !== undefined && (!project.trim() || project.trim() === "*")) throw new UsageError("--project must name one project");
 	if (await isChatExport(file)) return importChats(config, file, project?.trim(), dryRun);
-	if (project !== undefined) throw new UsageError("--project only applies to the chats of ChatGPT and Claude: a memory file names its projects itself");
+	if (project !== undefined) throw new UsageError(`--project only applies to the chats of ${APPS}: a memory file names its projects itself`);
 	if (passwordFile) await passwordOf(passwordFile);
 	const read: Counts = { deleted: 0, lists: 0, events: 0 }, added: Counts = { ...read };
 	const holds: Counts = { ...read };
