@@ -57,6 +57,8 @@ test("each tool gets the output it can read", () => {
 	expect(output("codex", "prompt", "UserPromptSubmit", "x")).toBe("x");
 	expect(output("kimi", "stop", "Stop", null)).toBeNull();
 	expect(JSON.parse(output("kimi", "session-start", "SessionStart", "x")!).hookSpecificOutput).toEqual({ hookEventName: "SessionStart", additionalContext: "x" });
+	expect(output("vibe", "prompt", "pre_agent", null)).toBeNull();
+	expect(JSON.parse(output("vibe", "prompt", "pre_agent", "x")!)).toEqual({ hook_specific_output: { additional_context: "x" } });
 	expect(output("gemini", "prompt", "BeforeAgent", null)).toBe("{}");
 	expect(JSON.parse(output("gemini", "prompt", "BeforeAgent", "x")!).hookSpecificOutput).toEqual({ hookEventName: "BeforeAgent", additionalContext: "x" });
 });

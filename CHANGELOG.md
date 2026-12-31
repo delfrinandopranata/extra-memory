@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.57.0
+
+### Added
+
+- [Mistral Vibe](docs/reference/supported-tools.md) is supported: `extra-memory install vibe` adds its hooks and the MCP server.
+  Its sessions, with their tool calls, are stored, also those from before the install, its prompts get past work, and
+  `extra-memory resume` opens a session again.
+
 ## 2.56.0
 
 ### Added

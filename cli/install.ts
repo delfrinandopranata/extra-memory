@@ -8,6 +8,7 @@ import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
 import { piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
+import { vibeDir } from "../client/vibe";
 
 const REPO = resolve(import.meta.dir, "..");
 const BUN = process.execPath;
@@ -39,7 +40,9 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codex" | "copilot" | "cursor" | "gemini" | "kimi" | "qwen"; timeout: number; flat?: boolean; /** Kept in a TOML file, with one [[hooks]] table each. */ toml?: boolean }
+export interface HookSet { hooks: Hooks; client?: "codex" | "copilot" | "cursor" | "gemini" | "kimi" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+
+type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
 const hookCommand = (repo: string, mode: Mode, client: HookSet["client"], home?: string) =>
 	`${shellPath(join(repo, "client", "hook.ts"), home)} ${mode}${client ? ` --client ${client}` : ""}`;
@@ -190,7 +193,9 @@ const codexConfig = (dryRun: boolean) => editFile(join(codexDir(), "config.toml"
 	return { text: existsSync(file) ? text : null, next };
 });
 
-interface TomlHook { event?: unknown; command?: unknown }
+/** Kimi Code calls the event `event`, and Mistral Vibe `type`. */
+interface TomlHook { event?: unknown; type?: unknown; command?: unknown; [key: string]: unknown }
+const eventOf = (hook: TomlHook) => hook.event ?? hook.type;
 
 function tomlHooks(text: string, file: string): TomlHook[] {
 	let hooks: unknown;
@@ -200,18 +205,19 @@ function tomlHooks(text: string, file: string): TomlHook[] {
 }
 
 /** A TOML file with each hook registered once. Only our lines are added or changed, so that comments stay. */
-export function withTomlHooks(text: string, file: string, set: HookSet, bun: string, repo: string, home = homedir()): string {
-	const before = tomlHooks(text, file);
+export function withTomlHooks(text: string, file: string, set: TomlHookSet, bun: string, repo: string, home = homedir()): string {
+	const before = tomlHooks(text, file), { toml } = set;
 	const wanted: TomlHook[] = structuredClone(before);
 	const unsafe = () => new Error(`The hooks in ${file} could not be changed safely. Remove those of ${NAME} by hand, then run this again. Nothing was changed`);
 	let next = text;
 	for (const [event, mode] of Object.entries(set.hooks)) {
 		const command = `${shellPath(bun, home)} ${hookCommand(repo, mode, set.client, home)}`;
-		const ours = wanted.filter((h) => h.event === event && typeof h.command === "string" && (h.command === command || hookPattern(mode).test(h.command)));
+		const ours = wanted.filter((h) => eventOf(h) === event && typeof h.command === "string" && (h.command === command || hookPattern(mode).test(h.command)));
 		if (ours.length === 0) {
+			const table = toml(event, command, mode);
 			// A new table can always go at the end of a TOML file. A JSON string is valid TOML.
-			next = `${next}${next && !next.endsWith("\n") ? "\n" : ""}${next ? "\n" : ""}[[hooks]]\nevent = ${JSON.stringify(event)}\ncommand = ${JSON.stringify(command)}\ntimeout = ${set.timeout}\n`;
-			wanted.push({ event, command, timeout: set.timeout } as TomlHook);
+			next = `${next}${next && !next.endsWith("\n") ? "\n" : ""}${next ? "\n" : ""}[[hooks]]\n${Object.entries(table).map(([key, value]) => `${key} = ${JSON.stringify(value)}\n`).join("")}`;
+			wanted.push(table);
 		} else {
 			if (ours.length > 1) throw unsafe(); // two copies would store and recall everything twice
 			next = next.replace(JSON.stringify(ours[0].command), () => JSON.stringify(command));
@@ -225,7 +231,7 @@ export function withTomlHooks(text: string, file: string, set: HookSet, bun: str
 	return next;
 }
 
-const installTomlHooks = (set: HookSet & { file: () => string }, dryRun: boolean) => editFile(set.file(), dryRun, async (file) => {
+const installTomlHooks = (set: TomlHookSet & { file: () => string }, dryRun: boolean) => editFile(set.file(), dryRun, async (file) => {
 	const text = await readText(file);
 	return { text, next: withTomlHooks(text ?? "", file, set, BUN, REPO) };
 });
@@ -268,7 +274,12 @@ const geminiHooks = { hooks: GEMINI_HOOKS, client: "gemini" as const, timeout: 5
 /** Newer versions count in seconds, but read 1000 and more as the milliseconds of older ones. */
 const qwenHooks = { hooks: CLAUDE_HOOKS, client: "qwen" as const, timeout: 5000, file: () => join(qwenDir(), "settings.json") };
 /** Not ~/.kimi, which belongs to the older kimi-cli. */
-const kimiHooks = { hooks: CLAUDE_HOOKS, client: "kimi" as const, timeout: 5, toml: true, file: () => join(kimiDir(), "config.toml") };
+const kimiHooks = { hooks: CLAUDE_HOOKS, client: "kimi" as const, timeout: 5, toml: (event: string, command: string) => ({ event, command, timeout: 5 }), file: () => join(kimiDir(), "config.toml") };
+/** Vibe saves an answer after its post_agent hooks, so storing waits for the notice that the turn is over. A subagent gets no memories. */
+const VIBE_HOOKS: Hooks = { session_start: "session-start", pre_agent: "prompt", notification: "stop" };
+const VIBE_MATCH: Partial<Record<Mode, string>> = { prompt: "main", stop: "turn_*" };
+const vibeHooks = { hooks: VIBE_HOOKS, client: "vibe" as const, timeout: 5, file: () => join(vibeDir(), "hooks.toml"),
+	toml: (type: string, command: string, mode: Mode) => ({ name: `${NAME}-${mode}`, type, ...(VIBE_MATCH[mode] ? { match: VIBE_MATCH[mode] } : {}), command, timeout: 5 }) };
 
 const cursorHookSet = { hooks: CURSOR_HOOKS, client: "cursor" as const, timeout: 5, flat: true, file: cursorHooks };
 const copilotHooks = { hooks: CLAUDE_HOOKS, client: "copilot" as const, timeout: 5, file: () => join(copilotDir(), "hooks", `${NAME}.json`) };
@@ -317,6 +328,14 @@ export const CLIENTS: Record<string, Client> = {
 		hooks: kimiHooks,
 		install: async (dryRun) => [...await installTomlHooks(kimiHooks, dryRun),
 			...await editJson(join(kimiDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
+	},
+	vibe: {
+		label: "Mistral Vibe",
+		found: () => existsSync(vibeDir()),
+		hooks: vibeHooks,
+		install: async (dryRun) => [...await installTomlHooks(vibeHooks, dryRun),
+			...await byCommand(dryRun, "vibe", [OLD_NAME, NAME].map((name) => ["mcp", "remove", name]),
+				["mcp", "add", NAME, "--transport", "stdio", "--command", BUN, "--arg", SERVER])],
 	},
 	pi: {
 		label: "Pi",
@@ -380,7 +399,7 @@ async function commandsOf(hooks: HookSet & { file: () => string }): Promise<(eve
 	const file = hooks.file();
 	if (hooks.toml) {
 		const all = tomlHooks(await readText(file) ?? "", file);
-		return (event) => all.filter((h) => h.event === event).map((h) => h.command);
+		return (event) => all.filter((h) => eventOf(h) === event).map((h) => h.command);
 	}
 	const { settings } = await readJson(file);
 	return (event) => { const groups = settings.hooks?.[event]; return (Array.isArray(groups) ? groups : []).flatMap(hooksOf).map((h) => h.command); };

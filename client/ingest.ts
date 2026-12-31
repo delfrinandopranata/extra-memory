@@ -1,6 +1,6 @@
 /**
  * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions), Copilot CLI
- * (~/.copilot/session-state), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions) and Pi (~/.pi/agent/sessions) and the threads of Zed into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * (~/.copilot/session-state), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
  * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
  *
  * Usage: bun client/ingest.ts --help
@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 import { readdir, rename, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { codexEvents, codexMeta, codexSessions, isCodexFile } from "./codex";
 import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./common";
@@ -18,11 +18,14 @@ import { isKimiFile, kimiEvents, kimiMeta, kimiSessions } from "./kimi";
 import { sendOutbox } from "./outbox";
 import { isPiFile, piEvents, piMeta, piSessions } from "./pi";
 import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
+import { isVibeSession, vibeChanged, vibeEvents, vibeSessions } from "./vibe";
 import { QUIET_MS, zedEvents, zedRows, zedThreads } from "./zed";
 
 const PROJECTS = join(homedir(), ".claude", "projects");
 const STATE_FILE = join(STATE_DIR, "ingest-state.json");
 const CHUNK_BYTES = 32 * 1024 * 1024;
+/** Two parts of an answer can be written out of order. */
+const VIBE_OVERLAP_MS = 10 * 60_000;
 
 type Block = { type?: string; text?: string; name?: string; input?: unknown };
 interface Line {
@@ -164,6 +167,16 @@ export async function ingestZed(config: ClientConfig, state: State, since: numbe
 	return sent;
 }
 
+/** Sends what is new in one session of Mistral Vibe. The state keeps the newest change that is stored and the time of its files. */
+export async function ingestVibe(config: ClientConfig, dir: string, state: State, own = false): Promise<number> {
+	const key = `vibe:${basename(dir)}`, changed = await vibeChanged(dir);
+	if (changed === null || state[key]?.size === changed) return 0;
+	const { events, newest } = await vibeEvents(dir, (state[key]?.offset ?? 0) - VIBE_OVERLAP_MS);
+	const sent = await sendEvents(config, events, own);
+	state[key] = { offset: Math.max(newest, state[key]?.offset ?? 0), size: changed };
+	return sent;
+}
+
 /**
  * A memory that was restored from a backup misses what this machine sent after it, although the state says it was sent. So the state
  * starts again, once for each restore, and the next passes go back to `since`. The mark is part of the state: an older
@@ -200,7 +213,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Qwen Code, Kimi Code, Pi and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Qwen Code, Kimi Code, Pi, Mistral Vibe and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -227,7 +240,7 @@ export function parseIngestArgs(argv: string[]): IngestArgs {
 		help: { type: "boolean", short: "h", default: false } } });
 	const days = values["since-days"] === undefined ? null : Number(values["since-days"]);
 	if (days !== null && !(days > 0)) throw new Error("--since-days needs a number of days above 0");
-	const wrong = files.find((f) => !f.endsWith(".jsonl"));
+	const wrong = files.find((f) => !f.endsWith(".jsonl") && !isVibeSession(f));
 	if (wrong !== undefined) throw new Error(`not a transcript (.jsonl): ${wrong}`);
 	if (!values.help && files.length === 0 && !values.all && !values.recent && !values.outbox && days === null) throw new Error("nothing to ingest: give files, --since-days, --recent, --outbox or --all");
 	return { files, own: values.own, all: values.all, recent: values.recent, days, account: values.account ?? null, outbox: values.outbox, help: values.help };
@@ -248,6 +261,7 @@ async function sinceOf({ all, recent, days }: IngestArgs): Promise<number | null
 async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): AsyncGenerator<{ path: string; own: boolean }> {
 	for (const path of files) yield { path, own };
 	if (sinceMs === null) return;
+	for await (const path of vibeSessions(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for (const dir of [PROJECTS, codexSessions(), copilotSessions(), qwenSessions(), kimiSessions(), piSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
 }
 
@@ -278,7 +292,7 @@ if (import.meta.main) {
 	}
 	for await (const { path, own } of targetsOf(args, sinceMs)) {
 		try {
-			total += await ingestFile(config, path, state, own, own ? account : null);
+			total += isVibeSession(path) ? await ingestVibe(config, path, state, own) : await ingestFile(config, path, state, own, own ? account : null);
 			count++;
 			if (count % 200 === 0) { await saveState(state); console.log(`${count} files, ${total} events`); }
 		} catch (error) {
