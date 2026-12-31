@@ -35,8 +35,8 @@ beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Kilo Code, Kimi Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, opencode, OpenHands CLI, Pi,
-Qwen Code and Zed ran against a stand-in for their model.
+Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Kilo Code, Kimi Code, Mistral Vibe, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
+Qwen Code and Zed ran against a stand-in for their model. Open Interpreter was not run itself: Codex CLI ran in its folder.
 
 | Tool | Version | Tested | Not tested |
 |---|---|---|---|
