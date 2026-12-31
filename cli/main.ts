@@ -12,6 +12,7 @@ import { browse } from "./browse";
 import { completion } from "./completion";
 import { demo } from "./demo";
 import { doctor } from "./doctor";
+import { changedLine } from "../client/hook";
 import { machines } from "./machines";
 import { changedFiles, fileHistory } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
@@ -333,12 +334,15 @@ export const COMMANDS: Record<string, Command> = {
 		args: [0, 0],
 		async run(config, _args, values) {
 			const limit = limitOf(values, 8, 30);
-			const data = await api<{ project: string; /** Missing from an API before 2.36.0. */ pinned?: Session[]; sessions: Session[]; work_state: List[] }>(config, `/x/context?${queryOf({ ...projectIn(values), limit })}`, { timeoutMs: TIMEOUT_MS });
+			const data = await api<{ project: string; /** Missing from an API before 2.36.0. */ pinned?: Session[]; sessions: (Session & { files?: string[]; files_changed?: number })[]; work_state: List[] }>(config, `/x/context?${queryOf({ ...projectIn(values), limit })}`, { timeoutMs: TIMEOUT_MS });
 			const { project } = data;
 			if (data.sessions.length === 0 && data.work_state.length === 0) return { data, text: `Nothing stored for project ${project} yet.` };
 			const pinned = (data.pinned ?? []).map((s) => `${time(s.last_ts)}  ${where(s)}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`);
 			const lines = [...(pinned.length > 0 ? ["Pinned", ...pinned, ""] : []), `Recent sessions in ${project} (UTC)`,
-				...data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`)];
+				...data.sessions.map((s) => {
+					const changed = changedLine(s.files, s.files_changed);
+					return `${time(s.last_ts)}  ${where(s)}  ${oneLine(s.first_prompt, 160)}${changed ? `\n  ${changed}` : ""}\n  session ${s.session_id}`;
+				})];
 			if (data.work_state.length > 0) lines.push("", "Open lists", ...renderLists(data.work_state));
 			return { data, text: lines.join("\n") };
 		},

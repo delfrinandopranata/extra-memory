@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { renderContext } from "./hook";
+import { changedLine, renderContext } from "./hook";
 
 const session = (id: string, over = {}) => ({ session_id: id, machine: "mac", account: null, client: "codex", last_ts: "2026-12-01T10:00:00Z", first_prompt: `ask ${id}`, last_reply: `answer ${id}`, ...over });
 const context = (pinned: ReturnType<typeof session>[] | undefined, sessions = [session("a"), session("b")]) => renderContext({ project: "shop", pinned, sessions, work_state: [] });
@@ -15,4 +15,11 @@ test("many long pins leave room, and the rest is counted", () => {
 	expect(text).toContain("- … 16 more (context)");
 	expect(text.length).toBeLessThan(4000);
 	expect(text).toContain("ask a");
+});
+test("a recent session names the files it changed, as many as fit in a short line", () => {
+	expect(context(undefined, [session("a", { files: ["src/a.ts", "b.ts"], files_changed: 12 }), session("b")])).toContain("  last reply: answer a\n  changed: src/a.ts, b.ts and 10 more\n- 2026-12-01 10:00 [mac · codex] ask b\n  last reply: answer b\n\n");
+	expect(changedLine(["x".repeat(100), "y".repeat(100)], 2)).toBe(`changed: ${"x".repeat(100)} and 1 more`);
+	expect(changedLine(["x".repeat(200)], 1)).toBe("changed 1 file");
+	expect(changedLine([], 0)).toBeNull();
+	expect(changedLine()).toBeNull();
 });

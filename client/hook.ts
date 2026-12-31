@@ -19,7 +19,9 @@ interface ContextReply {
 	project: string;
 	/** Missing from an API before 2.36.0. */
 	pinned?: { session_id: string; client?: string | null; last_ts: string; first_prompt: string | null; last_reply: string | null }[];
-	sessions: { session_id: string; machine: string; account: string | null; client?: string | null; last_ts: string; first_prompt: string | null; last_reply: string | null }[];
+	sessions: { session_id: string; machine: string; account: string | null; client?: string | null; last_ts: string; first_prompt: string | null; last_reply: string | null;
+		/** Missing from an API before 2.52.0. */
+		files_changed?: number; files?: string[] }[];
 	work_state: { list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }[];
 }
 
@@ -30,6 +32,19 @@ const MAX_CONTEXT = 9000, MAX_CONTEXT_CODEX = 7000;
 const MAX_ITEMS = 6;
 /** Pins must leave room for the recent sessions and the lists. */
 const MAX_PINNED = 3000, MAX_PIN = 600;
+
+/** As many whole paths as fit in a short line. Long ones would crowd out the sessions and lists. */
+const MAX_FILES = 120;
+export function changedLine(files: string[] = [], total = files.length): string | null {
+	const shown: string[] = [];
+	for (const file of files.map((f) => f.replace(/\s+/g, " "))) {
+		if ([...shown, file].join(", ").length > MAX_FILES) break;
+		shown.push(file);
+	}
+	if (total === 0) return null;
+	if (shown.length === 0) return `changed ${total} file${total === 1 ? "" : "s"}`;
+	return `changed: ${shown.join(", ")}${total > shown.length ? ` and ${total - shown.length} more` : ""}`;
+}
 
 function renderPins(pinned: NonNullable<ContextReply["pinned"]>): string[] {
 	const lines: string[] = [];
@@ -53,6 +68,8 @@ export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 		const who = [s.machine, s.client, s.account?.split("@")[0]].filter(Boolean).join(" · ");
 		head.push(`- ${s.last_ts.slice(0, 16).replace("T", " ")} [${who}] ${oneLine(s.first_prompt, 160)}`);
 		if (s.last_reply) head.push(`  last reply: ${oneLine(s.last_reply, 240)}`);
+		const changed = changedLine(s.files, s.files_changed);
+		if (changed) head.push(`  ${changed}`);
 	}
 	const tail = ["", "Search past work with the extra-memory tools: search, then session for one session."];
 	let size = [...head, ...tail].join("\n").length;

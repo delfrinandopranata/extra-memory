@@ -254,7 +254,7 @@ partly in this one: these stay.
 
 ## context
 
-`extra-memory context` shows a project's [pinned](#pin) sessions, recent sessions and open lists.
+`extra-memory context` shows a project's [pinned](#pin) sessions, recent sessions with the [files](#files) they changed, and open lists.
 
 | Flag | Meaning |
 |---|---|
