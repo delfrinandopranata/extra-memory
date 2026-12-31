@@ -373,6 +373,11 @@ database works. When the memory of this machine stopped with an error, it says w
 missing hooks of an AI tool, sessions that wait to be stored or an outdated memory API. On the machine that runs the memory it also shows the newest
 backup, and reports a problem when there is none or it is 2 days old or more.
 
+| Flag | Meaning |
+|---|---|
+| `--fix` | Repair what can be repaired from here, then check again. Missing hooks are added with `install`. Sessions that wait are stored, and so are all past sessions when none from this machine is stored yet. It does not update, restore or make a backup |
+| `--dry-run` | With `--fix`: say what would be done, and change nothing |
+
 ## Scripts
 
 Each one except `encrypt.ts` prints its usage with `--help`.
