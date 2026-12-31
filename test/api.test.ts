@@ -339,6 +339,23 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await remove(`/x/project?project=${gone}-never`)).status).toBe(404);
 	});
 
+	test("a machine can be renamed, also to one that has work", async () => {
+		const [old, now, other] = [`old-${run}`, `now-${run}`, `other-${run}`], mine = `${project}-machines`;
+		await call("/x/ingest", { events: [event(8201, { project: mine, session_id: `m1-${run}`, machine: old }), event(8202, { project: mine, session_id: `m2-${run}`, machine: other })] });
+		await call("/x/work-state", { project: mine, list: "l", machine: old, fields: { task: "t" } });
+		const rename = (machine: string, to: string, more = {}) => call("/x/machines/rename", { machine, to, ...more });
+		const names = async () => (await call("/x/machines")).body.machines.map((m: any) => m.machine).filter((m: string) => m.endsWith(run)).sort();
+		const counts = { machine: old, to: now, sessions: 1, events: 1, list_entries: 1, merged: false };
+		expect((await rename(old, now, { dry_run: true })).body).toEqual({ ...counts, dry_run: true });
+		expect(await names()).toEqual([old, other].sort());
+		expect((await rename(old, now)).body).toEqual({ ...counts, dry_run: false });
+		expect((await rename(other, now)).body).toMatchObject({ merged: true, sessions: 1 });
+		expect(await names()).toEqual([now]);
+		expect((await call(`/x/sessions?project=${mine}&machine=${now}`)).body.sessions).toHaveLength(2);
+		expect((await rename(old, now)).status).toBe(404);
+		for (const [from, to] of [["", now], [now, ""], [now, now]] as const) expect((await rename(from, to)).status).toBe(400);
+	});
+
 	test("old sessions are deleted by their last event, except pinned ones, and do not come back", async () => {
 		const mine = `${project}-old-ones`, of = (n: number, session: string, ts: string, over = {}) => event(8100 + n, { project: mine, session_id: `${session}-${run}`, ts, ...over });
 		const events = [of(1, "old", "2025-01-01T00:00:00Z"), of(2, "old", "2025-01-02T00:00:00Z"), of(3, "went-on", "2025-01-01T00:00:00Z"), of(4, "went-on", "2026-06-01T00:00:00Z"),

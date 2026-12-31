@@ -32,6 +32,8 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `POST /x/pins` | `id`, or its first 4 or more characters when only one session fits, `pinned` (default true): false takes the pin off | `session_id`, `project` and `pinned` |
 | `GET /x/restored` | None | `restored`: null, or the `id` of the last restore and `since`, from when on clients send their sessions again |
 | `POST /x/projects/sort` | `after` | Moves stored work to the project of its folder: `scanned`, `events` and `sessions` moved, and `next` |
+| `GET /x/machines` | | `machines`, the latest work first: `machine`, `sessions` and `last_ts` |
+| `POST /x/machines/rename` | `machine`, `to`, `dry_run` (default false) | `sessions`, `events` and `list_entries` that got the name `to`, or would. `merged` says if that name had work already |
 | `POST /x/projects/rename` | `project`, `to`, `dry_run` (default false) | `sessions`, `events` and `list_entries` that got the name `to`, or would. `merged` says if that name had work already |
 | `GET /x/context` | `project`, `limit` (1 to 30, default 8) | `pinned`, `sessions` and `work_state` |
 | `GET /x/work-state` | `project`, or `*` for every one, `list`, `include_closed=true` | `lists`. With `*`, each has its `project` |
