@@ -67,6 +67,15 @@ const TOOLS = [
 		} },
 	},
 	{
+		name: "commands",
+		description: "Which shell commands were run, latest first, each once with its number of runs. Use it to find how something was built, tested, deployed or fixed before.",
+		inputSchema: { type: "object", properties: {
+			query: { ...str, description: "Words or parts of words that must all be in the command" },
+			project: PROJECT, session: { ...str, description: "Only this session, in any project. The start of its id is enough" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
+			limit: { type: "number", description: "1-100, default 20" },
+		} },
+	},
+	{
 		name: "stats",
 		description: "How much work is stored since a time (default 7d): sessions and events per project, machine and AI tool, and the most used tool calls.",
 		inputSchema: { type: "object", properties: { project: { ...str, description: "Defaults to every project" }, since: SINCE } },
@@ -161,6 +170,10 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 		case "files": {
 			const { session, machine, client, since, until, limit } = args;
 			return api(config, `/x/files?${queryOf({ session, ...(session ? {} : projectFilter(args)), machine, client, since, until, limit })}`);
+		}
+		case "commands": {
+			const { query, session, machine, client, since, until, limit } = args;
+			return api(config, `/x/commands?${queryOf({ query, session, ...(session ? {} : projectFilter(args)), machine, client, since, until, limit })}`);
 		}
 		case "stats":
 			return api(config, `/x/stats?${queryOf({ project: args.project === "*" ? undefined : args.project, since: args.since })}`);

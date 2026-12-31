@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { changedFiles, fileHistory, pathInRepository } from "./history";
+import { changedFiles, fileHistory, pathInRepository, ranCommands } from "./history";
 
 let home: string;
 beforeAll(async () => {
@@ -53,5 +53,19 @@ test("lists the changed files, with their project only when there can be several
 		expect(await text()).toBe("2026-01-01 10:20  src/a.ts  2 changes");
 		answer = { project: null, session: "s1", total: 0, truncated: false, files: [] };
 		expect(await text()).toBe("No file was changed in session s1.");
+	} finally { server.stop(true); }
+});
+
+test("lists the commands, with only the first line of a long one", async () => {
+	const ran = { command: "bun test", project: "shop", runs: 2, sessions: 1, last_ts: "2026-01-01T10:20:00Z", machine: "mac", session_id: "s1", event: "e1" };
+	let answer: object = { project: "shop", session: null, total: 30, truncated: true, commands: [ran, { ...ran, command: "cat <<E\na\nE", runs: 1 }] };
+	const queries: string[] = [];
+	const server = Bun.serve({ port: 0, fetch(req) { queries.push(new URL(req.url).search); return Response.json(answer); } });
+	const text = async (words: string[] = []) => (await ranCommands({ url: `http://127.0.0.1:${server.port}`, token: "x" }, words, { client: undefined })).text;
+	try {
+		expect(await text()).toBe("2026-01-01 10:20  2 runs  bun test\n  event e1\n2026-01-01 10:20  1 run  cat <<E  (2 more lines)\n  event e1\n2 of 30 commands. Show more with --limit, up to 100.\nOnly the newest 5,000 runs were counted. Use --until to see older ones.");
+		answer = { project: null, session: null, total: 0, truncated: false, commands: [] };
+		expect(await text(["docker", "build"])).toBe('No command with "docker build" was run in any project.');
+		expect(queries).toEqual(["", "?query=docker+build"]);
 	} finally { server.stop(true); }
 });

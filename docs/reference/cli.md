@@ -145,6 +145,21 @@ Only changes by an edit tool of the AI count, not those of a shell command. The 
 | `--since <time>`, `--until <time>` | As for `sessions` |
 | `-n`, `--limit <n>` | 1 to 100 files, default 20 |
 
+## commands
+
+`extra-memory commands` lists the shell commands that the AI ran, the latest first. Each command is there once, with its number of
+runs. `extra-memory commands docker build` lists only those that contain both words, or parts of words, in any order. A command of several lines
+shows its first one: [`extra-memory show <event>`](#show) prints it in full. The newest 5,000 runs are read.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--session <id>` | Only this session, in any project. The first characters of its id are enough, from 4 on |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `sessions` |
+| `-n`, `--limit <n>` | 1 to 100 commands, default 20 |
+
 ## browse
 
 `extra-memory browse` opens the memory in your browser, to search it and to read sessions and open to-do lists. It runs until

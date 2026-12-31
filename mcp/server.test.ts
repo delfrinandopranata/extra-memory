@@ -19,7 +19,7 @@ const callTool = async (name: string, args: object = {}) => JSON.parse((await rp
 test("reports the package version and every tool", async () => {
 	expect((await rpc("initialize")).serverInfo).toEqual({ name: "extra-memory", version });
 	expect((await rpc("tools/list")).tools.map((t: { name: string }) => t.name)).toEqual(
-		["search", "session", "sessions", "file", "files", "stats", "recap", "context", "remember", "work_state_read", "work_state_write"]);
+		["search", "session", "sessions", "file", "files", "commands", "stats", "recap", "context", "remember", "work_state_read", "work_state_write"]);
 });
 test("search passes its filters; * drops the project", async () => {
 	const { body } = await callTool("search", { query: "q", project: "*", since: "7d", machine: "mac", client: "codex", sort: "relevance" });
