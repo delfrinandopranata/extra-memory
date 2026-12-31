@@ -10,8 +10,8 @@
 | `prompt` | `UserPromptSubmit` | `BeforeAgent` | Searches for the prompt's distinctive words and gives up to 5 matching past sessions, at most 2,000 characters. [`recall --off`](cli.md#recall) stops this on a machine | 1.5 s |
 | `stop` | `Stop` | `AfterAgent` | Stores what is new, in the background | None: it does not wait |
 
-`--client codex`, `--client copilot`, `--client cursor`, `--client gemini`, `--client kimi`, `--client qwen` or `--client vibe` after the argument chooses the output that the tool reads: plain text for Claude
-Code and Codex CLI, JSON for Copilot CLI, Cursor, Gemini CLI, Qwen Code, Kimi Code and Mistral Vibe.
+`--client codebuddy`, `--client codex`, `--client copilot`, `--client cursor`, `--client gemini`, `--client kimi`, `--client qwen` or `--client vibe` after the argument chooses the output that the tool reads: plain text for Claude
+Code, CodeBuddy Code and Codex CLI, JSON for Copilot CLI, Cursor, Gemini CLI, Qwen Code, Kimi Code and Mistral Vibe.
 
 ## Registration
 

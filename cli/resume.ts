@@ -6,7 +6,7 @@ import { InputError, UsageError } from "./usage";
 
 /** The program and its arguments, for a session id. */
 const TOOLS: Record<string, (id: string) => string[]> = {
-	"claude-code": (id) => ["claude", "--resume", id], cline: (id) => ["cline", "--id", id], codex: (id) => ["codex", "resume", id], copilot: (id) => ["copilot", `--resume=${id}`],
+	"claude-code": (id) => ["claude", "--resume", id], codebuddy: (id) => ["codebuddy", "--resume", id], cline: (id) => ["cline", "--id", id], codex: (id) => ["codex", "resume", id], copilot: (id) => ["copilot", `--resume=${id}`],
 	gemini: (id) => ["gemini", "--resume", id], opencode: (id) => ["opencode", "--session", id], kilo: (id) => ["kilo", "--session", id], qwen: (id) => ["qwen", "--resume", id],
 	kimi: (id) => ["kimi", "--session", id], pi: (id) => ["pi", "--session", id], vibe: (id) => ["vibe", "--resume", id],
 };

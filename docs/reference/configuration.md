@@ -46,6 +46,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `CODEX_HOME` | Where Codex CLI keeps its hooks and sessions. Default `~/.codex` |
 | `COPILOT_HOME` | Where Copilot CLI keeps its hooks and sessions. Default `~/.copilot` |
 | `CLINE_DIR`, `CLINE_DATA_DIR`, `CLINE_SESSION_DATA_DIR`, `CLINE_MCP_SETTINGS_PATH` | Where Cline keeps its plugins, and its data, sessions and MCP servers when those are elsewhere. Default `~/.cline` |
+| `CODEBUDDY_CONFIG_DIR` | Where CodeBuddy Code keeps its settings and sessions. Default `~/.codebuddy` |
 | `QWEN_HOME`, `QWEN_RUNTIME_DIR` | Where Qwen Code keeps its settings, and its sessions when that is another folder. Default `~/.qwen` |
 | `KIMI_CODE_HOME` | Where Kimi Code keeps its settings and sessions. Default `~/.kimi-code` |
 | `VIBE_HOME` | Where Mistral Vibe keeps its settings and sessions. Default `~/.vibe` |

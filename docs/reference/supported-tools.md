@@ -10,6 +10,7 @@
 | `codex` | Codex CLI | Hooks in `~/.codex/hooks.json`, and `codex mcp add`, or `~/.codex/config.toml` where that command is missing |
 | `gemini` | Gemini CLI | Hooks and MCP server in `~/.gemini/settings.json` |
 | `cline` | Cline | Plugin in `~/.cline/plugins/extra-memory.js`, and MCP server in `~/.cline/data/settings/cline_mcp_settings.json` |
+| `codebuddy` | CodeBuddy Code | Hooks in `~/.codebuddy/settings.json`, and MCP server in `~/.codebuddy/.mcp.json` |
 | `qwen` | Qwen Code | Hooks and MCP server in `~/.qwen/settings.json` |
 | `kimi` | Kimi Code | Hooks in `~/.kimi-code/config.toml`, and MCP server in `~/.kimi-code/mcp.json` |
 | `vibe` | Mistral Vibe | Hooks in `~/.vibe/hooks.toml`, and `vibe mcp add` |
@@ -23,12 +24,12 @@
 | `opencode` | opencode | Plugin in `~/.config/opencode/plugins/extra-memory.js`, and MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 | `kilo` | Kilo Code | Plugin in `~/.config/kilo/plugins/extra-memory.js`, and MCP server in `~/.config/kilo/kilo.json` or `kilo.jsonc` |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Cline, Codex CLI, Copilot CLI, Gemini CLI, Kilo Code, Kimi Code, Mistral Vibe, OpenClaw, opencode, Pi,
+Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Gemini CLI, Kilo Code, Kimi Code, Mistral Vibe, OpenClaw, opencode, Pi,
 Qwen Code and Zed ran against a stand-in for their model.
 
 | Tool | Version | Tested | Not tested |
@@ -40,6 +41,7 @@ Qwen Code and Zed ran against a stand-in for their model.
 | opencode | 1.19.6 | Install, sessions stored, recall in the model request, a call of the MCP search tool | Its desktop app, and version 2 |
 | Kilo Code | 7.11.3 | Install, also into a settings file with comments, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `--session` | Its extensions for VS Code and JetBrains |
 | Cline | 3.0.77 | Install, sessions stored, with and without `--act`, also from before the install, recall in the model request, a call of the MCP search tool, subagents, a session continued with `--id` | Its extensions for VS Code and JetBrains, its messenger chats and scheduled runs |
+| CodeBuddy Code | 2.192.0 | Install, sessions stored, also from before the install, recall in the model request, a call of the MCP search tool, subagents, a session continued with `--resume` | Its editor extensions, its web interface and its connected chats |
 | Qwen Code | 0.35.1 | Install, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `resume` | Its editor extensions and its server mode |
 | Kimi Code | 2.12.0 | Install, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `resume` | Its editor and web versions, forks, and skills typed as commands: read as its source writes them |
 | Mistral Vibe | 3.2.10 | Install, sessions stored, also of `vibe -p` and from before the install, recall in the model request, a call of the MCP search tool, subagents, skills, commands typed with `!`, a session continued with `vibe --resume` | Its editor versions and forks |
@@ -60,6 +62,9 @@ If a tool works or fails for you, please open an issue with its version.
 - **Cline**: chats that it answers in a messenger such as Telegram, and scheduled runs, are not stored and get no past work. The
   AI can still search through MCP there. Tasks that older versions of its VS Code extension keep in VS Code's own folder are not
   stored.
+- **CodeBuddy Code**: a message that comes in from a connected chat such as WeCom or WeChat is not stored and brings up no past
+  work, but the answer is stored. A new session gets the project's recent work also when its first message comes from such a
+  chat, so do not connect a chat with other people to a project whose past work they should not see.
 - **Kimi Code** runs no `Stop` hook for a one-off prompt (`kimi -p`), so such a session is stored at the start of the next Kimi
   Code session, or at the next finished turn of any tool with hooks. The older kimi-cli, which keeps its files in `~/.kimi`, is
   not supported. Commands that you run yourself with `!` are not stored.
