@@ -565,6 +565,25 @@ async function files(sql: Db, url: URL): Promise<Response> {
 		files: all.slice(0, limit).map((f) => ({ path: f.thing, project: f.row.project, changes: f.times, ...latest(f) })) });
 }
 
+/** What was asked more than once, the most often asked first. Case, spaces and the end of the sentence make no difference. */
+async function prompts(sql: Db, url: URL): Promise<Response> {
+	const param = (name: string) => optional(url.searchParams.get(name), name);
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
+	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until"), limit = clampLimit(param("limit"), 20, 100);
+	const words = (param("query") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+	const rows = await sql`WITH asked AS (SELECT uuid, session_id, ts, project, machine, rtrim(lower(translate(left(text, 2000), E' \\n\\r\\t', '')), '.!?') AS same, lower(text) AS words
+			FROM xm.events WHERE kind = 'prompt' AND client IS DISTINCT FROM 'note'
+			  AND (${project}::text IS NULL OR project = ${project}) AND (${machine}::text IS NULL OR machine = ${machine})
+			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz) AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)),
+		often AS (SELECT count(*)::int AS times, count(DISTINCT session_id)::int AS sessions, count(DISTINCT project)::int AS projects, max(ts) AS last_ts, (array_agg(uuid ORDER BY ts DESC, uuid DESC))[1] AS event
+			FROM asked WHERE same <> '' AND (${words.length === 0}::boolean OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${JSON.stringify(words)}::text::jsonb) AS w(word) WHERE strpos(words, word) = 0))
+			GROUP BY md5(same) HAVING count(*) > 1)
+		SELECT left(e.text, ${CLIPPED}) AS prompt, o.*, e.project, e.machine, e.session_id, (SELECT count(*)::int FROM often) AS total
+		FROM (SELECT * FROM often ORDER BY times DESC, last_ts DESC, event LIMIT ${limit}) o JOIN xm.events e ON e.uuid = o.event ORDER BY times DESC, last_ts DESC, event`;
+	return json(200, { project, total: rows[0]?.total ?? 0, prompts: rows.map(({ total: _, ...r }: Record<string, unknown>) => r) });
+}
+
 const RELATED_FILES = 10;
 
 /** The sessions of the same project that changed the same files. A file that few sessions changed says more than one that all of them did. */
@@ -1263,6 +1282,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/file" && request.method === "GET") return file(sql, url);
 	if (pathname === "/x/files" && request.method === "GET") return files(sql, url);
 	if (pathname === "/x/related" && request.method === "GET") return related(sql, url);
+	if (pathname === "/x/prompts" && request.method === "GET") return prompts(sql, url);
 	if (pathname === "/x/links" && request.method === "GET") return links(sql, url);
 	if (pathname === "/x/events" && request.method === "GET") return events(sql, url);
 	if (pathname === "/x/commands" && request.method === "GET") return commands(sql, url);

@@ -20,7 +20,7 @@ import { move } from "./move";
 import { name } from "./name";
 import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
-import { changedFiles, fileHistory, ranCommands, relatedSessions, webLinks } from "./history";
+import { changedFiles, fileHistory, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
 import { resume, resumeCommand } from "./resume";
@@ -299,6 +299,15 @@ export const COMMANDS: Record<string, Command> = {
 				{ json: values.json === true, show: values.limit === "0" ? 0 : limitOf(values, 10, 100) });
 			return { data: { ok: true }, text: "Stopped." };
 		},
+	},
+	prompts: {
+		summary: "List the prompts that were given more than once, most often first",
+		usage: "prompts [words]",
+		examples: ["prompts", "prompts --project '*' --since 30d", "prompts release"],
+		flags: { project: `${PROJECT_HELP}; '*' counts in every project`, ...RANGE_FLAGS, limit: "How many prompts, 1 to 100 (default 20)" },
+		args: [0, Infinity],
+		run: (config, words, values) => repeatedPrompts(config, words, { ...projectFilter(values), machine: values.machine, client: values.client,
+			since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) }),
 	},
 	links: {
 		summary: "List the web addresses in past work, latest first",

@@ -102,3 +102,18 @@ export async function relatedSessions(config: ClientConfig, id: string, limit: n
 	if (data.truncated) lines.push("Only the newest 5,000 changes of the project were compared.");
 	return { data, text: lines.join("\n") };
 }
+
+interface Asked { prompt: string; times: number; sessions: number; projects: number; last_ts: string; project: string; event: string }
+
+/** What was asked more than once: a sign that it belongs in the instructions of the AI, or in a command of its own. */
+export async function repeatedPrompts(config: ClientConfig, words: string[], filter: Record<string, string | undefined>) {
+	const given = words.join(" ").trim(), query = new URLSearchParams(Object.entries({ ...filter, query: given || undefined }).filter((e): e is [string, string] => e[1] !== undefined));
+	const data = await api<{ project: string | null; total: number; prompts: Asked[] }>(config, `/x/prompts?${query}`, { timeoutMs: 60_000 });
+	if (data.prompts.length === 0) return { data, text: `No prompt ${given ? `with "${given}" ` : ""}was given more than once in ${data.project === null ? "any project" : `project ${data.project}. Look in every project with --project '*'`}.` };
+	const lines = data.prompts.map((p) => {
+		const prompt = p.prompt.replace(/\s+/g, " ").trim();
+		return `${count(p.times, "time")} in ${count(p.sessions, "session")}${p.projects > 1 ? ` of ${p.projects} projects` : data.project === null ? ` of ${p.project}` : ""}, last on ${p.last_ts.slice(0, 10)}\n  ${prompt.length > 200 ? `${prompt.slice(0, 200)}…` : prompt}\n  event ${p.event}`;
+	});
+	if (data.total > data.prompts.length) lines.push(`${data.prompts.length} of ${data.total} prompts. Show more with --limit, up to 100.`);
+	return { data, text: lines.join("\n") };
+}
