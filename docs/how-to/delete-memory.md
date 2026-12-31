@@ -28,7 +28,8 @@ Use this when a session holds something that should not be kept, such as a paste
    for the first 8 characters of the id. Zed keeps its threads in one database: delete the thread in its thread history. OpenClaw keeps its
    sessions in a database for each agent: delete the session in its Control UI.
 
-4. Backups still hold the session until 7 newer ones exist, or the number in `XM_BACKUP_KEEP`. Delete the older files, and files you exported yourself, in
+4. A folder that you made with `export --markdown` still holds the session as a file. Delete that file too.
+5. Backups still hold the session until 7 newer ones exist, or the number in `XM_BACKUP_KEEP`. Delete the older files, and files you exported yourself, in
    `~/.extra-memory/backups/` if it must be gone sooner.
 
 ## Delete a list or a whole project
@@ -41,7 +42,7 @@ bun cli/main.ts delete --project <name>
 bun cli/main.ts delete --project <name> --list <list>
 ```
 
-The first two are about all sessions and lists of the project, the last one about a single list. Steps 3 and 4 above
+The first two are about all sessions and lists of the project, the last one about a single list. Steps 3 to 5 above
 apply here too. New sessions in the project are stored again.
 
 ## Delete old sessions
@@ -54,7 +55,7 @@ bun cli/main.ts delete --before 365d --project '*' --dry-run
 bun cli/main.ts delete --before 365d --project '*'
 ```
 
-[Pinned](keep-something-in-view.md) sessions and to-do lists stay. Steps 3 and 4 above apply here too.
+[Pinned](keep-something-in-view.md) sessions and to-do lists stay. Steps 3 to 5 above apply here too.
 
 ## Delete a text, and keep the sessions
 
@@ -65,7 +66,7 @@ bun cli/main.ts redact - --dry-run < <file>
 bun cli/main.ts redact - --force < <file>
 ```
 
-`<file>` holds only that text, exactly as it is stored. Steps 3 and 4 above apply here too.
+`<file>` holds only that text, exactly as it is stored. Steps 3 to 5 above apply here too.
 
 ## Passwords and tokens
 

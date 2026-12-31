@@ -240,6 +240,14 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/links?session=none-such")).status).toBe(404);
 	});
 
+	test("sessions come in pages", async () => {
+		const mine = `${project}-pages`;
+		await call("/x/ingest", { events: [0, 1, 2].map((n) => event(9000 + n, { project: mine, session_id: `page-${n}-${run}` })) });
+		const page = async (query: string) => { const { body } = await call(`/x/sessions?project=${mine}&${query}`); return [body.sessions.map((s: any) => s.session_id.split("-")[1]).join(""), body.next_offset]; };
+		expect([await page("limit=2"), await page("limit=2&offset=2"), await page("limit=3"), await page("offset=9")]).toEqual([["21", 2], ["0", null], ["210", null], ["", null]]);
+		expect((await call("/x/sessions?offset=-1")).status).toBe(400);
+	});
+
 	test("related finds the sessions that changed the same files, a rare one first", async () => {
 		const mine = `${project}-related`, of = (session: string) => `rel-${session}-${run}`;
 		const calls: [string, string, string?][] = [["a", "main.ts"], ["a", "rare.ts"], ["a", "own.ts"], ["b", "rare.ts"], ["c", "main.ts"], ["d", "main.ts"], ["d", "main.ts"], ["e", "other.ts"], ["f", "main.ts", "elsewhere"], ["g", "lonely.ts"]];

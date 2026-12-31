@@ -213,8 +213,10 @@ export async function newToken(dryRun: boolean): Promise<Result> {
 	const started = await background.start();
 	if (started.code !== 0 || !await answersSoon(config)) {
 		await write(before);
+		const why = started.error || (await whyStopped() ?? "");
 		await background.start();
-		throw new Error(`The memory did not start with the new token, so the old one is back. ${started.error || (await whyStopped() ?? "")}\nSee its log: ${background.log}`);
+		const back = await answersSoon(before);
+		throw new Error(`The memory did not start with the new token, so the old one is back${back ? "" : ", but it does not answer yet"}. ${why}\nSee its log: ${background.log}`);
 	}
 	return { data: { ok: true, dry_run: false }, text: ["The memory has a new token. The old one no longer works.", ...after].join("\n") };
 }
