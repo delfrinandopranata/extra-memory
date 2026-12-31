@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.72.0
+
+### Added
+
+- [`extra-memory move <id> <project>`](docs/reference/cli.md#move) puts a session in another project, such as one that began in the
+  wrong folder. What the session still does goes there too.
+
 ## 2.71.0
 
 ### Fixed

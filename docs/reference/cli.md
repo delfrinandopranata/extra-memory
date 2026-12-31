@@ -265,6 +265,14 @@ folder.
 | `--dry-run` | With `rename`: say what would change, and change nothing |
 | `-f`, `--force` | With `rename`: do not ask when the new name has work already. Needed then when there is no terminal |
 
+## move
+
+`extra-memory move <id> <project>` puts one session in another project, such as one that you began in the wrong folder. The first
+characters of the id are enough, and [`sessions`](#sessions) shows it. What the session still does goes to that project too.
+A project that does not exist yet is made. To-do lists stay where they are.
+
+To move the work of a whole project, use [`projects rename`](#projects).
+
 ## keep
 
 `extra-memory keep` says for how long sessions are kept. Everything is, until you choose a time.
