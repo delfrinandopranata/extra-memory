@@ -4,6 +4,7 @@
  * All routes need `Authorization: Bearer <XM_TOKEN>`.
  */
 import type { Db, Query } from "./db";
+import { webAddresses } from "./link";
 import { SHELL_TOOLS, shellCommand } from "./command";
 import { type IngestEvent, validEvent } from "./event";
 import { cleanPath, EDIT_TOOLS, editedPaths, editPattern, pathInProject } from "./file";
@@ -503,19 +504,22 @@ async function file(sql: Db, url: URL): Promise<Response> {
 
 const CHANGE_POOL = 5000;
 
-/** The files that edit tools changed, the latest first. What a shell command changed is not known. */
-async function files(sql: Db, url: URL): Promise<Response> {
+interface Listed { uuid: string; session_id: string; ts: string; text: string; cwd: string | null; project: string; machine: string }
+
+/** The newest events that a list is made of: calls of some tools, or texts that hold a part. The parameters say of which session or project, machine, tool and time. */
+async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string | null): Promise<{ project: string | null; session: string | null; limit: number; rows: Listed[] } | null> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
 	const given = param("session");
 	if (given !== null && param("project") !== null) throw new BadRequest("give a session or a project, not both");
 	const found = given === null ? null : await findSession(sql, given);
-	if (given !== null && !found) return json(404, { error: "session not found" });
+	if (given !== null && !found) return null;
 	const session: string | null = found?.session_id ?? null;
 	const project = session === null ? await projectParam(sql, param("project"), param("cwd")) : null, machine = param("machine"), client = param("client");
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
-	const limit = clampLimit(param("limit"), 20, 100);
-	const rows: { uuid: string; session_id: string; ts: string; text: string; cwd: string | null; project: string }[] = await sql`SELECT uuid, session_id, ts, text, cwd, project FROM xm.events
-		WHERE kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${JSON.stringify(EDIT_TOOLS)}::text::jsonb))
+	const limit = clampLimit(param("limit"), 20, 100), names = tools && JSON.stringify(tools);
+	const rows: Listed[] = await sql`SELECT uuid, session_id, ts, text, cwd, project, machine FROM xm.events
+		WHERE (${names}::text IS NULL OR (kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${names}::text::jsonb))))
+		  AND (${part}::text IS NULL OR strpos(text, ${part}) > 0)
 		  AND (${session}::text IS NULL OR session_id = ${session})
 		  AND (${project}::text IS NULL OR project = ${project})
 		  AND (${machine}::text IS NULL OR machine = ${machine})
@@ -523,16 +527,35 @@ async function files(sql: Db, url: URL): Promise<Response> {
 		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 		  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CHANGE_POOL}`;
-	const changed = new Map<string, { path: string; project: string; changes: number; sessions: Set<string>; last_ts: string; session_id: string; event: string }>();
-	for (const row of rows) {
-		for (const name of new Set(editedPaths(row.text).map((p) => pathInProject(p, row.cwd, row.project)))) {
-			const key = JSON.stringify([row.project, name]), seen = changed.get(key);
-			if (seen) { seen.changes++; seen.sessions.add(row.session_id); }
-			else changed.set(key, { path: name, project: row.project, changes: 1, sessions: new Set([row.session_id]), last_ts: row.ts, session_id: row.session_id, event: row.uuid });
-		}
+	return { project, session, limit, rows };
+}
+
+/** Each thing once, with how often and in how many sessions it was there. The rows are the newest first, so the first sight of a thing is its latest. */
+function counted(rows: Listed[], things: (row: Listed) => string[]) {
+	const seen = new Map<string, { thing: string; row: Listed; times: number; sessions: Set<string> }>();
+	for (const row of rows) for (const thing of new Set(things(row))) {
+		const key = JSON.stringify([row.project, thing]), before = seen.get(key);
+		if (before) { before.times++; before.sessions.add(row.session_id); }
+		else seen.set(key, { thing, row, times: 1, sessions: new Set([row.session_id]) });
 	}
-	return json(200, { project, session, total: changed.size, truncated: rows.length === CHANGE_POOL,
-		files: [...changed.values()].slice(0, limit).map((f) => ({ ...f, sessions: f.sessions.size })) });
+	return [...seen.values()];
+}
+
+const NO_SESSION = () => json(404, { error: "session not found" });
+const latest = ({ row, sessions }: { row: Listed; sessions: Set<string> }) => ({ sessions: sessions.size, last_ts: row.ts, machine: row.machine, session_id: row.session_id, event: row.uuid });
+/** The words that must all be in a thing, in any order and case. */
+function wordFilter(url: URL): (text: string) => boolean {
+	const words = (optional(url.searchParams.get("query"), "query") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+	return (text) => words.every((word) => text.toLowerCase().includes(word));
+}
+
+/** The files that edit tools changed, the latest first. What a shell command changed is not known. */
+async function files(sql: Db, url: URL): Promise<Response> {
+	const found = await newestOf(sql, url, EDIT_TOOLS, null);
+	if (!found) return NO_SESSION();
+	const { rows, limit, ...about } = found, all = counted(rows, (row) => editedPaths(row.text).map((p) => pathInProject(p, row.cwd, row.project)));
+	return json(200, { ...about, total: all.length, truncated: rows.length === CHANGE_POOL,
+		files: all.slice(0, limit).map((f) => ({ path: f.thing, project: f.row.project, changes: f.times, ...latest(f) })) });
 }
 
 const RELATED_FILES = 10;
@@ -571,35 +594,20 @@ const MAX_COMMAND = 2000;
 
 /** The shell commands that an AI ran, each one once, the latest first. */
 async function commands(sql: Db, url: URL): Promise<Response> {
-	const param = (name: string) => optional(url.searchParams.get(name), name);
-	const given = param("session");
-	if (given !== null && param("project") !== null) throw new BadRequest("give a session or a project, not both");
-	const found = given === null ? null : await findSession(sql, given);
-	if (given !== null && !found) return json(404, { error: "session not found" });
-	const session: string | null = found?.session_id ?? null;
-	const project = session === null ? await projectParam(sql, param("project"), param("cwd")) : null, machine = param("machine"), client = param("client");
-	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
-	const limit = clampLimit(param("limit"), 20, 100);
-	const words = (param("query") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-	const rows: { uuid: string; session_id: string; ts: string; text: string; project: string; machine: string }[] = await sql`SELECT uuid, session_id, ts, text, project, machine FROM xm.events
-		WHERE kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${JSON.stringify(SHELL_TOOLS)}::text::jsonb))
-		  AND (${session}::text IS NULL OR session_id = ${session})
-		  AND (${project}::text IS NULL OR project = ${project})
-		  AND (${machine}::text IS NULL OR machine = ${machine})
-		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
-		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
-		  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
-		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CHANGE_POOL}`;
-	const ran = new Map<string, { command: string; project: string; runs: number; sessions: Set<string>; last_ts: string; machine: string; session_id: string; event: string }>();
-	for (const row of rows) {
-		const command = shellCommand(row.text);
-		if (command === null || !words.every((word) => command.toLowerCase().includes(word))) continue;
-		const key = JSON.stringify([row.project, command]), seen = ran.get(key);
-		if (seen) { seen.runs++; seen.sessions.add(row.session_id); }
-		else ran.set(key, { command, project: row.project, runs: 1, sessions: new Set([row.session_id]), last_ts: row.ts, machine: row.machine, session_id: row.session_id, event: row.uuid });
-	}
-	return json(200, { project, session, total: ran.size, truncated: rows.length === CHANGE_POOL,
-		commands: [...ran.values()].slice(0, limit).map((c) => ({ ...c, command: c.command.length > MAX_COMMAND ? `${c.command.slice(0, MAX_COMMAND)}…` : c.command, sessions: c.sessions.size })) });
+	const wanted = wordFilter(url), found = await newestOf(sql, url, SHELL_TOOLS, null);
+	if (!found) return NO_SESSION();
+	const { rows, limit, ...about } = found, all = counted(rows, (row) => [shellCommand(row.text)].filter((c): c is string => c !== null && wanted(c)));
+	return json(200, { ...about, total: all.length, truncated: rows.length === CHANGE_POOL,
+		commands: all.slice(0, limit).map((c) => ({ command: c.thing.length > MAX_COMMAND ? `${c.thing.slice(0, MAX_COMMAND)}…` : c.thing, project: c.row.project, runs: c.times, ...latest(c) })) });
+}
+
+/** The web addresses in prompts, replies and tool calls, each one once, the latest first. */
+async function links(sql: Db, url: URL): Promise<Response> {
+	const wanted = wordFilter(url), found = await newestOf(sql, url, null, "://");
+	if (!found) return NO_SESSION();
+	const { rows, limit, ...about } = found, all = counted(rows, (row) => webAddresses(row.text).filter(wanted));
+	return json(200, { ...about, total: all.length, truncated: rows.length === CHANGE_POOL,
+		links: all.slice(0, limit).map((l) => ({ url: l.thing, project: l.row.project, times: l.times, ...latest(l) })) });
 }
 
 const CLIPPED = 600;
@@ -1167,6 +1175,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/file" && request.method === "GET") return file(sql, url);
 	if (pathname === "/x/files" && request.method === "GET") return files(sql, url);
 	if (pathname === "/x/related" && request.method === "GET") return related(sql, url);
+	if (pathname === "/x/links" && request.method === "GET") return links(sql, url);
 	if (pathname === "/x/commands" && request.method === "GET") return commands(sql, url);
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);

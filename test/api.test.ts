@@ -227,6 +227,19 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/stats")).body.database_bytes).toBeGreaterThan(1e6);
 	});
 
+	test("links lists the web addresses in every kind of text, each once", async () => {
+		const mine = `${project}-links`;
+		const texts: [string, string, object?][] = [["one", "look at https://bun.sh/docs."], ["two", "I read https://bun.sh/docs and http://localhost:3000", { kind: "reply" }],
+			["two", JSON.stringify({ url: "https://github.com/a/b/Issues/1" }), { kind: "tool", tool: "WebFetch" }], ["two", "no address"]];
+		await call("/x/ingest", { events: texts.map(([session, text, more], n) => event(8900 + n, { project: mine, session_id: `link-${session}-${run}`, text, ...more })) });
+		const all = (await call(`/x/links?project=${mine}`)).body;
+		expect(all.links.map((l: any) => [l.url, l.times, l.sessions])).toEqual([["https://github.com/a/b/Issues/1", 1, 1], ["https://bun.sh/docs", 2, 2]]);
+		expect(all).toMatchObject({ project: mine, session: null, total: 2, truncated: false });
+		expect((await call(`/x/links?project=${mine}&query=issues+github`)).body).toMatchObject({ total: 1, links: [{ event: `${run}-8902` }] });
+		expect((await call(`/x/links?session=link-one-${run}`)).body).toMatchObject({ session: `link-one-${run}`, total: 1 });
+		expect((await call("/x/links?session=none-such")).status).toBe(404);
+	});
+
 	test("related finds the sessions that changed the same files, a rare one first", async () => {
 		const mine = `${project}-related`, of = (session: string) => `rel-${session}-${run}`;
 		const calls: [string, string, string?][] = [["a", "main.ts"], ["a", "rare.ts"], ["a", "own.ts"], ["b", "rare.ts"], ["c", "main.ts"], ["d", "main.ts"], ["d", "main.ts"], ["e", "other.ts"], ["f", "main.ts", "elsewhere"], ["g", "lonely.ts"]];
