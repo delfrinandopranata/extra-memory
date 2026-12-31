@@ -11,6 +11,7 @@
 | `gemini` | Gemini CLI | Hooks and MCP server in `~/.gemini/settings.json` |
 | `qwen` | Qwen Code | Hooks and MCP server in `~/.qwen/settings.json` |
 | `kimi` | Kimi Code | Hooks in `~/.kimi-code/config.toml`, and MCP server in `~/.kimi-code/mcp.json` |
+| `pi` | Pi | Extension in `~/.pi/agent/extensions/extra-memory.js`, and MCP server in `~/.pi/agent/mcp.json` |
 | `cursor` | Cursor | Hooks in `~/.cursor/hooks.json`, and MCP server in `~/.cursor/mcp.json` |
 | `vscode` | VS Code | Hooks in `~/.copilot/hooks/extra-memory.json`, which its Copilot agent shares with Copilot CLI, and `code --add-mcp` |
 | `copilot` | GitHub Copilot CLI | Hooks in `~/.copilot/hooks/extra-memory.json`, and MCP server in `~/.copilot/mcp-config.json` |
@@ -18,12 +19,12 @@
 | `zed` | Zed | MCP server in `~/.config/zed/settings.json`, which also stores its threads |
 | `opencode` | opencode | Plugin in `~/.config/opencode/plugins/extra-memory.js`, and MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `QWEN_HOME`, `KIMI_CODE_HOME` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `QWEN_HOME`, `KIMI_CODE_HOME`, `PI_CODING_AGENT_DIR` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Kimi Code, opencode, Qwen Code and Zed
+Tested on Linux in December 2026. Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Kimi Code, opencode, Pi, Qwen Code and Zed
 ran against a stand-in for their model.
 
 | Tool | Version | Tested | Not tested |
@@ -35,6 +36,7 @@ ran against a stand-in for their model.
 | opencode | 1.19.6 | Install, sessions stored, recall in the model request, a call of the MCP search tool | Its desktop app, and version 2 |
 | Qwen Code | 0.35.1 | Install, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `resume` | Its editor extensions and its server mode |
 | Kimi Code | 2.12.0 | Install, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `resume` | Its editor and web versions, forks, and skills typed as commands: read as its source writes them |
+| Pi | 1.12.0 | Install, sessions stored, also of `pi -p`, recall in the model request, a call of the MCP search tool, forks, a session continued with `resume` | Programs that build on its SDK |
 | Zed | 1.33.0 | Install, MCP server connects, threads with tool calls stored | Its macOS version, subagents, and a model that calls the MCP tools |
 | Claude Desktop | None | The file that `install` writes, against its documentation | The app itself |
 | Cursor | None | The files that `install` writes and the hook input, against Cursor's documentation | Cursor itself |
@@ -50,6 +52,9 @@ If a tool works or fails for you, please open an issue with its version.
 - **Kimi Code** runs no `Stop` hook for a one-off prompt (`kimi -p`), so such a session is stored at the start of the next Kimi
   Code session, or at the next finished turn of any tool with hooks. The older kimi-cli, which keeps its files in `~/.kimi`, is
   not supported. Commands that you run yourself with `!` are not stored.
+- **Pi** keeps no session file with `--no-session`, so nothing is stored then. A session folder that is set in its `settings.json`
+  is read only while the extension runs: for older sessions there, set `PI_CODING_AGENT_SESSION_DIR` for `bun client/ingest.ts --all`.
+  Commands that you run yourself with `!` are not stored.
 - **VS Code**: its sessions are listed as `copilot`. Sessions of its Claude and Codex agents need the hooks of `claude-code`
   and `codex`. Its older "Local" agent keeps its sessions elsewhere, so they are not stored.
 - **Cursor**: tool calls are not stored, and neither are sessions from before the hooks were installed. In some versions

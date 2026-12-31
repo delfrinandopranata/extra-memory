@@ -1,9 +1,9 @@
 /**
- * Hook of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code and Cursor, also called by the opencode plugin. Never blocks or fails a session: every path exits 0.
+ * Hook of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code and Cursor, also called by the plugins of opencode and Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|copilot|cursor|gemini|kimi|opencode|qwen]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|copilot|cursor|gemini|kimi|opencode|pi|qwen]
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ import { kimiText } from "./kimi";
 import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInput, type GeminiTurn, type OpencodeMessages } from "./outbox";
 import { isRecallOff, keywords, recall, renderRecall } from "./recall";
 
-const CLIENTS = ["claude-code", "codex", "copilot", "cursor", "gemini", "kimi", "opencode", "qwen"] as const;
+const CLIENTS = ["claude-code", "codex", "copilot", "cursor", "gemini", "kimi", "opencode", "pi", "qwen"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string }
 interface ContextReply {

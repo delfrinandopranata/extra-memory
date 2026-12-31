@@ -11,7 +11,7 @@ export const MAX_PROMPT = 20000;
 export interface XmEvent {
 	uuid: string; session_id: string; ts: string; kind: "prompt" | "reply" | "tool";
 	tool: string | null; text: string; project: string; cwd: string | null; machine: string; account?: string | null;
-	/** The AI tool that ran the session, such as claude-code, codex, copilot, gemini, kimi, qwen or zed. */
+	/** The AI tool that ran the session, such as claude-code, codex, copilot, gemini, kimi, pi, qwen or zed. */
 	client?: string | null;
 }
 
