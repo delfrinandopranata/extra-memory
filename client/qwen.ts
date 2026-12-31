@@ -1,4 +1,4 @@
-/** Reads Qwen Code session files ($QWEN_RUNTIME_DIR/projects/<folder>/chats/<session>.jsonl). */
+/** Reads Qwen Code session files ($QWEN_RUNTIME_DIR/projects/<folder>/chats/<session>.jsonl), and those of its subagents (subagents/<session>/agent-*.jsonl beside chats). */
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { projectOf } from "./common";
@@ -6,7 +6,7 @@ import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./
 
 export const qwenDir = () => process.env.QWEN_HOME || join(homedir(), ".qwen");
 export const qwenSessions = () => join(process.env.QWEN_RUNTIME_DIR || qwenDir(), "projects");
-export const isQwenFile = (path: string) => /[\\/]projects[\\/][^\\/]+[\\/]chats[\\/][^\\/]+\.jsonl$/.test(path);
+export const isQwenFile = (path: string) => /[\\/]projects[\\/][^\\/]+[\\/](?:chats|subagents[\\/][^\\/]+)[\\/][^\\/]+\.jsonl$/.test(path);
 
 interface Part { text?: unknown; thought?: boolean; functionCall?: { name?: string; args?: unknown } }
 interface Line {
