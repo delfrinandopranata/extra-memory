@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { version } from "../package.json";
 import { api, dayStart, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
 import { copies } from "./copies";
+import { browse } from "./browse";
 import { completion } from "./completion";
 import { demo } from "./demo";
 import { doctor } from "./doctor";
@@ -58,6 +59,8 @@ const OPTIONS = {
 	on: { type: "boolean" },
 	off: { type: "boolean" },
 	fix: { type: "boolean" },
+	"no-open": { type: "boolean" },
+	port: { type: "string" },
 	"password-file": { type: "string" },
 } as const;
 type Flag = keyof typeof OPTIONS;
@@ -238,6 +241,18 @@ export const COMMANDS: Record<string, Command> = {
 			if (values.session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
 			return changedFiles(config, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
 				since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) });
+		},
+	},
+	browse: {
+		summary: "Search and read the memory in a browser, on this machine",
+		usage: "browse",
+		examples: ["browse", "browse --no-open --port 8090   (on a box: forward the port with SSH)"],
+		flags: { "no-open": "Only print the address, and open no browser", port: "Use this port (default: a free one)" },
+		args: [0, 0],
+		run(config, _args, values) {
+			const port = Number(values.port ?? 0);
+			if (values.port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new UsageError(`--port must be a whole number from 1 to 65535, not "${values.port}"`);
+			return browse(config, !values["no-open"], port);
 		},
 	},
 	recap: {
