@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { callsUs, cursorHooks, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
+import { openclawDir, openclawLinked, openclawPluginDir } from "../client/openclaw";
 import { piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
 import { vibeDir } from "../client/vibe";
@@ -248,6 +249,17 @@ import { extraMemory } from ${JSON.stringify(join(REPO, "client", "pi-extension.
 export default (pi) => extraMemory(pi, { bun: ${JSON.stringify(BUN)} });
 `;
 
+/** The folder of OpenClaw's plugin. The request for access to conversations is what the person approves. */
+const openclawFolder = (): Record<string, string> => ({
+	"package.json": `${JSON.stringify({ name: NAME, version: "1.0.0", type: "module", openclaw: { extensions: ["./index.js"] } }, null, 2)}\n`,
+	"openclaw.plugin.json": `${JSON.stringify({ id: NAME, name: NAME, description: "Recalls and stores past work", version: "1.0.0", activation: { onStartup: true },
+		contracts: { conversationAccess: ["read"] }, configSchema: { type: "object", additionalProperties: false } }, null, 2)}\n`,
+	"index.js": `// Written by ${NAME} install. It loads the plugin from your copy of the repository.
+import { openclawPlugin } from ${JSON.stringify(join(REPO, "client", "openclaw-plugin.ts"))};
+export default openclawPlugin({ bun: ${JSON.stringify(BUN)}, hook: ${JSON.stringify(join(REPO, "client", "hook.ts"))}, agents: ${JSON.stringify(join(openclawDir(), "agents"))} });
+`,
+});
+
 interface Client {
 	label: string;
 	found: () => boolean;
@@ -345,6 +357,18 @@ export const CLIENTS: Record<string, Client> = {
 		install: async (dryRun) => [...await editFile(piExtension(), dryRun, async (file) => ({ text: await readText(file), next: piLoader() })),
 			...await editJson(join(piDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
 	},
+	openclaw: {
+		label: "OpenClaw",
+		found: () => existsSync(openclawDir()),
+		plugin: openclawLinked,
+		install: async (dryRun) => {
+			const steps: string[] = [];
+			for (const [name, next] of Object.entries(openclawFolder())) steps.push(...await editFile(join(openclawPluginDir(), name), dryRun, async (file) => ({ text: await readText(file), next })));
+			steps.push(...await byCommand(dryRun, "openclaw", [OLD_NAME, NAME].map((name) => ["mcp", "unset", name]), ["mcp", "add", NAME, "--no-probe", "--command", BUN, "--arg", SERVER]));
+			return [...steps, `OpenClaw loads the plugin only after you approve it. Run: openclaw plugins install --link --force ${shellPath(openclawPluginDir())}`,
+				"If the Gateway runs, restart it after that: openclaw gateway restart"];
+		},
+	},
 	cursor: {
 		label: "Cursor",
 		found: () => existsSync(inHome(".cursor")),
@@ -411,7 +435,7 @@ export async function missingHooks(): Promise<{ found: string[]; problems: strin
 	const problems: string[] = [], fixes: string[] = [];
 	for (const [name, { label, hooks, plugin }] of found) {
 		if (plugin && !plugin()) {
-			problems.push(`${label} does not store or recall by itself yet. Add its plugin with: ${NAME} install ${name}`);
+			problems.push(`${label} does not store or recall by itself yet. Add its plugin with: ${NAME} install ${name}${name === "openclaw" ? ", then approve it in OpenClaw" : ""}`);
 			fixes.push(name);
 		}
 		if (!hooks) continue;

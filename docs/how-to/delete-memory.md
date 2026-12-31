@@ -25,7 +25,8 @@ Use this when a session holds something that should not be kept, such as a paste
    ```
 
    Check the list, then delete those files and folders. Gemini CLI shortens the id in its file names, so search there
-   for the first 8 characters of the id. Zed keeps its threads in one database: delete the thread in its thread history.
+   for the first 8 characters of the id. Zed keeps its threads in one database: delete the thread in its thread history. OpenClaw keeps its
+   sessions in a database for each agent: delete the session in its Control UI.
 
 4. Backups still hold the session until 7 newer ones exist, or the number in `XM_BACKUP_KEEP`. Delete the older files, and files you exported yourself, in
    `~/.extra-memory/backups/` if it must be gone sooner.

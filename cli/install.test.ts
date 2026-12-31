@@ -34,7 +34,7 @@ let dir: string;
 const file = (path: string) => Bun.file(join(dir, path));
 beforeAll(async () => {
 	dir = await mkdtemp(join(tmpdir(), "xm-install-"));
-	for (const name of ["claude", "codex", "code", "vibe"]) {
+	for (const name of ["claude", "codex", "code", "openclaw", "vibe"]) {
 		await Bun.write(join(dir, "bin", name), `#!/bin/sh\necho "${name} $@" >> "${dir}/calls"\n`);
 		await chmod(join(dir, "bin", name), 0o755);
 	}
@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const run = async (args: string[], env: Record<string, string> = {}) => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", KIMI_CODE_HOME: "", VIBE_HOME: "", PI_CODING_AGENT_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -71,6 +71,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".qwen/settings.json"), '{"model":{"name":"m"}}');
 	await Bun.write(file(".kimi-code/config.toml"), '# mine\ndefault_model = "m"\n');
 	await Bun.write(file(".vibe/hooks.toml"), '[[hooks]] # mine\nname = "x"\ntype = "pre_agent"\ncommand = "./x.sh"\n');
+	await Bun.write(file(".openclaw/openclaw.json"), "{}");
 	await Bun.write(file(".pi/agent/mcp.json"), '{"mcpServers":{"other":{"command":"o"}}}');
 	await Bun.write(file(".cursor/keep"), "");
 	await Bun.write(file(".config/opencode/keep"), "");
@@ -107,6 +108,14 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((await file(".codex/hooks.json").json()).hooks.Stop[0].hooks[0]).toMatchObject({ timeout: 5, command: expect.stringContaining("stop --client codex") });
 	expect(await file(".cursor/hooks.json").json()).toMatchObject({ version: 1, hooks: { afterAgentResponse: [{ timeout: 5, command: expect.stringContaining("stop --client cursor") }] } });
 	expect((await file(".cursor/mcp.json").json()).mcpServers["extra-memory"].args[0]).toEndWith("mcp/server.ts");
+	expect(await file("calls").text()).toMatch(/openclaw mcp add extra-memory --no-probe --command \S+ --arg \S+mcp\/server\.ts\n/);
+	const plugin = join(dir, ".extra-memory/openclaw-plugin"), approved = () => Bun.spawnSync([process.execPath, "-e", `console.log((await import(${JSON.stringify(join(import.meta.dir, "../client/openclaw.ts"))})).openclawLinked())`],
+		{ env: { PATH: process.env.PATH!, HOME: dir } }).stdout.toString().trim();
+	expect((await import(join(plugin, "index.js"))).default).toMatchObject({ id: "extra-memory" });
+	expect(await Bun.file(join(plugin, "openclaw.plugin.json")).json()).toMatchObject({ id: "extra-memory", contracts: { conversationAccess: ["read"] } });
+	expect(approved()).toBe("false");
+	await Bun.write(file(".openclaw/openclaw.json"), JSON.stringify({ plugins: { load: { paths: [plugin] } } }));
+	expect(approved()).toBe("true");
 	expect(Object.keys((await file(".pi/agent/mcp.json").json()).mcpServers)).toEqual(["other", "extra-memory"]);
 	const events: string[] = [];
 	(await import(file(".pi/agent/extensions/extra-memory.js").name!)).default({ on: (event: string) => events.push(event) });

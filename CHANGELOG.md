@@ -6,6 +6,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.59.0
+
+### Added
+
+- [OpenClaw](docs/reference/supported-tools.md) is supported: `extra-memory install openclaw` adds the MCP server and writes a
+  plugin, which you approve once in OpenClaw. What you typed is stored, with the answers and tool calls, also from before the
+  install. Messages of other people and scheduled runs are left out. Past work is added only to prompts from OpenClaw's
+  terminal and Control UI, never in a chat channel.
+
 ## 2.58.0
 
 ### Added
