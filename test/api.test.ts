@@ -197,6 +197,7 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect(await files({ session: `files-one-${run}` })).toMatchObject({ session: `files-one-${run}`, total: 1, files: [{ path: "src/main.ts", changes: 1 }] });
 		expect(await files({ project: mine, limit: "1" })).toMatchObject({ total: 3, files: [{ path: "src/main.ts" }] });
 		expect((await call(`/x/file?path=main.ts&changed=true&project=${mine}`)).body.sessions.map((s: any) => s.session_id)).toContain(`files-three-${run}`);
+		expect((await files({ project: mine, query: "MAIN src" })).files.map((f: any) => f.path)).toEqual(["src/main.ts"]);
 		expect((await call("/x/files?session=none-such")).status).toBe(404);
 		expect((await call(`/x/files?session=files-one-${run}&project=${mine}`)).status).toBe(400);
 	});
@@ -238,6 +239,7 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect(all.links.map((l: any) => [l.url, l.times, l.sessions])).toEqual([["https://github.com/a/b/Issues/1", 1, 1], ["https://bun.sh/docs", 2, 2]]);
 		expect(all).toMatchObject({ project: mine, session: null, total: 2, truncated: false });
 		expect((await call(`/x/links?project=${mine}&query=issues+github`)).body).toMatchObject({ total: 1, links: [{ event: `${run}-8902` }] });
+		expect((await call(`/x/links?project=${mine}&sort=often&limit=1`)).body).toMatchObject({ total: 2, links: [{ url: "https://bun.sh/docs", times: 2 }] });
 		expect((await call(`/x/links?session=link-one-${run}`)).body).toMatchObject({ session: `link-one-${run}`, total: 1 });
 		expect((await call("/x/links?session=none-such")).status).toBe(404);
 	});
@@ -277,6 +279,9 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect(all).toMatchObject({ project: mine, session: null, total: 3, truncated: false });
 		expect(await commands({ project: mine, query: "shop DOCK" })).toMatchObject({ total: 1, commands: [{ event: `${run}-8502`, session_id: `ran-two-${run}` }] });
 		expect(await commands({ session: `ran-one-${run}` })).toMatchObject({ session: `ran-one-${run}`, total: 1, commands: [{ command: "bun test", runs: 1 }] });
+		expect((await commands({ project: mine, sort: "often" })).commands.map((c: any) => [c.command, c.runs])).toEqual([["bun test", 2], ["ls", 1], ["docker build -t Shop .", 1]]);
+		expect(await commands({ project: mine, sort: "often", limit: "1" })).toMatchObject({ total: 3, commands: [{ command: "bun test" }] });
+		expect((await call(`/x/commands?project=${mine}&sort=best`)).status).toBe(400);
 		expect((await call("/x/commands?session=none-such")).status).toBe(404);
 	});
 

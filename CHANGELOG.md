@@ -6,6 +6,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.85.0
+
+### Added
+
+- `--often` for [`commands`](docs/reference/cli.md#commands), [`files`](docs/reference/cli.md#files) and
+  [`links`](docs/reference/cli.md#links) lists what was run, changed or named most, and not what was last. The MCP tools `commands`
+  and `files` have it as `sort`.
+- `extra-memory files <words>` lists only the changed files with those words in their path.
+
 ## 2.84.0
 
 ### Added

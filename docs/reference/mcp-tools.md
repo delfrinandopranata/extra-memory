@@ -14,8 +14,8 @@ The server speaks MCP 2026-07-28, in which every request names its version, and 
 | `session` | `id` or `around`, `limit` (up to 1000), `offset`, `only` | One session's events in order. The first characters of `id` are enough, each cut to 600 characters. If `next_offset` is not null, pass it as `offset` with `id` to read on. `around` is the `uuid` of a found event: it comes in full, with the events before and after it |
 | `sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first |
 | `file` | `path`, `changed`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions that changed or named a file, newest first, with the first prompt. `event` opens with `session` as `around` |
-| `files` | `project` or `session`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Files that edit tools changed, latest first, with the number of changes and sessions. `total` counts them all |
-| `commands` | `query`, `project` or `session`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Shell commands that were run, latest first, each once with its number of runs |
+| `files` | `query`, `project` or `session`, `machine`, `client`, `since`, `until`, `sort`, `limit` (1 to 100) | Files that edit tools changed, latest first, or most changed first with `sort` as `often`, with the number of changes and sessions. `total` counts them all |
+| `commands` | `query`, `project` or `session`, `machine`, `client`, `since`, `until`, `sort`, `limit` (1 to 100) | Shell commands that were run, latest first, or most run first with `sort` as `often`, each once with its number of runs |
 | `stats` | `project` (default: every project), `since` (default `7d`) | Sessions and events per project, machine and AI tool, and the most used tool calls |
 | `recap` | `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `timezone` | What was done on each day, per project and session, with up to 10 of the files it changed |
 | `context` | `project`, `limit` | Pinned sessions, recent sessions with the files they changed, and open lists |

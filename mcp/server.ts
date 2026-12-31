@@ -65,18 +65,21 @@ const TOOLS = [
 	},
 	{
 		name: "files",
-		description: "Which files edit tools changed, latest first, with the number of changes and sessions. Use it to see what a session or a day touched. Pass a `path` to `file` for its history.",
+		description: "Which files edit tools changed, latest first unless sort is often, with the number of changes and sessions. Use it to see what a session or a day touched. Pass a `path` to `file` for its history.",
 		inputSchema: { type: "object", properties: {
+			query: { ...str, description: "Words or parts of words that must all be in the path" },
 			project: PROJECT, session: { ...str, description: "Only this session, in any project. The start of its id is enough" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
+			sort: { type: "string", enum: ["recent", "often"], description: "default recent" },
 			limit: { type: "number", description: "1-100, default 20" },
 		} },
 	},
 	{
 		name: "commands",
-		description: "Which shell commands were run, latest first, each once with its number of runs. Use it to find how something was built, tested, deployed or fixed before.",
+		description: "Which shell commands were run, latest first unless sort is often, each once with its number of runs. Use it to find how something was built, tested, deployed or fixed before.",
 		inputSchema: { type: "object", properties: {
 			query: { ...str, description: "Words or parts of words that must all be in the command" },
 			project: PROJECT, session: { ...str, description: "Only this session, in any project. The start of its id is enough" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
+			sort: { type: "string", enum: ["recent", "often"], description: "default recent" },
 			limit: { type: "number", description: "1-100, default 20" },
 		} },
 	},
@@ -172,12 +175,16 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			return api(config, `/x/file?${queryOf({ path, changed, ...projectFilter(args), machine, client, since, until, limit })}`);
 		}
 		case "files": {
-			const { session, machine, client, since, until, limit } = args;
-			return api(config, `/x/files?${queryOf({ session, ...(session ? {} : projectFilter(args)), machine, client, since, until, limit })}`);
+			const { query, session, machine, client, since, until, sort, limit } = args;
+			const found = await api<{ sort?: string }>(config, `/x/files?${queryOf({ query, session, ...(session ? {} : projectFilter(args)), machine, client, since, until, sort, limit })}`);
+			if ((sort === "often" || query) && !found.sort) throw new Error("The memory is too old for this list. On the host, run: extra-memory update");
+			return found;
 		}
 		case "commands": {
-			const { query, session, machine, client, since, until, limit } = args;
-			return api(config, `/x/commands?${queryOf({ query, session, ...(session ? {} : projectFilter(args)), machine, client, since, until, limit })}`);
+			const { query, session, machine, client, since, until, sort, limit } = args;
+			const found = await api<{ sort?: string }>(config, `/x/commands?${queryOf({ query, session, ...(session ? {} : projectFilter(args)), machine, client, since, until, sort, limit })}`);
+			if (sort === "often" && !found.sort) throw new Error("The memory is too old for this list. On the host, run: extra-memory update");
+			return found;
 		}
 		case "stats":
 			return api(config, `/x/stats?${queryOf({ project: args.project === "*" ? undefined : args.project, since: args.since })}`);

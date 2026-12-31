@@ -7,7 +7,7 @@ let api: ReturnType<typeof Bun.serve>;
 beforeAll(() => {
 	api = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
 		const url = new URL(request.url);
-		return Response.json({ path: url.pathname, query: Object.fromEntries(url.searchParams), body: request.method === "POST" ? await request.json() : null });
+		return Response.json({ path: url.pathname, query: Object.fromEntries(url.searchParams), body: request.method === "POST" ? await request.json() : null, ...(url.searchParams.get("machine") === "older" ? {} : { sort: "recent" }) });
 	} });
 });
 afterAll(() => { api.stop(true); });
@@ -45,6 +45,9 @@ test("file looks in the current project, or in every one", async () => {
 test("files looks in the current project, in every one, or in one session", async () => {
 	expect(await callTool("files", { project: "p", since: "1d" })).toMatchObject({ path: "/x/files", query: { project: "p", since: "1d" } });
 	expect((await callTool("files", { project: "*" })).query).toEqual({});
+	expect((await callTool("files", { project: "*", query: "test", sort: "often" })).query).toEqual({ query: "test", sort: "often" });
+	expect((await callTool("commands", { project: "*", sort: "often" })).query).toEqual({ sort: "often" });
+	for (const args of [{ sort: "often" }, { query: "test" }]) expect((await rpc("tools/call", { name: "files", arguments: { ...args, machine: "older" } })).content[0].text).toContain("too old");
 	expect((await callTool("files", { session: "abcd" })).query).toEqual({ session: "abcd" });
 });
 test("recap covers every project, with the days of this machine", async () => {

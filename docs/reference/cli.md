@@ -148,7 +148,8 @@ calls that name the file are counted.
 ## files
 
 `extra-memory files` lists the files that were changed, the latest change first, with the number of changes and sessions.
-`extra-memory file <path>` then shows the history of one.
+`extra-memory file <path>` then shows the history of one. `extra-memory files test --often` lists the files with that word, or part
+of a word, in their path, and the most changed ones first.
 
 Paths start at the folder of the project, so work on several machines counts together. A file outside it has its full path.
 Only changes by an edit tool of the AI count, not those of a shell command. The newest 5,000 changes are counted.
@@ -160,6 +161,7 @@ Only changes by an edit tool of the AI count, not those of a shell command. The 
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
+| `--often` | Most changed first, not latest first |
 | `-n`, `--limit <n>` | 1 to 100 files, default 20 |
 
 ## commands
@@ -168,6 +170,8 @@ Only changes by an edit tool of the AI count, not those of a shell command. The 
 runs. `extra-memory commands docker build` lists only those that contain both words, or parts of words, in any order. A command of several lines
 shows its first one: [`extra-memory show <event>`](#show) prints it in full. The newest 5,000 runs are read.
 
+`extra-memory commands --often` shows what a project runs most: how it is built, tested and deployed.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
@@ -175,6 +179,7 @@ shows its first one: [`extra-memory show <event>`](#show) prints it in full. The
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
+| `--often` | Most run first, not latest first |
 | `-n`, `--limit <n>` | 1 to 100 commands, default 20 |
 
 ## follow
@@ -218,6 +223,7 @@ itself, such as `localhost`, and of `example.com` are left out. The newest 5,000
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
+| `--often` | Most frequent first, not latest first |
 | `-n`, `--limit <n>` | 1 to 100 addresses, default 20 |
 
 ## browse

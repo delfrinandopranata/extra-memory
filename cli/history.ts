@@ -42,11 +42,11 @@ export async function fileHistory(config: ClientConfig, given: string, filter: R
 interface Changed { path: string; project: string; changes: number; sessions: number; last_ts: string; session_id: string; event: string }
 
 /** The files that were changed, the latest first. */
-export async function changedFiles(config: ClientConfig, filter: Record<string, string | undefined>) {
-	const query = new URLSearchParams(Object.entries(filter).filter((e): e is [string, string] => e[1] !== undefined));
-	const data = await api<{ project: string | null; session: string | null; total: number; truncated: boolean; files: Changed[] }>(config, `/x/files?${query}`, { timeoutMs: 60_000 });
+export async function changedFiles(config: ClientConfig, words: string[], filter: Record<string, string | undefined>) {
+	const given = words.join(" ").trim(), query = new URLSearchParams(Object.entries({ ...filter, query: given || undefined }).filter((e): e is [string, string] => e[1] !== undefined));
+	const data = await api<{ project: string | null; session: string | null; sort?: string; total: number; truncated: boolean; files: Changed[] }>(config, `/x/files?${query}`, { timeoutMs: 60_000 });
 	if (data.files.length === 0) {
-		return { data, text: `No file was changed in ${data.session ? `session ${data.session}` : data.project === null ? "any project" : `project ${data.project}. Look in every project with --project '*'`}.` };
+		return { data, text: `No file ${given ? `with "${given}" ` : ""}was changed in ${data.session ? `session ${data.session}` : data.project === null ? "any project" : `project ${data.project}. Look in every project with --project '*'`}.` };
 	}
 	const lines = data.files.map((f) => `${f.last_ts.slice(0, 16).replace("T", " ")}  ${data.project === null && data.session === null ? `${f.project}  ` : ""}${f.path}  ${count(f.changes, "change")}${data.session ? "" : ` in ${count(f.sessions, "session")}`}`);
 	if (data.total > data.files.length) lines.push(`${data.files.length} of ${data.total} files. Show more with --limit, up to 100.`);
@@ -59,7 +59,7 @@ interface Ran { command: string; project: string; runs: number; sessions: number
 /** The shell commands that an AI ran, the latest first. */
 export async function ranCommands(config: ClientConfig, words: string[], filter: Record<string, string | undefined>) {
 	const given = words.join(" ").trim(), query = new URLSearchParams(Object.entries({ ...filter, query: given || undefined }).filter((e): e is [string, string] => e[1] !== undefined));
-	const data = await api<{ project: string | null; session: string | null; total: number; truncated: boolean; commands: Ran[] }>(config, `/x/commands?${query}`, { timeoutMs: 60_000 });
+	const data = await api<{ project: string | null; session: string | null; sort?: string; total: number; truncated: boolean; commands: Ran[] }>(config, `/x/commands?${query}`, { timeoutMs: 60_000 });
 	if (data.commands.length === 0) {
 		return { data, text: `No command ${given ? `with "${given}" ` : ""}was run in ${data.session ? `session ${data.session}` : data.project === null ? "any project" : `project ${data.project}. Look in every project with --project '*'`}.` };
 	}
@@ -77,7 +77,7 @@ interface Link { url: string; project: string; times: number; sessions: number; 
 /** The web addresses in the memory, the latest first. */
 export async function webLinks(config: ClientConfig, words: string[], filter: Record<string, string | undefined>) {
 	const given = words.join(" ").trim(), query = new URLSearchParams(Object.entries({ ...filter, query: given || undefined }).filter((e): e is [string, string] => e[1] !== undefined));
-	const data = await api<{ project: string | null; session: string | null; total: number; truncated: boolean; links: Link[] }>(config, `/x/links?${query}`, { timeoutMs: 60_000 });
+	const data = await api<{ project: string | null; session: string | null; sort?: string; total: number; truncated: boolean; links: Link[] }>(config, `/x/links?${query}`, { timeoutMs: 60_000 });
 	if (data.links.length === 0) {
 		return { data, text: `No web address ${given ? `with "${given}" ` : ""}is stored in ${data.session ? `session ${data.session}` : data.project === null ? "any project" : `project ${data.project}. Look in every project with --project '*'`}.` };
 	}
