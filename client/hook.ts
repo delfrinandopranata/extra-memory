@@ -1,9 +1,9 @@
 /**
- * Hook of Claude Code, Codex CLI, Copilot CLI, Gemini CLI and Cursor, also called by the opencode plugin. Never blocks or fails a session: every path exits 0.
+ * Hook of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code and Cursor, also called by the opencode plugin. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|copilot|cursor|gemini|opencode]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|copilot|cursor|gemini|opencode|qwen]
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ import { api, currentAccount, loadConfig, projectAt } from "./common";
 import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInput, type GeminiTurn, type OpencodeMessages } from "./outbox";
 import { isRecallOff, keywords, recall, renderRecall } from "./recall";
 
-const CLIENTS = ["claude-code", "codex", "copilot", "cursor", "gemini", "opencode"] as const;
+const CLIENTS = ["claude-code", "codex", "copilot", "cursor", "gemini", "opencode", "qwen"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string }
 interface ContextReply {
@@ -70,9 +70,9 @@ export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 	return [...head, ...tail].join("\n");
 }
 
-/** What the hook prints: Gemini CLI, Copilot CLI and Cursor read only JSON, Codex wants JSON from a Stop hook, and the opencode plugin a sign that it worked. */
+/** What the hook prints: Gemini CLI, Qwen Code, Copilot CLI and Cursor read only JSON, Codex wants JSON from a Stop hook, and the opencode plugin a sign that it worked. */
 export function output(client: Client, mode: string, event: string | undefined, text: string | null): string | null {
-	if (client === "gemini") return JSON.stringify(text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {});
+	if (client === "gemini" || client === "qwen") return JSON.stringify(text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {});
 	if (client === "copilot") return JSON.stringify(text ? { additionalContext: text } : {});
 	if (client === "cursor") return JSON.stringify(text ? { additional_context: text } : {});
 	return text ?? ((client === "codex" || client === "opencode") && mode === "stop" ? "{}" : null);

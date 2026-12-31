@@ -31,6 +31,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | GitHub Copilot CLI | Yes | Yes | Yes, with tool calls |
 | opencode | Yes | Yes | Yes, with tool calls |
 | Gemini CLI | Yes | Yes | Yes, with tool calls |
+| Qwen Code | Yes | Yes | Yes, with tool calls |
 | Cursor | Yes | At the start of a session | Yes, prompts and replies |
 | VS Code, with its Copilot agent | Yes | Yes, not tried in VS Code yet | Yes, not tried in VS Code yet |
 | Zed | Yes | No: the AI is told to search first | Yes, with tool calls |

@@ -1,6 +1,6 @@
 /**
- * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions) and Copilot CLI
- * (~/.copilot/session-state) and the threads of Zed into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions), Copilot CLI
+ * (~/.copilot/session-state) and Qwen Code (~/.qwen/projects) and the threads of Zed into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
  * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
  *
  * Usage: bun client/ingest.ts --help
@@ -15,6 +15,7 @@ import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } fro
 import { copilotEvents, copilotMeta, copilotSessions, isCopilotFile } from "./copilot";
 import { clip, MAX_PROMPT, MAX_REPLY, MAX_TOOL, sendEvents, type XmEvent } from "./events";
 import { sendOutbox } from "./outbox";
+import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
 import { QUIET_MS, zedEvents, zedRows, zedThreads } from "./zed";
 
 const PROJECTS = join(homedir(), ".claude", "projects");
@@ -108,6 +109,7 @@ async function* transcripts(dir: string, sinceMs: number): AsyncGenerator<string
 async function readerOf(path: string): Promise<((raw: string) => XmEvent[]) | null> {
 	if (isCodexFile(path)) { const meta = await codexMeta(path); return meta && ((raw) => codexEvents(raw, meta)); }
 	if (isCopilotFile(path)) { const meta = await copilotMeta(path); return meta && ((raw) => copilotEvents(raw, meta)); }
+	if (isQwenFile(path)) return qwenEvents;
 	return (raw) => eventsOf(JSON.parse(raw) as Line);
 }
 
@@ -194,7 +196,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI, Copilot CLI and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Qwen Code and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -242,7 +244,7 @@ async function sinceOf({ all, recent, days }: IngestArgs): Promise<number | null
 async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): AsyncGenerator<{ path: string; own: boolean }> {
 	for (const path of files) yield { path, own };
 	if (sinceMs === null) return;
-	for (const dir of [PROJECTS, codexSessions(), copilotSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
+	for (const dir of [PROJECTS, codexSessions(), copilotSessions(), qwenSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
 }
 
 if (import.meta.main) {
