@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.47.0
+
+### Added
+
+- [Qwen Code](docs/reference/supported-tools.md) is supported: `extra-memory install qwen` adds its hooks and MCP server. Its
+  sessions are stored with their tool calls, past work is recalled, and `resume` opens its sessions again.
+
 ## 2.46.0
 
 ### Added

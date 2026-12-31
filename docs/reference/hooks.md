@@ -2,16 +2,16 @@
 
 [![Documentation type: reference](https://img.shields.io/badge/docs-reference-0b5fa5)](https://diataxis.fr/reference/)
 
-`client/hook.ts` handles the hooks of five AI tools. It always exits with code 0, so a memory outage never breaks a session.
+`client/hook.ts` handles the hooks of six AI tools. It always exits with code 0, so a memory outage never breaks a session.
 
-| Argument | Claude Code, Codex CLI and Copilot CLI | Gemini CLI | What it does | API timeout |
+| Argument | Claude Code, Codex CLI, Copilot CLI and Qwen Code | Gemini CLI | What it does | API timeout |
 |---|---|---|---|---|
 | `session-start` | `SessionStart` | `SessionStart` | Gives the pinned sessions of the project (at most about 3,000 characters), up to 6 recent ones and its open lists: at most about 9,000 characters, or 7,000 in Codex CLI | 3 s |
 | `prompt` | `UserPromptSubmit` | `BeforeAgent` | Searches for the prompt's distinctive words and gives up to 5 matching past sessions, at most 2,000 characters. [`recall --off`](cli.md#recall) stops this on a machine | 1.5 s |
 | `stop` | `Stop` | `AfterAgent` | Stores what is new, in the background | None: it does not wait |
 
-`--client codex`, `--client copilot`, `--client cursor` or `--client gemini` after the argument chooses the output that the tool reads: plain text for Claude
-Code and Codex CLI, JSON for Copilot CLI, Cursor and Gemini CLI.
+`--client codex`, `--client copilot`, `--client cursor`, `--client gemini` or `--client qwen` after the argument chooses the output that the tool reads: plain text for Claude
+Code and Codex CLI, JSON for Copilot CLI, Cursor, Gemini CLI and Qwen Code.
 
 ## Registration
 
@@ -32,7 +32,7 @@ the repository:
 ```
 
 `~/.codex/hooks.json` has the same form, and so has `~/.copilot/hooks/extra-memory.json`, a file of its own. `~/.gemini/settings.json` uses the event names above, and its timeouts are in
-milliseconds.
+milliseconds. `~/.qwen/settings.json` has the form of Claude Code, with timeouts in milliseconds.
 
 ## Cursor
 

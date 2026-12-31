@@ -35,6 +35,8 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		delete env.CLAUDE_CONFIG_DIR;
 		delete env.CODEX_HOME;
 		delete env.COPILOT_HOME;
+		delete env.QWEN_HOME;
+		delete env.QWEN_RUNTIME_DIR;
 		const [command, extra] = kind === "Postgres" ? ["server/main.ts", { DATABASE_URL: url!, XM_PORT: String(port) }] : ["cli/main.ts", {}];
 		api = Bun.spawn([process.execPath, command, ...(kind === "Postgres" ? [] : ["serve"])], { cwd: root, stdout: "ignore", stderr: "inherit", env: { ...env, ...extra } });
 		for (let i = 0; i < 200; i++) {

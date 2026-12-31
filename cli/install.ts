@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { callsUs, cursorHooks, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
+import { qwenDir } from "../client/qwen";
 
 const REPO = resolve(import.meta.dir, "..");
 const BUN = process.execPath;
@@ -36,7 +37,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codex" | "copilot" | "cursor" | "gemini"; timeout: number; flat?: boolean }
+export interface HookSet { hooks: Hooks; client?: "codex" | "copilot" | "cursor" | "gemini" | "qwen"; timeout: number; flat?: boolean }
 
 const hookCommand = (repo: string, mode: Mode, client: HookSet["client"], home?: string) =>
 	`${shellPath(join(repo, "client", "hook.ts"), home)} ${mode}${client ? ` --client ${client}` : ""}`;
@@ -216,6 +217,8 @@ const installHooks = (set: HookSet & { file: () => string }, dryRun: boolean) =>
 const claudeHooks = { hooks: CLAUDE_HOOKS, timeout: 5, file: () => join(claudeDir(), "settings.json") };
 const codexHooks = { hooks: CLAUDE_HOOKS, client: "codex" as const, timeout: 5, file: () => join(codexDir(), "hooks.json") };
 const geminiHooks = { hooks: GEMINI_HOOKS, client: "gemini" as const, timeout: 5000, file: () => inHome(".gemini", "settings.json") }; // milliseconds
+/** Newer versions count in seconds, but read 1000 and more as the milliseconds of older ones. */
+const qwenHooks = { hooks: CLAUDE_HOOKS, client: "qwen" as const, timeout: 5000, file: () => join(qwenDir(), "settings.json") };
 
 const cursorHookSet = { hooks: CURSOR_HOOKS, client: "cursor" as const, timeout: 5, flat: true, file: cursorHooks };
 const copilotHooks = { hooks: CLAUDE_HOOKS, client: "copilot" as const, timeout: 5, file: () => join(copilotDir(), "hooks", `${NAME}.json`) };
@@ -250,6 +253,12 @@ export const CLIENTS: Record<string, Client> = {
 		found: () => has("gemini") || existsSync(geminiHooks.file()),
 		hooks: geminiHooks,
 		install: (dryRun) => editJson(geminiHooks.file(), dryRun, (s) => withServer(withHooks(s, geminiHooks, BUN, REPO).settings, "mcpServers", STDIO)),
+	},
+	qwen: {
+		label: "Qwen Code",
+		found: () => has("qwen") || existsSync(qwenDir()),
+		hooks: qwenHooks,
+		install: (dryRun) => editJson(qwenHooks.file(), dryRun, (s) => withServer(withHooks(s, qwenHooks, BUN, REPO).settings, "mcpServers", STDIO)),
 	},
 	cursor: {
 		label: "Cursor",

@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const run = async (args: string[], env: Record<string, string> = {}) => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -68,6 +68,7 @@ test("Claude Code: installs through a linked settings.json, with a backup, and w
 });
 test("without names, every tool that is found is connected, and other settings stay", async () => {
 	await Bun.write(file(".gemini/settings.json"), '{"theme":"x","mcpServers":{"other":{"command":"o"},"claude-extra-mem":{"command":"old"}}}');
+	await Bun.write(file(".qwen/settings.json"), '{"model":{"name":"m"}}');
 	await Bun.write(file(".cursor/keep"), "");
 	await Bun.write(file(".config/opencode/keep"), "");
 	await Bun.write(file(".copilot/mcp-config.json"), '{"mcpServers":{"other":{"type":"local","command":"o","args":[],"tools":["*"]}}}');
@@ -88,6 +89,9 @@ test("without names, every tool that is found is connected, and other settings s
 	expect(gemini.theme).toBe("x");
 	expect(Object.keys(gemini.mcpServers)).toEqual(["other", "extra-memory"]);
 	expect(gemini.hooks.AfterAgent[0].hooks[0]).toMatchObject({ timeout: 5000, command: expect.stringContaining("stop --client gemini") });
+	const qwen = await file(".qwen/settings.json").json();
+	expect(qwen).toMatchObject({ model: { name: "m" }, mcpServers: { "extra-memory": { command: process.execPath } } });
+	expect(qwen.hooks.UserPromptSubmit[0].hooks[0]).toMatchObject({ timeout: 5000, command: expect.stringContaining("prompt --client qwen") });
 	expect((await file(".codex/hooks.json").json()).hooks.Stop[0].hooks[0]).toMatchObject({ timeout: 5, command: expect.stringContaining("stop --client codex") });
 	expect(await file(".cursor/hooks.json").json()).toMatchObject({ version: 1, hooks: { afterAgentResponse: [{ timeout: 5, command: expect.stringContaining("stop --client cursor") }] } });
 	expect((await file(".cursor/mcp.json").json()).mcpServers["extra-memory"].args[0]).toEndWith("mcp/server.ts");

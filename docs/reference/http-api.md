@@ -58,7 +58,7 @@ Times and search syntax are the same as in the [MCP tools](mcp-tools.md), withou
 | `kind` | `prompt`, `reply` or `tool` | Required |
 | `text` | Text | Required |
 | `tool`, `cwd`, `account` | Text or null | Optional |
-| `client` | Text or null, at most 100 characters | Optional. The AI tool, such as `claude-code`, `codex`, `copilot`, `cursor`, `gemini`, `opencode` or `zed`, `note` for a note of the user, or `chatgpt` or `claude-ai` for an imported chat |
+| `client` | Text or null, at most 100 characters | Optional. The AI tool, such as `claude-code`, `codex`, `copilot`, `cursor`, `gemini`, `opencode`, `qwen` or `zed`, `note` for a note of the user, or `chatgpt` or `claude-ai` for an imported chat |
 
 Known kinds of [secrets](../explanation/security-model.md) in `text` and in list `fields` are replaced before storing.
 

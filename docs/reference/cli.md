@@ -77,7 +77,7 @@ Go on with this session: cd /Users/me/app && claude --resume 0b9c2f6e-6c0b-4a57-
 ```
 
 It works on the machine where the session ran, as long as the AI tool still keeps it there. Sessions of Claude Code, Codex CLI,
-Copilot CLI, Gemini CLI and opencode have this line. Sessions of Cursor and Zed do not. A session of VS Code's Copilot agent is
+Copilot CLI, Gemini CLI, opencode and Qwen Code have this line. Sessions of Cursor and Zed do not. A session of VS Code's Copilot agent is
 stored as `copilot`, so its line can name a session that Copilot CLI does not have. With `--json` the command is in `resume`,
 or null. `--markdown` leaves it out.
 
@@ -436,7 +436,7 @@ Each one except `encrypt.ts` prints its usage with `--help`.
 
 | Script | Purpose |
 |---|---|
-| `bun client/ingest.ts` | Store sessions of Claude Code, Codex CLI, Copilot CLI and Zed by hand |
+| `bun client/ingest.ts` | Store sessions of Claude Code, Codex CLI, Copilot CLI, Qwen Code and Zed by hand |
 | `./status.sh` | Docker setup: health of the host on one screen |
 | `./backup.sh` | Docker setup: back up the database, or schedule that with `--schedule` |
 | `bun server/encrypt.ts` | Encrypt or decrypt a file, such as an encrypted backup of `backup.sh` |
