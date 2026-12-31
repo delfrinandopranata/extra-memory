@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.78.0
+
+### Added
+
+- [`extra-memory doctor`](docs/reference/cli.md#doctor) shows the newest stored session of each AI tool on this machine, so a tool that
+  stopped storing stands out.
+
 ## 2.77.0
 
 ### Added

@@ -13,7 +13,8 @@ test("--fix adds missing hooks and stores what waits, --dry-run only says so", a
 			stored.push(...events.map((e) => e.uuid));
 			return Response.json({ received: events.length, inserted: events.length });
 		}
-		return Response.json({ ok: true, sessions: [{ last_ts: "2026-01-01T10:20:00Z" }] });
+		const client = new URL(req.url).searchParams.get("client");
+		return Response.json({ ok: true, sessions: client === "copilot" ? [] : [{ last_ts: client ? "2026-01-01T09:10:00Z" : "2026-01-01T10:20:00Z" }] });
 	} });
 	const doctor = async (...flags: string[]) => {
 		const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "doctor", ...flags], { stdout: "pipe", stderr: "pipe",
@@ -43,5 +44,11 @@ test("--fix adds missing hooks and stores what waits, --dry-run only says so", a
 		expect(await problems()).toEqual([]);
 		expect((await doctor("--fix")).out).toContain("Nothing to repair from here.");
 		expect((await doctor("--dry-run")).code).toBe(2);
+
+		await Bun.write(join(home, ".copilot", "config.json"), "{}");
+		const each = await doctor();
+		expect(each.out).toContain("  Gemini CLI: 2026-01-01 09:10 UTC\n");
+		expect(each.out).toContain("  Copilot CLI: none yet\n");
+		expect(JSON.parse((await doctor("--json")).out).last_session_by_client).toMatchObject({ gemini: "2026-01-01T09:10:00Z", copilot: null });
 	} finally { await server.stop(true); await rm(home, { recursive: true }); }
 }, 30_000);

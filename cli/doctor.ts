@@ -12,6 +12,12 @@ import { checkWaiting } from "./waiting";
 const TIMEOUT_MS = 10_000;
 const INGEST = join(import.meta.dir, "..", "client", "ingest.ts");
 
+/** Claude Desktop has no hooks, so it only searches. */
+const ONLY_SEARCHES = ["claude-desktop"];
+/** VS Code runs the hooks of Copilot, so its sessions carry that name. */
+const STORED_AS: Record<string, string> = { vscode: "copilot" };
+const minute = (time: string) => time.slice(0, 16).replace("T", " ");
+
 /** `install` holds the tools to connect again, `ingest` the flags with which client/ingest.ts stores what is missing. */
 interface Fixes { install: string[]; ingest: string[] }
 
@@ -23,9 +29,12 @@ async function examine(config: ClientConfig) {
 	const fixes: Fixes = { install: hooks.fixes, ingest: [] };
 	if (found.length === 0) problems.push("No supported AI tool was found on this machine.");
 	let last: string | null = null;
+	const newest: Record<string, string | null> = {};
 	try {
-		const query = new URLSearchParams({ machine: MACHINE, limit: "1" });
-		last = (await api<{ sessions: { last_ts: string }[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS })).sessions[0]?.last_ts ?? null;
+		const stored = async (client?: string) => (await api<{ sessions: { last_ts: string }[] }>(config, `/x/sessions?${new URLSearchParams({ machine: MACHINE, limit: "1", ...(client ? { client } : {}) })}`,
+			{ timeoutMs: TIMEOUT_MS })).sessions[0]?.last_ts ?? null;
+		last = await stored();
+		for (const name of found) if (!ONLY_SEARCHES.includes(name)) newest[name] = last && await stored(STORED_AS[name] ?? name);
 		if (last === null) {
 			problems.push(`No session from this machine (${MACHINE}) is stored yet. Store past ones with: bun client/ingest.ts --all`);
 			fixes.ingest.push("--all");
@@ -35,8 +44,11 @@ async function examine(config: ClientConfig) {
 		problems.push("The memory API is older than this command. On the host, run: extra-memory update");
 	}
 	const lines = [`OK: memory API at ${config.url} answers and accepts this machine's token.`];
-	if (found.length > 0) lines.push(`AI tools found here: ${found.map((name) => CLIENTS[name].label).join(", ")}.`);
-	if (last) lines.push(`OK: the newest session stored from this machine (${MACHINE}) is from ${last.slice(0, 16).replace("T", " ")} UTC.`);
+	if (last) lines.push(`OK: the newest session stored from this machine (${MACHINE}) is from ${minute(last)} UTC.`);
+	if (found.length > 0) {
+		lines.push("AI tools found here, each with its newest stored session:", ...found.map((name) =>
+			`  ${CLIENTS[name].label}: ${ONLY_SEARCHES.includes(name) ? "only searches the memory" : newest[name] ? `${minute(newest[name])} UTC` : "none yet"}`));
+	}
 	if (await isUnfinished()) problems.push("The last update did not finish, so the memory may still run the old version. Finish it with: extra-memory update");
 	const waiting = await checkWaiting();
 	problems.push(...waiting.problems);
@@ -48,7 +60,7 @@ async function examine(config: ClientConfig) {
 	const copy = await checkCopies();
 	if (copy?.ok) lines.push(`OK: ${copy.ok}`);
 	if (copy?.problem && last) problems.push(copy.problem);
-	return { fixes, data: { ok: true, url: config.url, clients: found, last_session: last, waiting_turns: waiting.turns, last_backup: backups?.newest ? new Date(backups.newest.time).toISOString() : null, problems },
+	return { fixes, data: { ok: true, url: config.url, clients: found, last_session: last, last_session_by_client: newest, waiting_turns: waiting.turns, last_backup: backups?.newest ? new Date(backups.newest.time).toISOString() : null, problems },
 		text: [...lines, ...problems.map((p) => `Problem: ${p}`)].join("\n") };
 }
 

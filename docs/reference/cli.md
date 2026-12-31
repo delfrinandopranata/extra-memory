@@ -545,7 +545,8 @@ must run as `extra-memory`. Turn it on for new terminals:
 ## doctor
 
 `extra-memory doctor` checks that the memory API answers, that it accepts this machine's token, and that its
-database works. When the memory of this machine stopped with an error, it says which one. It also shows the newest session stored from this machine, and lines that start with `Problem:` for
+database works. When the memory of this machine stopped with an error, it says which one. It also shows the newest session stored from this machine, also for each
+AI tool found here, so that a tool that stopped storing stands out, and lines that start with `Problem:` for
 missing hooks of an AI tool, sessions that wait to be stored or an outdated memory API. On the machine that runs the memory it also shows the newest
 backup, and reports a problem when there is none or it is 2 days old or more.
 
