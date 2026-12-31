@@ -4,6 +4,7 @@
  * All routes need `Authorization: Bearer <XM_TOKEN>`.
  */
 import type { Db, Query } from "./db";
+import { SHELL_TOOLS, shellCommand } from "./command";
 import { type IngestEvent, validEvent } from "./event";
 import { cleanPath, EDIT_TOOLS, editedPaths, editPattern, pathInProject } from "./file";
 import { isAutomatic, isPrivate, privateFolder, projectFolder, projectOf } from "./project";
@@ -497,6 +498,41 @@ async function files(sql: Db, url: URL): Promise<Response> {
 	}
 	return json(200, { project, session, total: changed.size, truncated: rows.length === CHANGE_POOL,
 		files: [...changed.values()].slice(0, limit).map((f) => ({ ...f, sessions: f.sessions.size })) });
+}
+
+const MAX_COMMAND = 2000;
+
+/** The shell commands that an AI ran, each one once, the latest first. */
+async function commands(sql: Db, url: URL): Promise<Response> {
+	const param = (name: string) => optional(url.searchParams.get(name), name);
+	const given = param("session");
+	if (given !== null && param("project") !== null) throw new BadRequest("give a session or a project, not both");
+	const found = given === null ? null : await findSession(sql, given);
+	if (given !== null && !found) return json(404, { error: "session not found" });
+	const session: string | null = found?.session_id ?? null;
+	const project = session === null ? await projectParam(sql, param("project"), param("cwd")) : null, machine = param("machine"), client = param("client");
+	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
+	const limit = clampLimit(param("limit"), 20, 100);
+	const words = (param("query") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+	const rows: { uuid: string; session_id: string; ts: string; text: string; project: string; machine: string }[] = await sql`SELECT uuid, session_id, ts, text, project, machine FROM xm.events
+		WHERE kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${JSON.stringify(SHELL_TOOLS)}::text::jsonb))
+		  AND (${session}::text IS NULL OR session_id = ${session})
+		  AND (${project}::text IS NULL OR project = ${project})
+		  AND (${machine}::text IS NULL OR machine = ${machine})
+		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
+		  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
+		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CHANGE_POOL}`;
+	const ran = new Map<string, { command: string; project: string; runs: number; sessions: Set<string>; last_ts: string; machine: string; session_id: string; event: string }>();
+	for (const row of rows) {
+		const command = shellCommand(row.text);
+		if (command === null || !words.every((word) => command.toLowerCase().includes(word))) continue;
+		const key = JSON.stringify([row.project, command]), seen = ran.get(key);
+		if (seen) { seen.runs++; seen.sessions.add(row.session_id); }
+		else ran.set(key, { command, project: row.project, runs: 1, sessions: new Set([row.session_id]), last_ts: row.ts, machine: row.machine, session_id: row.session_id, event: row.uuid });
+	}
+	return json(200, { project, session, total: ran.size, truncated: rows.length === CHANGE_POOL,
+		commands: [...ran.values()].slice(0, limit).map((c) => ({ ...c, command: c.command.length > MAX_COMMAND ? `${c.command.slice(0, MAX_COMMAND)}…` : c.command, sessions: c.sessions.size })) });
 }
 
 const CLIPPED = 600;
@@ -1062,6 +1098,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/sessions" && request.method === "DELETE") return deleteOld(sql, url);
 	if (pathname === "/x/file" && request.method === "GET") return file(sql, url);
 	if (pathname === "/x/files" && request.method === "GET") return files(sql, url);
+	if (pathname === "/x/commands" && request.method === "GET") return commands(sql, url);
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);

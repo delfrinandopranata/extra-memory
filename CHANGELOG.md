@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.56.0
+
+### Added
+
+- [`extra-memory commands`](docs/reference/cli.md#commands) and the MCP tool `commands` list the shell commands that were run,
+  each once: "how did we deploy this?" `extra-memory commands docker build` finds one by its words.
+
 ## 2.55.0
 
 ### Added

@@ -24,7 +24,7 @@
 | `cli/compact.ts` | The disk space of deleted sessions, given back |
 | `cli/machines.ts` | The machines whose work is stored, and a new name for one |
 | `cli/recap.ts` | What was done on each day, as Markdown |
-| `cli/history.ts` | Which past sessions changed or read a file, and which files changed |
+| `cli/history.ts` | Which past sessions changed or read a file, which files changed, and which shell commands ran |
 | `cli/completion.ts` | Scripts that complete commands and flags in bash, zsh and fish |
 | `cli/docker.ts` | Lets `update` build when Docker's password helper hangs |
 | `cli/demo.ts` | The demo, in a temporary database |
@@ -37,6 +37,7 @@
 | `server/xm.ts` | Memory API and the `xm` tables |
 | `server/event.ts` | What one stored event must look like |
 | `server/project.ts` | Which project a folder belongs to |
+| `server/command.ts` | How the shell command of a tool call is recognized |
 | `server/file.ts` | How a tool call that changes a file is recognized |
 | `server/db.ts` | Opens the built-in database or a Postgres server |
 | `server/transfer.ts` | Export, import and the daily backup |

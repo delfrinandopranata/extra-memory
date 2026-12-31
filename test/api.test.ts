@@ -199,6 +199,20 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call(`/x/files?session=files-one-${run}&project=${mine}`)).status).toBe(400);
 	});
 
+	test("commands lists what shell tools ran, each command once", async () => {
+		const mine = `${project}-commands`;
+		const calls: [string, string, object][] = [["one", "Bash", { command: "bun test" }], ["two", "shell", { command: ["bash", "-lc", "bun test"] }], ["two", "run_shell_command", { command: "docker build -t Shop ." }],
+			["two", "Write", { file_path: "a", content: '"command": "no"' }], ["two", "exec_command", { cmd: "ls" }]];
+		await call("/x/ingest", { events: calls.map(([session, tool, input], n) => event(8500 + n, { project: mine, session_id: `ran-${session}-${run}`, kind: "tool", tool, text: JSON.stringify(input) })) });
+		const commands = async (query: object) => (await call(`/x/commands?${new URLSearchParams({ ...query })}`)).body;
+		const all = await commands({ project: mine });
+		expect(all.commands.map((c: any) => [c.command, c.runs, c.sessions])).toEqual([["ls", 1, 1], ["docker build -t Shop .", 1, 1], ["bun test", 2, 2]]);
+		expect(all).toMatchObject({ project: mine, session: null, total: 3, truncated: false });
+		expect(await commands({ project: mine, query: "shop DOCK" })).toMatchObject({ total: 1, commands: [{ event: `${run}-8502`, session_id: `ran-two-${run}` }] });
+		expect(await commands({ session: `ran-one-${run}` })).toMatchObject({ session: `ran-one-${run}`, total: 1, commands: [{ command: "bun test", runs: 1 }] });
+		expect((await call("/x/commands?session=none-such")).status).toBe(404);
+	});
+
 	test("a search that finds nothing names one with fewer words that does", async () => {
 		const mine = `${project}-fewer`;
 		await call("/x/ingest", { events: ["alpha beta gamma", "alpha delta secret", "epsilon"].map((text, n) => event(7900 + n, { project: mine, text })) });

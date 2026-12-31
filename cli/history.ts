@@ -1,4 +1,4 @@
-/** Which past sessions changed or read a file, and which files changed. */
+/** Which past sessions changed or read a file, which files changed, and which shell commands ran. */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -50,5 +50,23 @@ export async function changedFiles(config: ClientConfig, filter: Record<string, 
 	const lines = data.files.map((f) => `${f.last_ts.slice(0, 16).replace("T", " ")}  ${data.project === null && data.session === null ? `${f.project}  ` : ""}${f.path}  ${count(f.changes, "change")}${data.session ? "" : ` in ${count(f.sessions, "session")}`}`);
 	if (data.total > data.files.length) lines.push(`${data.files.length} of ${data.total} files. Show more with --limit, up to 100.`);
 	if (data.truncated) lines.push("Only the newest 5,000 changes were counted. Use --until to see older ones.");
+	return { data, text: lines.join("\n") };
+}
+
+interface Ran { command: string; project: string; runs: number; sessions: number; last_ts: string; machine: string; session_id: string; event: string }
+
+/** The shell commands that an AI ran, the latest first. */
+export async function ranCommands(config: ClientConfig, words: string[], filter: Record<string, string | undefined>) {
+	const given = words.join(" ").trim(), query = new URLSearchParams(Object.entries({ ...filter, query: given || undefined }).filter((e): e is [string, string] => e[1] !== undefined));
+	const data = await api<{ project: string | null; session: string | null; total: number; truncated: boolean; commands: Ran[] }>(config, `/x/commands?${query}`, { timeoutMs: 60_000 });
+	if (data.commands.length === 0) {
+		return { data, text: `No command ${given ? `with "${given}" ` : ""}was run in ${data.session ? `session ${data.session}` : data.project === null ? "any project" : `project ${data.project}. Look in every project with --project '*'`}.` };
+	}
+	const lines = data.commands.map((c) => {
+		const [first = "", ...rest] = c.command.split("\n");
+		return `${c.last_ts.slice(0, 16).replace("T", " ")}  ${data.project === null && data.session === null ? `${c.project}  ` : ""}${count(c.runs, "run")}  ${first.length > 200 ? `${first.slice(0, 200)}…` : first}${rest.length > 0 ? `  (${count(rest.length, "more line")})` : ""}\n  event ${c.event}`;
+	});
+	if (data.total > data.commands.length) lines.push(`${data.commands.length} of ${data.total} commands. Show more with --limit, up to 100.`);
+	if (data.truncated) lines.push("Only the newest 5,000 runs were counted. Use --until to see older ones.");
 	return { data, text: lines.join("\n") };
 }

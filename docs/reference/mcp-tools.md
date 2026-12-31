@@ -12,6 +12,7 @@ that the server was started in. Tools with a window, such as Cursor, may start i
 | `sessions` | `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first |
 | `file` | `path`, `changed`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions that changed or named a file, newest first, with the first prompt. `event` opens with `session` as `around` |
 | `files` | `project` or `session`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Files that edit tools changed, latest first, with the number of changes and sessions. `total` counts them all |
+| `commands` | `query`, `project` or `session`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Shell commands that were run, latest first, each once with its number of runs |
 | `stats` | `project` (default: every project), `since` (default `7d`) | Sessions and events per project, machine and AI tool, and the most used tool calls |
 | `recap` | `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `timezone` | What was done on each day, per project and session, with up to 10 of the files it changed |
 | `context` | `project`, `limit` | Pinned sessions, recent sessions with the files they changed, and open lists |
@@ -19,7 +20,7 @@ that the server was started in. Tools with a window, such as Cursor, may start i
 | `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
 | `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open |
 
-In `search`, `sessions`, `file`, `files`, `recap`, `stats` and `work_state_read`, `project: "*"` means every project.
+In `search`, `sessions`, `file`, `files`, `commands`, `recap`, `stats` and `work_state_read`, `project: "*"` means every project.
 
 ## Times
 
