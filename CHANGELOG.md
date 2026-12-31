@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.60.0
+
+### Added
+
+- [`extra-memory search --exact`](docs/reference/cli.md#search) finds a text as it stands, with its punctuation and capitals:
+  for code, error messages and ids. The MCP tool `search` has `exact` too.
+
 ## 2.59.0
 
 ### Added
