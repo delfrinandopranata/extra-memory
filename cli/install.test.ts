@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const run = async (args: string[], env: Record<string, string> = {}) => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -73,6 +73,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".vibe/hooks.toml"), '[[hooks]] # mine\nname = "x"\ntype = "pre_agent"\ncommand = "./x.sh"\n');
 	await Bun.write(file(".openclaw/openclaw.json"), "{}");
 	await Bun.write(file(".pi/agent/mcp.json"), '{"mcpServers":{"other":{"command":"o"}}}');
+	await Bun.write(file(".cline/data/settings/cline_mcp_settings.json"), '{"mcpServers":{"other":{"transport":{"type":"stdio","command":"o"}}}}');
 	await Bun.write(file(".cursor/keep"), "");
 	await Bun.write(file(".config/opencode/keep"), "");
 	await Bun.write(file(".config/kilo/kilo.jsonc"), '{\n  // mine\n  "model": "m"\n}\n');
@@ -118,6 +119,8 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".openclaw/openclaw.json"), JSON.stringify({ plugins: { load: { paths: [plugin] } } }));
 	expect(approved()).toBe("true");
 	expect(Object.keys((await file(".pi/agent/mcp.json").json()).mcpServers)).toEqual(["other", "extra-memory"]);
+	expect((await file(".cline/data/settings/cline_mcp_settings.json").json()).mcpServers).toMatchObject({ other: {}, "extra-memory": { transport: { type: "stdio", command: process.execPath } } });
+	expect((await import(file(".cline/plugins/extra-memory.js").name!)).default).toMatchObject({ name: "extra-memory", manifest: { capabilities: ["hooks"] } });
 	const events: string[] = [];
 	(await import(file(".pi/agent/extensions/extra-memory.js").name!)).default({ on: (event: string) => events.push(event) });
 	expect(events).toEqual(["before_agent_start", "agent_settled"]);

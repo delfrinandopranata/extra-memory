@@ -6,6 +6,8 @@ test.each([
 	['{"cmd":" git status\\n","workdir":"/a"}', "git status"],
 	['{"command":["bash","-lc","make all"]}', "make all"],
 	['{"type":"exec","action":{"command":["git","log"]}}', "git log"],
+	['{"commands":["git status","bun test"]}', "git status\nbun test"],
+	['{"commands":["bun test --only lon…', "bun test --only lon…"],
 	['"ls -l"', "ls -l"],
 	["ls -l", "ls -l"],
 	['{"description":"x","command":"echo \\"a\\" && cat > f <<E\\nlong…', 'echo "a" && cat > f <<E\nlong…'],

@@ -78,6 +78,15 @@ for `stop`. It waits at most 5 seconds for an answer.
 Kilo Code is built on opencode and uses the same plugin: `install` writes `~/.config/kilo/plugins/extra-memory.js`, and the
 plugin calls `client/hook.ts` with `--client kilo`.
 
+## Cline
+
+`install` writes `~/.cline/plugins/extra-memory.js`, which loads the plugin `client/cline-plugin.ts` from your copy of the
+repository. It calls `client/hook.ts` with `--client cline`: at the first prompt of a session for `session-start`, at every
+prompt for `prompt`, and at the end of an answer for `stop`. It waits at most 5 seconds for an answer. Cline has hooks too,
+but they do not run for the first prompt of a session.
+
+It adds nothing to a chat that Cline answers in a messenger, to a scheduled run or to a subagent.
+
 ## OpenClaw
 
 `install` writes a plugin to `~/.extra-memory/openclaw-plugin`, which loads `client/openclaw-plugin.ts` from your copy of the

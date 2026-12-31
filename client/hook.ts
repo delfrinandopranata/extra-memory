@@ -1,18 +1,19 @@
 /**
- * Hook of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor, also called by the plugins of opencode, Kilo Code, OpenClaw and Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw and Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|copilot|cursor|gemini|kilo|kimi|openclaw|opencode|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client cline|codex|copilot|cursor|gemini|kilo|kimi|openclaw|opencode|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { clineManifest, clineSession, clineSessionFiles } from "./cline";
 import { api, currentAccount, loadConfig, projectAt } from "./common";
 import { kimiText } from "./kimi";
 import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInput, type GeminiTurn, type OpencodeMessages } from "./outbox";
 import { isRecallOff, keywords, recall, renderRecall } from "./recall";
 
-const CLIENTS = ["claude-code", "codex", "copilot", "cursor", "gemini", "kilo", "kimi", "openclaw", "opencode", "pi", "qwen", "vibe"] as const;
+const CLIENTS = ["claude-code", "cline", "codex", "copilot", "cursor", "gemini", "kilo", "kimi", "openclaw", "opencode", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string }
 interface ContextReply {
@@ -102,6 +103,8 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 	const here = projectAt(input.cwd ?? input.workspace_roots?.[0] ?? process.cwd());
 	const ingest = (...args: string[]) =>
 		spawn(process.execPath, [join(import.meta.dir, "ingest.ts"), ...args], { stdio: "ignore", detached: true }).unref();
+	// In a chat that Cline answers for others, what is recalled could reach someone else.
+	if (client === "cline" && mode !== "stop" && !(await clineManifest(clineSession(input.session_id ?? "")))) return null;
 	if (mode === "session-start") {
 		if (client === "kimi") ingest("--recent"); // `kimi -p` ends without a Stop hook: store what such runs left
 		const config = await loadConfig();
@@ -121,6 +124,8 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 		if (events) {
 			await putInOutbox(events);
 			ingest("--outbox");
+		} else if (client === "cline" && input.session_id) {
+			ingest("--own", ...await clineSessionFiles(input.session_id), "--recent");
 		} else if ((client === "vibe" || client === "openclaw") && input.transcript_path) {
 			ingest("--own", input.transcript_path, "--recent");
 		} else if (input.transcript_path?.endsWith(".jsonl")) {
