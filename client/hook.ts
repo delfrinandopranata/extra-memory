@@ -1,9 +1,9 @@
 /**
- * Hook of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code and Cursor, also called by the plugins of opencode and Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor, also called by the plugins of opencode and Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|copilot|cursor|gemini|kimi|opencode|pi|qwen]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client codex|copilot|cursor|gemini|kimi|opencode|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ import { kimiText } from "./kimi";
 import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInput, type GeminiTurn, type OpencodeMessages } from "./outbox";
 import { isRecallOff, keywords, recall, renderRecall } from "./recall";
 
-const CLIENTS = ["claude-code", "codex", "copilot", "cursor", "gemini", "kimi", "opencode", "pi", "qwen"] as const;
+const CLIENTS = ["claude-code", "codex", "copilot", "cursor", "gemini", "kimi", "opencode", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string }
 interface ContextReply {
@@ -88,10 +88,11 @@ export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 	return [...head, ...tail].join("\n");
 }
 
-/** What the hook prints: Kimi Code gives a new session only what comes as JSON, and would pass on an empty object as text. Gemini CLI, Qwen Code, Copilot CLI and Cursor read only JSON, Codex wants JSON from a Stop hook, and the opencode plugin a sign that it worked. */
+/** What the hook prints: Kimi Code gives a new session only what comes as JSON, and would pass on an empty object as text. Gemini CLI, Qwen Code, Mistral Vibe, Copilot CLI and Cursor read only JSON, Codex wants JSON from a Stop hook, and the opencode plugin a sign that it worked. */
 export function output(client: Client, mode: string, event: string | undefined, text: string | null): string | null {
 	if (client === "gemini" || client === "qwen") return JSON.stringify(text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {});
 	if (client === "kimi") return text && JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } });
+	if (client === "vibe") return text && JSON.stringify({ hook_specific_output: { additional_context: text } });
 	if (client === "copilot") return JSON.stringify(text ? { additionalContext: text } : {});
 	if (client === "cursor") return JSON.stringify(text ? { additional_context: text } : {});
 	return text ?? ((client === "codex" || client === "opencode") && mode === "stop" ? "{}" : null);
@@ -120,6 +121,8 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 		if (events) {
 			await putInOutbox(events);
 			ingest("--outbox");
+		} else if (client === "vibe" && input.transcript_path) {
+			ingest("--own", input.transcript_path, "--recent");
 		} else if (input.transcript_path?.endsWith(".jsonl")) {
 			const account = client === "claude-code" ? await currentAccount() : null;
 			ingest("--own", input.transcript_path, "--recent", ...(account ? ["--account", account] : []));

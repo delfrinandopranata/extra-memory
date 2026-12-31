@@ -37,6 +37,7 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		delete env.COPILOT_HOME;
 		delete env.QWEN_HOME;
 		delete env.KIMI_CODE_HOME;
+		delete env.VIBE_HOME;
 		delete env.PI_CODING_AGENT_DIR;
 		delete env.PI_CODING_AGENT_SESSION_DIR;
 		delete env.QWEN_RUNTIME_DIR;

@@ -33,6 +33,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | Gemini CLI | Yes | Yes | Yes, with tool calls |
 | Qwen Code | Yes | Yes | Yes, with tool calls |
 | Kimi Code | Yes | Yes | Yes, with tool calls |
+| Mistral Vibe | Yes | Yes | Yes, with tool calls |
 | Pi | Yes | Yes | Yes, with tool calls |
 | Cursor | Yes | At the start of a session | Yes, prompts and replies |
 | VS Code, with its Copilot agent | Yes | Yes, not tried in VS Code yet | Yes, not tried in VS Code yet |

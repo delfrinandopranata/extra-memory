@@ -10,8 +10,8 @@
 | `prompt` | `UserPromptSubmit` | `BeforeAgent` | Searches for the prompt's distinctive words and gives up to 5 matching past sessions, at most 2,000 characters. [`recall --off`](cli.md#recall) stops this on a machine | 1.5 s |
 | `stop` | `Stop` | `AfterAgent` | Stores what is new, in the background | None: it does not wait |
 
-`--client codex`, `--client copilot`, `--client cursor`, `--client gemini`, `--client kimi` or `--client qwen` after the argument chooses the output that the tool reads: plain text for Claude
-Code and Codex CLI, JSON for Copilot CLI, Cursor, Gemini CLI, Qwen Code and Kimi Code.
+`--client codex`, `--client copilot`, `--client cursor`, `--client gemini`, `--client kimi`, `--client qwen` or `--client vibe` after the argument chooses the output that the tool reads: plain text for Claude
+Code and Codex CLI, JSON for Copilot CLI, Cursor, Gemini CLI, Qwen Code, Kimi Code and Mistral Vibe.
 
 ## Registration
 
@@ -40,6 +40,25 @@ milliseconds. `~/.qwen/settings.json` has the form of Claude Code, with timeouts
 [[hooks]]
 event = "Stop"
 command = "\"$HOME/.bun/bin/bun\" \"$HOME/extra-memory/client/hook.ts\" stop --client kimi"
+timeout = 5
+```
+
+## Mistral Vibe
+
+`~/.vibe/hooks.toml` has one table for each hook, with its timeout in seconds:
+
+| Argument | `type` | `match` |
+|---|---|---|
+| `session-start` | `session_start` | None |
+| `prompt` | `pre_agent` | `main`, so that subagents get no past work |
+| `stop` | `notification` | `turn_*`, when a turn is over. Vibe saves an answer only after its `post_agent` hooks |
+
+```toml
+[[hooks]]
+name = "extra-memory-stop"
+type = "notification"
+match = "turn_*"
+command = "\"$HOME/.bun/bin/bun\" \"$HOME/extra-memory/client/hook.ts\" stop --client vibe"
 timeout = 5
 ```
 
