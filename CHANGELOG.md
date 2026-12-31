@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.44.0
+
+### Changed
+
+- When no text has all the words of a [search](docs/reference/cli.md#search), the answer names one with fewer of them that
+  has matches, such as `cart bug` for `cart bug friday`. The AI tools get it too, as `try`.
+
 ## 2.43.0
 
 ### Added

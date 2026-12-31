@@ -153,7 +153,7 @@ export const COMMANDS: Record<string, Command> = {
 			const text = data.results.length === 0
 				? session !== undefined ? `No matches in session ${data.session}.` : `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
 				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
-			const wider = data.try ? `\nWords that only begin so do match: ${data.try}\nPut that in single quotes to search for it, with the same flags.` : "";
+			const wider = data.try ? `\nThis wider search has matches: ${data.try}\nPut it in single quotes, with the same flags.` : "";
 			return { data, text: text + wider };
 		},
 	},

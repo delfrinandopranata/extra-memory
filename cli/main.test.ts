@@ -97,7 +97,7 @@ test("search sends its filters, and the API's reason for a 400 is shown", async 
 test("search stays in one session, and says so when the memory is too old for that", async () => {
 	expect((await cli(["search", "x", "--session", "full"])).out).toBe("No matches in session full-id.\n");
 	expect(requests.at(-1)?.body).toEqual({ query: "x", session: "full", limit: 20 });
-	expect((await cli(["search", "deploy", "--session", "wide"])).out).toContain("Words that only begin so do match: deploy*\n");
+	expect((await cli(["search", "deploy", "--session", "wide"])).out).toContain("This wider search has matches: deploy*\n");
 	expect(await cli(["search", "x", "--session", "old"])).toMatchObject({ code: 1, err: expect.stringContaining("older than this command") });
 	expect((await cli(["search", "x", "--session", "full", "--project", "p"])).code).toBe(2);
 });

@@ -185,6 +185,18 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call(`/x/files?session=files-one-${run}&project=${mine}`)).status).toBe(400);
 	});
 
+	test("a search that finds nothing names one with fewer words that does", async () => {
+		const mine = `${project}-fewer`;
+		await call("/x/ingest", { events: ["alpha beta gamma", "alpha delta secret", "epsilon"].map((text, n) => event(7900 + n, { project: mine, text })) });
+		const hint = async (query: string) => (await call("/x/search", { query, project: mine })).body.try;
+		expect(await hint("alpha beta nowhere")).toBe("alpha beta");
+		expect(await hint("alpha beta delta")).toBe("alpha beta");
+		expect(await hint("beta epsilon")).toBe("beta OR epsilon");
+		expect(await hint("beta epsilon delta -secret")).toBe("beta -secret OR epsilon -secret");
+		expect(await hint("nowhere nothing")).toBeUndefined();
+		expect((await call("/x/search", { query: "beta -secret OR epsilon -secret", project: mine })).body.results).toHaveLength(2);
+	});
+
 	test("the lists of every project are read together, and one is changed only by its project", async () => {
 		const [a, b] = [`${project}-la`, `${project}-lb`], list = `same-${run}`;
 		for (const [name, task] of [[a, "one"], [b, "two"], [b, "three"]]) await call("/x/work-state", { project: name, list, fields: { task, status: "todo" } });

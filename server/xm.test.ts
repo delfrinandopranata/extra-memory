@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { databases } from "../test/databases";
 import type { Db } from "./db";
-import { handleXm, migrateXm, parseTime, snippet, toWebQuery, unspacedQuery, widened } from "./xm";
+import { handleXm, migrateXm, parseTime, snippet, toWebQuery, requiredWords, unspacedQuery, widened } from "./xm";
 
 describe("toWebQuery", () => {
 	test("turns paths and file:line into phrases, also when quoted or excluded", () => {
@@ -24,6 +24,10 @@ describe("toWebQuery", () => {
 	test("widened makes beginnings of plain words only", () => {
 		expect(widened('deploy "two words" OR -no src/a.ts x 数据库 done* c++')).toBe('deploy* "two words" OR -no src/a.ts* x 数据库 done* c++');
 		expect(widened('"quoted" -x done*')).toBeNull();
+	});
+	test("only a search for a few words that must all match has words to leave out", () => {
+		expect(requiredWords('cart "two words" -no src/a.ts cart -')).toEqual({ words: ["cart", '"two words"', "src/a.ts"], without: ["-no"] });
+		for (const query of ["cart", "cart cart", "a OR b", "cart -x", "1 2 3 4 5 6 7 8 9"]) expect(requiredWords(query)).toBeNull();
 	});
 	test("a query of only separators becomes empty", () => expect(toWebQuery("/ //")).toBe(""));
 });

@@ -35,7 +35,8 @@ ln -s "$PWD/cli/main.ts" ~/.bun/bin/extra-memory
 
 `extra-memory search <words...>` finds past prompts, replies and tool calls, newest first. Several words must all
 match. `"a phrase"` and `OR` work too, and `'deploy*'` finds every word that begins with `deploy`. When nothing
-matches, the answer says whether longer words do. To leave a word out, put `--` first: `search -- tunnel -docker`.
+matches, the answer names a wider search that does, with longer or fewer words, if there is one. To leave a word
+out, put `--` first: `search -- tunnel -docker`.
 
 | Flag | Meaning |
 |---|---|
