@@ -15,6 +15,7 @@ import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { keep } from "./keep";
+import { move } from "./move";
 import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
 import { changedFiles, fileHistory, ranCommands, relatedSessions, webLinks } from "./history";
@@ -349,6 +350,14 @@ export const COMMANDS: Record<string, Command> = {
 		flags: { "dry-run": "With rename: say what would change, and change nothing", force: "With rename: do not ask when the new name has work already" },
 		args: [0, 3],
 		run: (config, args, values) => projects(config, args, { dryRun: values["dry-run"] === true, force: values.force === true }),
+	},
+	move: {
+		summary: "Put a session in another project",
+		usage: "move <id> <project>",
+		examples: ["move 0b9c2f6e shop", "sessions   (shows the ids)"],
+		flags: {},
+		args: [2, 2],
+		run: (config, [id, to]) => move(config, id, to),
 	},
 	keep: {
 		summary: "Say for how long sessions are kept, and delete older ones by themselves",

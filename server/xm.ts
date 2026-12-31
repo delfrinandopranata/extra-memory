@@ -68,6 +68,8 @@ ALTER TABLE xm.work_state ADD COLUMN IF NOT EXISTS account TEXT;
 ALTER TABLE xm.events ADD COLUMN IF NOT EXISTS client TEXT;
 CREATE INDEX IF NOT EXISTS events_client_ts ON xm.events (lower(client), ts DESC);
 ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS client TEXT;
+-- Someone put the session in its project, so what it still does goes there too, whatever its folder says.
+ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS moved BOOLEAN NOT NULL DEFAULT false;
 `;
 
 /**
@@ -123,7 +125,7 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 		// Shared with other ingests, exclusive with a delete: a batch in flight cannot bring a deleted session back.
 		await tx`SELECT pg_advisory_xact_lock_shared(${DELETE_LOCK})`;
 		const added = await tx`INSERT INTO xm.events (uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client)
-			SELECT uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client
+			SELECT uuid, session_id, ts, kind, tool, text, coalesce((SELECT s.project FROM xm.sessions s WHERE s.session_id = r.session_id AND s.moved), project), cwd, machine, account, client
 			FROM jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) AS r(uuid text, session_id text, ts timestamptz,
 				kind text, tool text, text text, project text, cwd text, machine text, account text, client text)
 			WHERE NOT EXISTS (SELECT 1 FROM xm.deleted_sessions d WHERE d.session_id = r.session_id)
@@ -140,7 +142,7 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 			GROUP BY session_id
 			ON CONFLICT (session_id) DO UPDATE SET
 				-- A session belongs to the project in which it began, also when an import brings its events in another order.
-				project = CASE WHEN EXCLUDED.first_ts < s.first_ts THEN EXCLUDED.project ELSE s.project END,
+				project = CASE WHEN EXCLUDED.first_ts < s.first_ts AND NOT s.moved THEN EXCLUDED.project ELSE s.project END,
 				cwd = CASE WHEN EXCLUDED.first_ts < s.first_ts THEN coalesce(EXCLUDED.cwd, s.cwd) ELSE coalesce(s.cwd, EXCLUDED.cwd) END,
 				first_ts = least(s.first_ts, EXCLUDED.first_ts), last_ts = greatest(s.last_ts, EXCLUDED.last_ts),
 				first_prompt = CASE WHEN EXCLUDED.first_ts < s.first_ts OR s.first_prompt IS NULL
@@ -1093,10 +1095,11 @@ async function sortProjects(sql: Db, body: Record<string, unknown>): Promise<Res
 	const moved = <T extends { project: string; cwd: string }>(rows: T[]) => rows.filter((r) => isAutomatic(r.project, r.cwd))
 		.map((r) => ({ ...r, project: projectOf(r.cwd, folders), before: r.project })).filter((r) => r.project !== r.before);
 	return sql.begin(async (tx) => {
-		const rows: { uuid: string; project: string; cwd: string }[] = await tx`SELECT uuid, project, cwd FROM xm.events
+		const rows: { uuid: string; project: string; cwd: string; placed: boolean | null }[] = await tx`SELECT uuid, project, cwd,
+				(SELECT moved FROM xm.sessions s WHERE s.session_id = e.session_id) AS placed FROM xm.events e
 			WHERE cwd IS NOT NULL AND (${after}::text IS NULL OR uuid > ${after}) ORDER BY uuid LIMIT ${SORT_BATCH}`;
-		const events = moved(rows);
-		const sessions = after === null ? moved<{ session_id: string; project: string; cwd: string }>(await tx`SELECT session_id, project, cwd FROM xm.sessions WHERE cwd IS NOT NULL`) : [];
+		const events = moved(rows.filter((r) => !r.placed));
+		const sessions = after === null ? moved<{ session_id: string; project: string; cwd: string }>(await tx`SELECT session_id, project, cwd FROM xm.sessions WHERE cwd IS NOT NULL AND NOT moved`) : [];
 		if (events.length > 0) {
 			await tx`UPDATE xm.events e SET project = r.project FROM jsonb_to_recordset(${JSON.stringify(events.map(({ uuid, project }) => ({ uuid, project })))}::text::jsonb)
 				AS r(uuid text, project text) WHERE e.uuid = r.uuid`;
@@ -1110,6 +1113,23 @@ async function sortProjects(sql: Db, body: Record<string, unknown>): Promise<Res
 }
 
 /** Gives everything stored for a project another name. When that name has work already, the two become one. */
+async function moveSession(sql: Db, body: Record<string, unknown>): Promise<Response> {
+	const given = optional(body.id, "id"), to = optional(body.to, "to");
+	if (given === null || to === null) throw new BadRequest("id and to are required");
+	if (to === "*") throw new BadRequest("* means every project, so it cannot be a name");
+	return sql.begin(async (tx) => {
+		// No batch is stored meanwhile, so none is left behind in the old project.
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const found = await findSession(tx, given);
+		if (!found) return json(404, { error: "session not found" });
+		const id: string = found.session_id;
+		const [{ known }] = await tx`SELECT EXISTS (SELECT 1 FROM xm.sessions WHERE project = ${to}) OR EXISTS (SELECT 1 FROM xm.work_state WHERE project = ${to}) AS known`;
+		await tx`UPDATE xm.sessions SET project = ${to}, moved = true WHERE session_id = ${id}`;
+		await tx`UPDATE xm.events SET project = ${to} WHERE session_id = ${id} AND project <> ${to}`;
+		return json(200, { session_id: id, project: found.project, to, events: found.events, new_project: !known });
+	});
+}
+
 async function renameProject(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const project = optional(body.project, "project"), to = optional(body.to, "to");
 	if (project === null || to === null) throw new BadRequest("project and to are required");
@@ -1193,6 +1213,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/session" && request.method === "GET") return session(sql, url);
 	if (pathname === "/x/session" && request.method === "DELETE") return deleteSession(sql, url);
 	if (pathname === "/x/redact" && request.method === "POST") return redactStored(sql, await objectBody(request));
+	if (pathname === "/x/session/move" && request.method === "POST") return moveSession(sql, await objectBody(request));
 	if (pathname === "/x/sessions" && request.method === "GET") return sessions(sql, url);
 	if (pathname === "/x/sessions" && request.method === "DELETE") return deleteOld(sql, url);
 	if (pathname === "/x/file" && request.method === "GET") return file(sql, url);
