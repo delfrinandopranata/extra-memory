@@ -10,6 +10,8 @@ import { plain, warn } from "./print";
 interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
 interface Event { uuid: string; ts: string; kind: string; tool: string | null; text: string; length?: number }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
+interface Changed { path: string; project: string; changes: number; sessions: number; last_ts: string; event: string }
+interface Found { session_id: string; project: string; machine: string; client: string | null; last_ts: string; calls: number; changes: number; event: string; first_prompt: string | null }
 interface List { list: string; items: Record<string, unknown>[] }
 
 /** Stored text as one short line. */
@@ -45,7 +47,7 @@ const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "
 
 const page = (title: string, body: Part, status = 200) => new Response(html`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} - extra-memory</title><style>${new Safe(STYLE)}</style></head>
-<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
+<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/files">Changed files</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
 
 const clock = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
 const when = (ts: string) => html`<time datetime="${new Date(ts).toISOString()}">${clock.format(new Date(ts))}</time>`;
@@ -57,13 +59,21 @@ const sessionList = (sessions: Session[]) => html`<ul>${sessions.map((s) => html
 
 type Get = <T>(path: string, body?: unknown) => Promise<T>;
 
-async function searchForm(get: Get, q: URLSearchParams) {
+/** The choices that more than one page has. */
+async function choices(get: Get, q: URLSearchParams) {
 	const { projects } = await get<{ projects: { project: string }[] }>("/x/projects");
 	const option = (value: string, text: string, name: string) => html`<option value="${value}"${new Safe(q.get(name) === value ? " selected" : "")}>${text}</option>`;
+	return { option,
+		project: html`<div><label for="project">Project</label><select id="project" name="project"><option value="">Every project</option>${projects.map((p) => option(p.project, p.project, "project"))}</select></div>`,
+		since: html`<div><label for="since">Since</label><select id="since" name="since"><option value="">Any time</option>${[["today", "Today"], ["7d", "7 days ago"], ["30d", "30 days ago"], ["365d", "A year ago"]].map(([v, t]) => option(v, t, "since"))}</select></div>` };
+}
+
+async function searchForm(get: Get, q: URLSearchParams) {
+	const { option, project, since } = await choices(get, q);
 	return html`<form action="/" role="search"><div class="words"><label for="q">Words to find</label><input id="q" name="q" type="search" value="${q.get("q")}"></div>
-<div><label for="project">Project</label><select id="project" name="project"><option value="">Every project</option>${projects.map((p) => option(p.project, p.project, "project"))}</select></div>
+${project}
 <div><label for="kind">Kind</label><select id="kind" name="kind"><option value="">Everything</option>${[["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([v, t]) => option(v, t, "kind"))}</select></div>
-<div><label for="since">Since</label><select id="since" name="since"><option value="">Any time</option>${[["today", "Today"], ["7d", "7 days ago"], ["30d", "30 days ago"], ["365d", "A year ago"]].map(([v, t]) => option(v, t, "since"))}</select></div>
+${since}
 <button type="submit">Search</button></form>`;
 }
 
@@ -82,6 +92,28 @@ async function home(get: Get, q: URLSearchParams): Promise<Response> {
 		html`<h2>${sessions.length === 0 ? "No sessions" : "Newest sessions"}</h2>`, sessionList(sessions)]);
 }
 
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The files that were changed: in one session, in a project or anywhere. */
+async function files(get: Get, q: URLSearchParams): Promise<Response> {
+	const id = q.get("session") || undefined, project = id ? undefined : q.get("project") || undefined, since = !id && q.get("since") ? dayStart(q.get("since")!) : undefined;
+	const data = await get<{ total: number; truncated: boolean; files: Changed[] }>(link("/x/files", { session: id, project, since, limit: 100 }));
+	const { project: projects, since: times } = await choices(get, q);
+	return page("Changed files", [id ? html`<p><a href="${link("/session", { id })}">Back to the session</a></p>` : html`<form action="/files">${projects}${times}<button type="submit">Show</button></form>`,
+		html`<h2>${data.total === 0 ? "No file was changed" : data.total > data.files.length ? `The latest ${data.files.length} of ${data.total} files` : count(data.total, "file")}</h2>
+<ul>${data.files.map((f) => html`<li><p><a href="${link("/file", { path: f.path, project: f.project })}">${label(f.path, "unnamed")}</a></p><p class="soft">${when(f.last_ts)}, ${f.project}, ${count(f.changes, "change")}${!id && ` in ${count(f.sessions, "session")}`}</p></li>`)}</ul>`,
+		data.truncated && html`<p>Only the newest 5,000 changes were counted.</p>`]);
+}
+
+/** The sessions that changed or named one file. */
+async function file(get: Get, q: URLSearchParams): Promise<Response> {
+	const path = q.get("path") ?? "", project = q.get("project") || undefined;
+	const data = await get<{ truncated: boolean; sessions: Found[] }>(link("/x/file", { path, project, limit: 100 }));
+	return page(label(path, "File"), [html`<p class="soft">${project ? `Project ${project}` : "Every project"}</p><h2>${data.sessions.length === 0 ? "No session changed or named it" : data.sessions.length === 100 ? "The latest 100 sessions" : count(data.sessions.length, "session")}</h2>
+<ul>${data.sessions.map((s) => html`<li><p dir="auto"><a href="${link("/session", { around: s.event })}#hit">${label(s.first_prompt, s.session_id)}</a></p><p class="soft">${s.changes > 0 ? `Changed it ${count(s.changes, "time")}` : `Named it in ${count(s.calls, "call")}`}, ${when(s.last_ts)}, ${place(s)}</p></li>`)}</ul>`,
+		data.truncated && html`<p>Only the newest 2,000 calls that name this file were counted.</p>`]);
+}
+
 const title = (e: Event) => (e.kind === "tool" ? `Tool: ${e.tool ?? "unknown"}` : e.kind === "prompt" ? "Prompt" : "Reply");
 
 async function session(get: Get, q: URLSearchParams): Promise<Response> {
@@ -91,7 +123,7 @@ async function session(get: Get, q: URLSearchParams): Promise<Response> {
 	const s = data.session, at = (offset: number) => link("/session", { id: s.session_id, kind, offset: offset || undefined });
 	const pages = html`<nav aria-label="Parts of this session"><p>${data.events.length > 0 && `${data.offset + 1} to ${data.offset + data.events.length} of ${data.total}. `}${data.offset > 0 && html`<a href="${at(Math.max(0, data.offset - PAGE))}">Earlier</a>`}${data.next_offset !== null && html`<a href="${at(data.next_offset)}">Later</a>`}</p></nav>`;
 	return page(label(s.first_prompt, s.session_id), [html`<p class="soft">${place(s)}, ${when(s.first_ts)} to ${when(s.last_ts)}</p><p class="soft">Session ${s.session_id}</p>
-<nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav>`, pages,
+<nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav><p><a href="${link("/files", { session: s.session_id })}">Files changed in this session</a></p>`, pages,
 	data.events.map((e) => html`<section${new Safe(e.uuid === around ? ' id="hit" class="hit"' : "")}><h2>${title(e)}</h2><p class="soft">${when(e.ts)}</p><pre dir="auto"${new Safe(e.kind === "tool" ? "" : ' class="said"')}>${e.text}</pre></section>`), pages]);
 }
 
@@ -117,6 +149,8 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 		try {
 			if (url.pathname === "/") return await home(get, url.searchParams);
 			if (url.pathname === "/session") return await session(get, url.searchParams);
+			if (url.pathname === "/files") return await files(get, url.searchParams);
+			if (url.pathname === "/file") return await file(get, url.searchParams);
 			return page("Not found", "There is no such page.", 404);
 		} catch (error) {
 			const answer = String((error as Error).message).match(/^\/\S* (400|404): (?:.*"error":"(.*?)")?/);
