@@ -13,7 +13,7 @@ import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
 import { openclawDir, openclawLinked, openclawPluginDir } from "../client/openclaw";
 import { openhandsDir, openhandsHooks } from "../client/openhands";
-import { piDir, piExtension } from "../client/pi";
+import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
 import { vibeDir } from "../client/vibe";
 
@@ -290,10 +290,10 @@ import { clinePlugin } from ${JSON.stringify(join(REPO, "client", "cline-plugin.
 export default clinePlugin({ bun: ${JSON.stringify(BUN)}, hook: ${JSON.stringify(join(REPO, "client", "hook.ts"))} });
 `;
 
-/** Pi loads every file in that folder too. */
-const piLoader = () => `// Written by ${NAME} install. It loads the extension from your copy of the repository.
+/** Pi and Oh My Pi load every file in that folder too. */
+const piLoader = (name: "pi" | "omp" = "pi") => `// Written by ${NAME} install. It loads the extension from your copy of the repository.
 import { extraMemory } from ${JSON.stringify(join(REPO, "client", "pi-extension.ts"))};
-export default (pi) => extraMemory(pi, { bun: ${JSON.stringify(BUN)} });
+export default (pi) => extraMemory(pi, { bun: ${JSON.stringify(BUN)}${name === "pi" ? "" : `, name: ${JSON.stringify(name)}`} });
 `;
 
 /** The folder of OpenClaw's plugin. The request for access to conversations is what the person approves. */
@@ -420,6 +420,13 @@ export const CLIENTS: Record<string, Client> = {
 		plugin: () => callsUs(piExtension()),
 		install: async (dryRun) => [...await editFile(piExtension(), dryRun, async (file) => ({ text: await readText(file), next: piLoader() })),
 			...await editJson(join(piDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
+	},
+	omp: {
+		label: "Oh My Pi",
+		found: () => has("omp") || existsSync(ompDir()),
+		plugin: () => callsUs(ompExtension()),
+		install: async (dryRun) => [...await editFile(ompExtension(), dryRun, async (file) => ({ text: await readText(file), next: piLoader("omp") })),
+			...await editJson(join(ompDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
 	},
 	cline: {
 		label: "Cline",

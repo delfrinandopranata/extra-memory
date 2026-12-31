@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.79.0
+
+### Added
+
+- [Oh My Pi](docs/reference/supported-tools.md) is supported: `extra-memory install omp` adds an extension and the MCP server. Its
+  sessions and subagents are stored, past work comes with your prompts, and `resume` opens a session again.
+- `files`, `file` and `related` know the files that Oh My Pi's edit tool changed.
+
 ## 2.78.0
 
 ### Added

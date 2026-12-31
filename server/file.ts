@@ -14,11 +14,11 @@ export const cleanPath = (path: string) => path.trim().replace(/\\+/g, "/").repl
 export function editPattern(path: string): string {
 	const file = path.split("/").map((part) => part.replace(/[^\p{L}\p{N}_ ]/gu, "\\$&")).join("[/\\\\]{1,2}");
 	return `"(file_?path|path|notebook_?path|target_file|filename)"\\s*:\\s*"([^"]*[/\\\\])?${file}"`
-		+ `|\\*\\*\\* (Add|Update|Delete) File: ([^\\n\\\\"]*/)?${file}\\s*(\\n|\\\\[nr]|"|$)`;
+		+ `|(\\*\\*\\* (Add|Update|Delete) File:|@@:open) ([^\\n\\\\"]*/)?${file}\\s*(\\n|\\\\[nr]|"|$)`;
 }
 
 const PATH_FIELD = /(?<!\\)"(?:file_?path|path|notebook_?path|target_file|filename)"\s*:\s*"((?:[^"\\]|\\.)*)"/i;
-const PATCH_HEADER = /(?:^|\n|\\n|")\*\*\* (?:Add|Update|Delete) File: ((?:(?!\\[nr])[^\n\r"])+)/g;
+const PATCH_HEADER = /(?:^|\n|\\n|")(?:\*\*\* (?:Add|Update|Delete) File:|@@:open) ((?:(?!\\[nr])[^\n\r"])+)/g;
 
 /** The files that the input of an edit tool names. The input can be cut off, so it is not read as JSON. */
 export function editedPaths(text: string): string[] {

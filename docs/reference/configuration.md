@@ -57,6 +57,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `OPENCLAW_STATE_DIR` | Where OpenClaw keeps its settings and sessions. Default `~/.openclaw`, or `.openclaw` in `OPENCLAW_HOME` |
 | `OPENCLAW_CONFIG_PATH` | OpenClaw's settings file, read to see if its plugin was approved. Default `openclaw.json` in that folder |
 | `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR` | Where Pi keeps its settings, and its sessions when that is another folder. Default `~/.pi/agent` |
+| `PI_CONFIG_DIR` | The name of the folder in your home folder where Oh My Pi keeps its settings and sessions. Default `.omp` |
 | `XDG_DATA_HOME` | Where Zed keeps its threads on Linux. Default `~/.local/share` |
 
 ## Ports

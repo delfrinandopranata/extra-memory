@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const run = async (args: string[], env: Record<string, string> = {}) => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -77,6 +77,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".codebuddy/settings.json"), '{"model":"m"}');
 	await Bun.write(file(".factory/settings.json"), '{"model":"m"}');
 	await Bun.write(file(".config/crush/crush.json"), '{"options":{"debug":true},"hooks":{"PreToolUse":[{"command":"./x.sh"}]}}');
+	await Bun.write(file(".omp/agent/config.yml"), "");
 	await Bun.write(file(".openhands/hooks.json"), '{"pre_tool_use":[{"matcher":"terminal","hooks":[{"command":"./x.sh"}]}]}');
 	await Bun.write(file(".openhands/mcp.json"), '{"mcpServers":{"extra-memory":{"command":"old","env":{"XM_URL":"u"}}}}');
 	await Bun.write(file(".config/goose/config.yaml"), "GOOSE_MODEL: m # mine\nextensions:\n  developer:\n    enabled: true\n");
@@ -147,6 +148,9 @@ test("without names, every tool that is found is connected, and other settings s
 	const events: string[] = [];
 	(await import(file(".pi/agent/extensions/extra-memory.js").name!)).default({ on: (event: string) => events.push(event) });
 	expect(events).toEqual(["before_agent_start", "agent_settled"]);
+	(await import(file(".omp/agent/extensions/extra-memory.js").name!)).default({ on: (event: string) => events.push(event) });
+	expect(events.slice(2)).toEqual(["before_agent_start", "agent_end", "session_shutdown"]);
+	expect((await file(".omp/agent/mcp.json").json()).mcpServers["extra-memory"]).toMatchObject({ command: process.execPath });
 	expect(await file(".config/kilo/plugins/extra-memory.js").text()).toContain(', name: "kilo" }');
 	expect(await file(".config/kilo/kilo.jsonc").text()).toContain("// mine");
 	expect(Bun.JSONC.parse(await file(".config/kilo/kilo.jsonc").text())).toMatchObject({ model: "m", mcp: { "extra-memory": { type: "local", enabled: true } } });

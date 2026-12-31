@@ -9,7 +9,7 @@ let dir: string;
 beforeAll(async () => { dir = await mkdtemp(join(tmpdir(), "xm-pi-")); });
 afterAll(() => rm(dir, { recursive: true }));
 
-const META = { session: "s", cwd: "/home/me/shop/api" };
+const META = { session: "s", cwd: "/home/me/shop/api", client: "pi" as const, sub: false };
 const line = (role: string, content: unknown, rest = {}) => piEvents(JSON.stringify({ type: "message", id: "a1", timestamp: "2026-01-01T00:00:00.000Z", message: { role, content }, ...rest }), META);
 const text = (value: string) => ({ type: "text", text: value });
 
@@ -40,6 +40,29 @@ test("a session file is known by its name, and its first line has the id and fol
 	expect(await piMeta(file)).toBeNull();
 });
 
+test("Oh My Pi's files start with a title, and a subagent's file belongs to the session that started it", async () => {
+	const main = join(dir, "2026-12-31T23-05-30-949Z_01a2ce59-f245.jsonl"), sub = join(dir, "2026-12-31T23-05-30-949Z_01a2ce59-f245", "Looker", "Deeper.jsonl");
+	const head = (id: string) => `{"type":"title","v":1,"title":""}\n${JSON.stringify({ type: "session", version: 3, id, cwd: "/home/me/shop/api" })}\n`;
+	await Bun.write(main, head("01a2ce59-f245"));
+	await Bun.write(sub, head("other"));
+	expect([main, sub].map(isPiFile)).toEqual([true, true]);
+	const meta = { session: "01a2ce59-f245", cwd: "/home/me/shop/api", client: "omp" as const, sub: false };
+	expect(await piMeta(main)).toEqual(meta);
+	expect(await piMeta(sub)).toEqual({ ...meta, sub: true });
+	await Bun.write(main, head("x").split("\n")[0]!);
+	expect(await piMeta(main)).toBeNull(); // the second line is still to come
+	const read = (entry: object, more = {}) => piEvents(JSON.stringify({ id: "a", timestamp: "2026-01-01T00:00:00Z", ...entry }), { ...meta, ...more }).map((e) => [e.client, e.kind, e.tool, e.text]);
+	const said = (role: string, content: string, attribution?: string) => ({ type: "message", message: { role, content, attribution } });
+	expect(read(said("user", "fix it", "user"))).toEqual([["omp", "prompt", null, "fix it"]]);
+	expect(read(said("user", "go on", "agent"))).toEqual([]);
+	expect(read(said("user", "Complete assignment thoroughly:\n\nlook", "agent"), { sub: true })).toEqual([["omp", "tool", "subagent", "look"]]);
+	expect(read(said("assistant", "Slow."), { sub: true })).toEqual([["omp", "tool", "subagent", "Slow."]]);
+	const skill = { type: "custom_message", customType: "skill-prompt", content: "all of it", attribution: "user", details: { name: "review", args: "the parser" } };
+	expect(read(skill)).toEqual([["omp", "prompt", null, "/skill:review the parser"]]);
+	expect(read({ ...skill, details: { ...skill.details, prompt: "please /skill:review" } })).toEqual([["omp", "prompt", null, "please /skill:review"]]);
+	expect(read({ ...skill, attribution: "agent" })).toEqual([]);
+});
+
 test("the extension adds recent work to the first prompt, matches to every prompt, and stores a finished run", async () => {
 	const hook = join(dir, "hook.ts"), calls = join(dir, "calls");
 	await Bun.write(hook, `import { appendFileSync } from "node:fs";
@@ -59,6 +82,11 @@ if (process.argv[2] !== "stop") console.log("from " + process.argv[2]);`);
 	await on.agent_settled({}, ctx("/s.jsonl"));
 	const all = (await Bun.file(calls).text()).trim().split("\n").map((l) => JSON.parse(l));
 	expect(all.filter((c) => c.mode === "stop")).toEqual([{ mode: "stop", client: "pi", session_id: "s", cwd: "/w", transcript_path: "/s.jsonl" }]);
+	const omp = load({ bun: process.execPath, hook, name: "omp" }), sub = ctx("/s/2026-12-31T23-05-30-949Z_s/Looker.jsonl");
+	expect(await omp.before_agent_start!({ prompt: "look" }, sub)).toBeUndefined(); // a subagent gets nothing, but is stored
+	await omp.agent_end!({}, sub);
+	expect(JSON.parse((await Bun.file(calls).text()).trim().split("\n").at(-1)!)).toMatchObject({ mode: "stop", client: "omp" });
+	expect((await omp.before_agent_start!({ prompt: "fix it" }, ctx("/s/2026-12-31T23-05-30-949Z_s.jsonl"))).message.content).toBe("from session-start\n\nfrom prompt");
 	expect(await load({ bun: join(dir, "none"), hook }).before_agent_start({ prompt: "x" }, ctx())).toBeUndefined();
 	await load({ bun: process.execPath, hook }).agent_settled({}, {}); // a broken call never breaks the session
 });
