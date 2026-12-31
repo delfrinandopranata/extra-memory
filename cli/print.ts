@@ -12,7 +12,7 @@ export const plain = (text: string) => text
 	.replace(/[\x80-\x9f]/g, "\ufffd");
 
 /** JSON.stringify leaves these as they are. Escaped, a script reads the same text. */
-export const plainJson = (data: unknown) => JSON.stringify(data, null, 2)
+export const plainJson = (data: unknown, indent = 2) => JSON.stringify(data, null, indent)
 	.replace(/[\x7f-\x9f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 export const print = (text: string) => console.log(plain(text));

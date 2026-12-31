@@ -176,6 +176,20 @@ shows its first one: [`extra-memory show <event>`](#show) prints it in full. The
 | `--since <time>`, `--until <time>` | As for `sessions` |
 | `-n`, `--limit <n>` | 1 to 100 commands, default 20 |
 
+## follow
+
+`extra-memory follow` shows the newest work of a project, and then what every machine and AI tool does as it is stored, until
+Ctrl+C. It looks every 2 seconds. When the memory stops answering, it says so and tries again. With `--json` each event is one line.
+Work that arrives more than an hour after it was done, such as from a machine that was offline, is not shown.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--kind <kind>` | Only `prompt`, `reply` or `tool` |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `-n`, `--limit <n>` | How many past events to begin with, 0 to 100, default 10 |
+
 ## links
 
 `extra-memory links` lists the web addresses in past prompts, replies and tool calls, the latest first and each once.

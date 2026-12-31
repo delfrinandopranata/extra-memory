@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.76.0
+
+### Added
+
+- [`extra-memory follow`](docs/reference/cli.md#follow) shows new work of every machine and AI tool as it is stored, until Ctrl+C.
+  `GET /x/events` gives the newest events to other programs.
+
 ## 2.75.0
 
 ### Added
