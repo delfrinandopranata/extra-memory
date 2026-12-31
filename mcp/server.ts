@@ -1,5 +1,5 @@
 /**
- * extra-memory MCP server (stdio, MCP 2025-06-18, no dependencies, no AI), for any AI tool that supports MCP. Default project = the session's cwd (same rule as the hooks).
+ * extra-memory MCP server (stdio, MCP 2026-07-28 and the older versions with a handshake, no dependencies, no AI), for any AI tool that supports MCP. Default project = the session's cwd (same rule as the hooks).
  * Registered by `cli/main.ts install`.
  */
 import { join } from "node:path";
@@ -221,17 +221,53 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 	}
 }
 
-interface Rpc { jsonrpc: "2.0"; id?: number | string; method: string; params?: { name?: string; arguments?: Args; protocolVersion?: string; clientInfo?: { name?: unknown } } }
+interface Rpc { jsonrpc: "2.0"; id?: number | string; method: string; params?: { name?: string; arguments?: Args; protocolVersion?: string; clientInfo?: { name?: unknown }; _meta?: Record<string, unknown> } }
 const send = (msg: unknown): void => { process.stdout.write(`${JSON.stringify(msg)}\n`); };
+
+/** Since this version there is no handshake: every request names its version and its client in `_meta`. */
+const MODERN = "2026-07-28";
+const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const META = "io.modelcontextprotocol/";
+
+let zedIsWatched = false;
+function setClient(info: unknown): void {
+	const name = (info as { name?: unknown } | null | undefined)?.name;
+	clientName = typeof name === "string" ? name.slice(0, 100) || null : null;
+	if (!import.meta.main || zedIsWatched || clientName?.toLowerCase() !== "zed") return;
+	zedIsWatched = true;
+	watchZed();
+}
 
 export async function handle(config: ClientConfig, req: Rpc): Promise<unknown | null> {
 	if (req.id === undefined) return null; // notification
+	const meta = req.params?._meta, asked = meta?.[`${META}protocolVersion`];
+	if (asked === undefined && req.method !== "server/discover") return answer(config, req);
+	if (asked !== MODERN) throw Object.assign(new Error("Unsupported protocol version"), { code: -32022, data: { supported: [MODERN, ...LEGACY], requested: asked ?? null } });
+	if (meta?.[`${META}clientInfo`] !== undefined) setClient(meta[`${META}clientInfo`]);
+	const done = (result: object) => ({ resultType: "complete", ...result, _meta: { [`${META}serverInfo`]: { name: "extra-memory", version } } });
 	switch (req.method) {
-		case "initialize":
-			clientName = typeof req.params?.clientInfo?.name === "string" ? req.params.clientInfo.name.slice(0, 100) || null : null;
-			if (import.meta.main && clientName?.toLowerCase() === "zed") watchZed();
-			return { protocolVersion: req.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} },
+		case "server/discover": // The instructions depend on the client and on this machine.
+			return done({ supportedVersions: [MODERN, ...LEGACY], capabilities: { tools: {} }, instructions: instructions(), ttlMs: 0, cacheScope: "private" });
+		case "tools/list":
+			return done({ tools: TOOLS, ttlMs: 3_600_000, cacheScope: "public" });
+		case "tools/call":
+			return done(await answer(config, req));
+		default:
+			throw notFound(req.method);
+	}
+}
+
+const notFound = (method: string) => Object.assign(new Error(`method not found: ${method}`), { code: -32601 });
+
+/** The methods of the versions with a handshake. */
+async function answer(config: ClientConfig, req: Rpc): Promise<object> {
+	switch (req.method) {
+		case "initialize": {
+			setClient(req.params?.clientInfo);
+			const wanted = req.params?.protocolVersion;
+			return { protocolVersion: wanted && LEGACY.includes(wanted) ? wanted : LEGACY[0], capabilities: { tools: {} },
 				serverInfo: { name: "extra-memory", version }, instructions: instructions() };
+		}
 		case "ping":
 			return {};
 		case "tools/list":
@@ -244,7 +280,7 @@ export async function handle(config: ClientConfig, req: Rpc): Promise<unknown | 
 				return { isError: true, content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }] };
 			}
 		default:
-			throw Object.assign(new Error(`method not found: ${req.method}`), { code: -32601 });
+			throw notFound(req.method);
 	}
 }
 
@@ -258,8 +294,8 @@ async function handleLine(config: ClientConfig, line: string): Promise<void> {
 		const result = await handle(config, req);
 		if (result !== null) send({ jsonrpc: "2.0", id: req.id, result });
 	} catch (error) {
-		const code = (error as { code?: number }).code ?? -32603;
-		send({ jsonrpc: "2.0", id: req.id, error: { code, message: error instanceof Error ? error.message : String(error) } });
+		const { code = -32603, data } = error as { code?: number; data?: unknown };
+		send({ jsonrpc: "2.0", id: req.id, error: { code, message: error instanceof Error ? error.message : String(error), ...(data === undefined ? {} : { data }) } });
 	}
 }
 

@@ -181,14 +181,19 @@ export async function setup(dryRun: boolean): Promise<Result> {
 	await writeFile(background.file, background.content, { mode: 0o600 });
 	const started = await background.start();
 	if (started.code !== 0) throw new Error(`The memory could not be started: ${started.error}`);
-	if (!await answersSoon(config)) throw new Error(`The memory does not answer after a minute. ${await whyStopped() ?? ""}\nSee its log: ${background.log}`);
+	if (!await answersSoon(config, 180)) throw new Error(`The memory does not answer. ${await whyStopped() ?? ""}\nSee its log: ${background.log}`);
 	const used = settingsIn(background.content);
 	return connect([`The memory runs at ${config.url}, now and after every login. Its data is in ${DATABASE}`, `${used.XM_BACKUP_PASSWORD_FILE ? "An encrypted backup" : "A backup"} is made every day in ${used.XM_BACKUP_DIR ?? BACKUPS}`]);
 }
 
-async function answersSoon(config: ClientConfig): Promise<boolean> {
-	for (let i = 0; i < 60; i++) {
+/** Waits a minute, or longer on a slow machine, as long as the memory did not stop with an error. */
+async function answersSoon(config: ClientConfig, seconds = 60): Promise<boolean> {
+	for (let i = 0; i < seconds; i++) {
 		if (await answers(config)) return true;
+		if (i === 60) {
+			if (await whyStopped()) return false;
+			console.error("The memory is still starting. This can take a few minutes on a slow machine ...");
+		}
 		await Bun.sleep(1000);
 	}
 	return false;

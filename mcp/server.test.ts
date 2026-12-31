@@ -77,6 +77,27 @@ test("the instructions ask only clients without capture to store their work", as
 	expect((await rpc("initialize", { clientInfo: { name: "Cursor" } })).instructions).toContain("not stored by itself");
 	expect((await rpc("initialize", { clientInfo: { name: "codex-mcp-client" } })).instructions).toContain("stored without your help");
 });
+test("clients without a handshake name their version and themselves in every request", async () => {
+	const meta = (name?: string, protocolVersion = "2026-07-28") => ({ _meta: { "io.modelcontextprotocol/protocolVersion": protocolVersion, "io.modelcontextprotocol/clientCapabilities": {},
+		...(name ? { "io.modelcontextprotocol/clientInfo": { name, version: "1" } } : {}) } });
+	const found = await rpc("server/discover", meta("codex-mcp-client"));
+	expect(found).toMatchObject({ resultType: "complete", capabilities: { tools: {} }, cacheScope: "private", _meta: { "io.modelcontextprotocol/serverInfo": { name: "extra-memory", version } } });
+	expect(found.supportedVersions).toContain("2026-07-28");
+	expect(found.instructions).toContain("stored without your help");
+	expect((await rpc("server/discover", meta("Cursor-x"))).instructions).toContain("not stored by itself");
+	expect(await rpc("tools/list", meta())).toMatchObject({ resultType: "complete", ttlMs: 3_600_000, cacheScope: "public", tools: expect.any(Array) });
+	const called = await rpc("tools/call", { ...meta(), name: "stats" });
+	expect(called).toMatchObject({ resultType: "complete", content: [{ type: "text" }] });
+	expect((await rpc("tools/call", { name: "stats" })).resultType).toBeUndefined();
+	expect(rpc("tools/list", meta(undefined, "1900-01-01"))).rejects.toMatchObject({ code: -32022, data: { requested: "1900-01-01", supported: expect.arrayContaining(["2026-07-28"]) } });
+	expect(rpc("server/discover")).rejects.toMatchObject({ code: -32022 });
+	expect(rpc("ping", meta())).rejects.toMatchObject({ code: -32601 });
+});
+test("a handshake gets the version asked for, or the newest one that has a handshake", async () => {
+	expect((await rpc("initialize", { protocolVersion: "2025-06-18" })).protocolVersion).toBe("2025-06-18");
+	expect((await rpc("initialize", { protocolVersion: "2099-01-01" })).protocolVersion).toBe("2025-11-25");
+	expect((await rpc("initialize")).protocolVersion).toBe("2025-11-25");
+});
 test("an unknown tool is a tool error, not a crash", async () => {
 	expect((await rpc("tools/call", { name: "nope" })).isError).toBe(true);
 });
