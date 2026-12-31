@@ -4,6 +4,7 @@ import { mkdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { clineDir, clineMcp, clinePlugin } from "../client/cline";
+import { codebuddyDir } from "../client/codebuddy";
 import { callsUs, cursorHooks, kiloDir, kiloPlugin, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
@@ -42,7 +43,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codex" | "copilot" | "cursor" | "gemini" | "kimi" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "cursor" | "gemini" | "kimi" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
 
 type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
@@ -291,6 +292,7 @@ const claudeHooks = { hooks: CLAUDE_HOOKS, timeout: 5, file: () => join(claudeDi
 const codexHooks = { hooks: CLAUDE_HOOKS, client: "codex" as const, timeout: 5, file: () => join(codexDir(), "hooks.json") };
 const geminiHooks = { hooks: GEMINI_HOOKS, client: "gemini" as const, timeout: 5000, file: () => inHome(".gemini", "settings.json") }; // milliseconds
 /** Newer versions count in seconds, but read 1000 and more as the milliseconds of older ones. */
+const codebuddyHooks = { hooks: CLAUDE_HOOKS, client: "codebuddy" as const, timeout: 5, file: () => join(codebuddyDir(), "settings.json") };
 const qwenHooks = { hooks: CLAUDE_HOOKS, client: "qwen" as const, timeout: 5000, file: () => join(qwenDir(), "settings.json") };
 /** Not ~/.kimi, which belongs to the older kimi-cli. */
 const kimiHooks = { hooks: CLAUDE_HOOKS, client: "kimi" as const, timeout: 5, toml: (event: string, command: string) => ({ event, command, timeout: 5 }), file: () => join(kimiDir(), "config.toml") };
@@ -378,6 +380,13 @@ export const CLIENTS: Record<string, Client> = {
 		plugin: () => callsUs(clinePlugin()),
 		install: async (dryRun) => [...await editFile(clinePlugin(), dryRun, async (file) => ({ text: await readText(file), next: clineLoader() })),
 			...await editJson(clineMcp(), dryRun, (s) => withServer(s, "mcpServers", { transport: { type: "stdio", ...STDIO } }))],
+	},
+	codebuddy: {
+		label: "CodeBuddy Code",
+		found: () => has("codebuddy") || existsSync(codebuddyDir()),
+		hooks: codebuddyHooks,
+		install: async (dryRun) => [...await editJson(codebuddyHooks.file(), dryRun, (s) => withHooks(s, codebuddyHooks, BUN, REPO).settings),
+			...await editJson(join(codebuddyDir(), ".mcp.json"), dryRun, (s) => withServer(s, "mcpServers", { type: "stdio", ...STDIO }))],
 	},
 	openclaw: {
 		label: "OpenClaw",

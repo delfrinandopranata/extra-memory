@@ -1,6 +1,6 @@
 /**
  * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions), Copilot CLI
- * (~/.copilot/session-state), Cline (~/.cline/data/sessions), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * (~/.copilot/session-state), Cline (~/.cline/data/sessions), CodeBuddy Code (~/.codebuddy/projects), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
  * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
  *
  * Usage: bun client/ingest.ts --help
@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { clineEvents, clineFiles, isClineFile, isClineSubagent } from "./cline";
+import { codebuddyEvents, codebuddySessions, isCodebuddyFile } from "./codebuddy";
 import { codexEvents, codexMeta, codexSessions, isCodexFile } from "./codex";
 import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./common";
 import { copilotEvents, copilotMeta, copilotSessions, isCopilotFile } from "./copilot";
@@ -116,6 +117,7 @@ async function* transcripts(dir: string, sinceMs: number): AsyncGenerator<string
 async function readerOf(path: string): Promise<((raw: string) => XmEvent[]) | null> {
 	if (isCodexFile(path)) { const meta = await codexMeta(path); return meta && ((raw) => codexEvents(raw, meta)); }
 	if (isCopilotFile(path)) { const meta = await copilotMeta(path); return meta && ((raw) => copilotEvents(raw, meta)); }
+	if (isCodebuddyFile(path)) return (raw) => codebuddyEvents(raw, path);
 	if (isQwenFile(path)) return qwenEvents;
 	if (isKimiFile(path)) { const meta = await kimiMeta(path); return meta && ((raw) => kimiEvents(raw, meta)); }
 	if (isPiFile(path)) { const meta = await piMeta(path); return meta && ((raw) => piEvents(raw, meta)); }
@@ -241,7 +243,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, Qwen Code, Kimi Code, Pi, Mistral Vibe, OpenClaw and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, Qwen Code, Kimi Code, Pi, Mistral Vibe, OpenClaw and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -292,7 +294,7 @@ async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): A
 	for (const path of openclawFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for await (const path of clineFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for await (const path of vibeSessions(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for (const dir of [PROJECTS, codexSessions(), copilotSessions(), qwenSessions(), kimiSessions(), piSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
+	for (const dir of [PROJECTS, codexSessions(), copilotSessions(), codebuddySessions(), qwenSessions(), kimiSessions(), piSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
 }
 
 if (import.meta.main) {

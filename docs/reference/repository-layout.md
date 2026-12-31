@@ -10,6 +10,7 @@
 | `client/copilot.ts` | Reads the session files of Copilot CLI |
 | `client/cline.ts` | Reads the session files of Cline |
 | `client/cline-plugin.ts` | Plugin of Cline, which calls `client/hook.ts` |
+| `client/codebuddy.ts` | Reads the session files of CodeBuddy Code |
 | `client/qwen.ts` | Reads the session files of Qwen Code |
 | `client/kimi.ts` | Reads the session files of Kimi Code |
 | `client/vibe.ts` | Reads the session folders of Mistral Vibe |
