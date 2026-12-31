@@ -17,7 +17,7 @@ export const opencodePlugin = () => join(opencodeDir(), "plugins", "extra-memory
 export const cursorHooks = () => join(homedir(), ".cursor", "hooks.json");
 /** Whether `install` put our hook or plugin in this file. */
 export function callsUs(file: string): boolean {
-	try { return /extra-memory|client\/(hook|opencode|pi-extension)\.ts/.test(readFileSync(file, "utf8")); } catch { return false; }
+	try { return /extra-memory|client\/(hook|opencode|openclaw-plugin|pi-extension)\.ts/.test(readFileSync(file, "utf8")); } catch { return false; }
 }
 export const STATE_DIR = stateDir();
 export const MACHINE = hostname().replace(/\.local$/, "");

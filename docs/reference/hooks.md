@@ -75,6 +75,16 @@ opencode has no hooks like these. `install` writes `~/.config/opencode/plugins/e
 first prompt of a session for `session-start`, at every prompt for `prompt`, and when opencode has finished its answer
 for `stop`. It waits at most 5 seconds for an answer.
 
+## OpenClaw
+
+`install` writes a plugin to `~/.extra-memory/openclaw-plugin`, which loads `client/openclaw-plugin.ts` from your copy of the
+repository. OpenClaw runs it only after you approve it, because it reads your conversations. The plugin calls `client/hook.ts`
+with `--client openclaw`: at the first prompt of a session for `session-start`, at every prompt for `prompt`, and at the end of
+an answer for `stop`. It waits at most 5 seconds for an answer.
+
+It adds past work only to prompts from OpenClaw's terminal and Control UI. A prompt from a chat channel, a group, a schedule or
+a subagent gets none, because the answer could reach someone else.
+
 ## Pi
 
 Pi has extensions instead of hooks. `install` writes `~/.pi/agent/extensions/extra-memory.js`, which loads

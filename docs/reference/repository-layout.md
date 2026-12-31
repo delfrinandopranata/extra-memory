@@ -11,6 +11,8 @@
 | `client/qwen.ts` | Reads the session files of Qwen Code |
 | `client/kimi.ts` | Reads the session files of Kimi Code |
 | `client/vibe.ts` | Reads the session folders of Mistral Vibe |
+| `client/openclaw.ts` | Reads the session databases of OpenClaw |
+| `client/openclaw-plugin.ts` | Plugin of OpenClaw, which calls `client/hook.ts` |
 | `client/pi.ts` | Reads the session files of Pi |
 | `client/zed.ts` | Reads the threads of Zed |
 | `client/opencode.ts` | Plugin of opencode |

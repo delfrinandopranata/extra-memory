@@ -48,6 +48,8 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `QWEN_HOME`, `QWEN_RUNTIME_DIR` | Where Qwen Code keeps its settings, and its sessions when that is another folder. Default `~/.qwen` |
 | `KIMI_CODE_HOME` | Where Kimi Code keeps its settings and sessions. Default `~/.kimi-code` |
 | `VIBE_HOME` | Where Mistral Vibe keeps its settings and sessions. Default `~/.vibe` |
+| `OPENCLAW_STATE_DIR` | Where OpenClaw keeps its settings and sessions. Default `~/.openclaw`, or `.openclaw` in `OPENCLAW_HOME` |
+| `OPENCLAW_CONFIG_PATH` | OpenClaw's settings file, read to see if its plugin was approved. Default `openclaw.json` in that folder |
 | `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR` | Where Pi keeps its settings, and its sessions when that is another folder. Default `~/.pi/agent` |
 | `XDG_DATA_HOME` | Where Zed keeps its threads on Linux. Default `~/.local/share` |
 
