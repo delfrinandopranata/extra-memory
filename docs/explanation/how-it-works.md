@@ -28,7 +28,7 @@ Only the memory API talks to Postgres.
 
 ## Capture reads transcripts, not the conversation
 
-Claude Code, Codex CLI, Copilot CLI, Qwen Code, Kimi Code, Mistral Vibe, Cline, CodeBuddy Code and Pi already write every session to a file on your disk, and OpenClaw to a database. extra-memory reads those files instead of
+Claude Code, Codex CLI, Copilot CLI, Qwen Code, Kimi Code, Mistral Vibe, Cline, CodeBuddy Code, Factory droid and Pi already write every session to a file on your disk, and OpenClaw to a database. extra-memory reads those files instead of
 watching the session. That has three effects:
 
 - It needs no AI. Text is stored as it is, only shortened when it is very long.
