@@ -339,6 +339,15 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await remove(`/x/project?project=${gone}-never`)).status).toBe(404);
 	});
 
+	test("context names the files that each recent session changed", async () => {
+		const mine = `${project}-context`, cwd = `/home/u/${mine}`, of = (n: number, session: string, over = {}) => event(8300 + n, { project: mine, session_id: `${session}-${run}`, cwd, ...over });
+		const edit = (n: number, path: string) => of(n, "edits", { kind: "tool", tool: "Write", text: JSON.stringify({ file_path: `${cwd}/${path}` }) });
+		await call("/x/ingest", { events: [of(1, "edits"), ...Array.from({ length: 12 }, (_, n) => edit(10 + n, `f${n}.ts`)), edit(30, "f3.ts"), of(40, "talk")] });
+		const { sessions } = (await call(`/x/context?project=${mine}`)).body;
+		expect(sessions.map((s: any) => [s.session_id, s.files_changed, s.files.length])).toEqual([[`talk-${run}`, 0, 0], [`edits-${run}`, 12, 10]]);
+		expect(sessions[1].files.slice(0, 2)).toEqual(["f3.ts", "f11.ts"]);
+	});
+
 	test("a machine can be renamed, also to one that has work", async () => {
 		const [old, now, other] = [`old-${run}`, `now-${run}`, `other-${run}`], mine = `${project}-machines`;
 		await call("/x/ingest", { events: [event(8201, { project: mine, session_id: `m1-${run}`, machine: old }), event(8202, { project: mine, session_id: `m2-${run}`, machine: other })] });

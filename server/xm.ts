@@ -790,6 +790,9 @@ async function recap(sql: Db, url: URL): Promise<Response> {
 	}) });
 }
 
+/** So many paths per session, and so many edits read for all sessions: this runs whenever a session of an AI tool starts. */
+const CONTEXT_FILES = 10, CONTEXT_EDITS = 1000;
+
 async function context(sql: Db, url: URL): Promise<Response> {
 	const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd"));
 	if (!project) return json(400, { error: "project is required" });
@@ -798,6 +801,17 @@ async function context(sql: Db, url: URL): Promise<Response> {
 			left(last_reply, 400) AS last_reply, events
 		FROM xm.sessions WHERE project = ${project} AND first_prompt IS NOT NULL
 		ORDER BY last_ts DESC LIMIT ${limit}`;
+	const edits: { session_id: string; cwd: string | null; project: string; text: string }[] = await sql`SELECT session_id, cwd, project, text FROM xm.events
+		WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(sessions.map((s: { session_id: string }) => s.session_id))}::text::jsonb))
+		  AND kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${JSON.stringify(EDIT_TOOLS)}::text::jsonb))
+		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CONTEXT_EDITS}`;
+	const changed = new Map<string, Set<string>>();
+	for (const e of edits) {
+		const paths = changed.get(e.session_id) ?? new Set();
+		for (const path of editedPaths(e.text)) paths.add(pathInProject(path, e.cwd, e.project));
+		changed.set(e.session_id, paths);
+	}
+	for (const s of sessions) Object.assign(s, { files_changed: changed.get(s.session_id)?.size ?? 0, files: [...changed.get(s.session_id) ?? []].slice(0, CONTEXT_FILES) });
 	return json(200, { project, pinned: await pinnedSessions(sql, project), sessions, work_state: await openWorkState(sql, project, null, false) });
 }
 
