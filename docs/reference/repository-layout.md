@@ -42,6 +42,7 @@
 | `client/hook.ts` | Hooks of Claude Code, Codex CLI, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor |
 | `client/recall.ts` | Picks a prompt's words, builds the queries and ranks the matches |
 | `client/common.ts` | Client config, project names and API calls |
+| `mcp/client.ts` | Which AI tool runs the MCP server, and whether its sessions are stored already |
 | `mcp/server.ts` | MCP server, without dependencies |
 | `server/main.ts` | API server and its token check |
 | `server/xm.ts` | Memory API and the `xm` tables |
