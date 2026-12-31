@@ -12,6 +12,7 @@ import { callsUs, cursorHooks, kiloDir, kiloPlugin, opencodeDir, opencodePlugin 
 import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
 import { openclawDir, openclawLinked, openclawPluginDir } from "../client/openclaw";
+import { openhandsDir, openhandsHooks } from "../client/openhands";
 import { piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
 import { vibeDir } from "../client/vibe";
@@ -46,19 +47,28 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "kimi" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "kimi" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
 
 type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
 const hookCommand = (repo: string, mode: Mode, client: HookSet["client"], home?: string) =>
 	`${shellPath(join(repo, "client", "hook.ts"), home)} ${mode}${client ? ` --client ${client}` : ""}`;
 
+/** OpenHands reads its events also without "hooks" around them, and as `user_prompt_submit`. Both forms at once are an error to it. */
+const isBare = (settings: Settings, set: HookSet) => set.bare === true && settings.hooks === undefined && Object.keys(settings).length > 0;
+const snake = (event: string) => event.replace(/(?<!^)[A-Z]/g, "_$&").toLowerCase();
+
 /** The settings with each hook registered exactly once. Everything else, other hooks included, stays as it is. */
 export function withHooks(settings: Settings, set: HookSet, bun: string, repo: string, home = homedir()): { settings: Settings; changed: string[] } {
+	if (isBare(settings, set)) {
+		const { settings: { hooks }, changed } = withHooks({ hooks: settings as Settings["hooks"] }, set, bun, repo, home);
+		return { settings: hooks as Settings, changed };
+	}
 	const next = structuredClone(settings);
 	const changed: string[] = [];
 	next.hooks ??= {};
-	for (const [event, mode] of Object.entries(set.hooks)) {
+	for (const [name, mode] of Object.entries(set.hooks)) {
+		const event = set.bare && next.hooks[snake(name)] ? snake(name) : name;
 		const command = `${shellPath(bun, home)} ${hookCommand(repo, mode, set.client, home)}`;
 		const groups = (next.hooks[event] ??= []);
 		const pattern = hookPattern(mode);
@@ -154,7 +164,8 @@ function withServer(settings: Settings, key: string, entry: Record<string, unkno
 	const servers = settings[key] ?? {};
 	if (!isObject(servers)) throw new Error(`"${key}" does not have the expected form. Nothing in it was changed`);
 	const { [OLD_NAME]: _, ...rest } = servers;
-	return { ...settings, [key]: { ...rest, [NAME]: { ...(isObject(rest[NAME]) ? rest[NAME] : {}), ...entry } } };
+	const old = isObject(rest[NAME]) ? rest[NAME] : {};
+	return { ...settings, [key]: { ...rest, [NAME]: { ...old, ...entry, ...(isObject(entry.env) && isObject(old.env) ? { env: { ...old.env, ...entry.env } } : {}) } } };
 }
 
 const TIMEOUT_MS = Number(process.env.XM_INSTALL_TIMEOUT_MS) || 30_000;
@@ -326,6 +337,8 @@ const crushHooks = { hooks: { TurnEnd: "stop" } as Hooks, client: "crush" as con
 /** goose lets no hook add text to a prompt either. The file is part of a plugin of our own. */
 const gooseHookSet = { hooks: { Stop: "stop", SessionEnd: "stop" } as Hooks, client: "goose" as const, timeout: 5, file: gooseHooks };
 const goosePlugin = `${JSON.stringify({ name: NAME, version: "1.0.0", description: "Stores the sessions of goose in extra-memory" }, null, 2)}\n`;
+/** What a SessionStart hook says does not reach the model, so the first prompt brings that too. A SessionEnd hook makes the CLI print an error when it closes. */
+const openhandsHookSet = { hooks: { UserPromptSubmit: "prompt", Stop: "stop" } as Hooks, client: "openhands" as const, timeout: 5, bare: true, file: openhandsHooks };
 const droidHooks = { hooks: CLAUDE_HOOKS, client: "droid" as const, timeout: 5, file: () => join(droidDir(), "settings.json") };
 const qwenHooks = { hooks: CLAUDE_HOOKS, client: "qwen" as const, timeout: 5000, file: () => join(qwenDir(), "settings.json") };
 /** Not ~/.kimi, which belongs to the older kimi-cli. */
@@ -444,6 +457,13 @@ export const CLIENTS: Record<string, Client> = {
 			...await editJson(gooseHooks(), dryRun, (s) => withHooks(s, gooseHookSet, BUN, REPO).settings),
 			...await editFile(gooseConfig(), dryRun, async (file) => { const text = await readText(file); return { text, next: withYamlServer(text ?? "", file) }; })],
 	},
+	openhands: {
+		label: "OpenHands CLI",
+		found: () => has("openhands") || existsSync(openhandsDir()),
+		hooks: openhandsHookSet,
+		install: async (dryRun) => [...await installHooks(openhandsHookSet, dryRun),
+			...await editJson(join(openhandsDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", { ...STDIO, env: { XM_CLIENT: "openhands" } }))],
+	},
 	openclaw: {
 		label: "OpenClaw",
 		found: () => existsSync(openclawDir()),
@@ -512,7 +532,8 @@ async function commandsOf(hooks: HookSet & { file: () => string }): Promise<(eve
 		return (event) => all.filter((h) => eventOf(h) === event).map((h) => h.command);
 	}
 	const { settings } = await readJson(file);
-	return (event) => { const groups = settings.hooks?.[event]; return (Array.isArray(groups) ? groups : []).flatMap(hooksOf).map((h) => h.command); };
+	const all = isBare(settings, hooks) ? settings as Settings["hooks"] : settings.hooks;
+	return (event) => { const groups = all?.[event] ?? (hooks.bare ? all?.[snake(event)] : undefined); return (Array.isArray(groups) ? groups : []).flatMap(hooksOf).map((h) => h.command); };
 }
 
 /** For each tool found on this machine that has hooks: the hook events that are not registered. */

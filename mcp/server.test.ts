@@ -26,6 +26,13 @@ test("search passes its filters; * drops the project", async () => {
 	expect(body).toEqual({ query: "q", since: "7d", machine: "mac", client: "codex", sort: "relevance" });
 	expect((await callTool("search", { query: "q", project: "p" })).body.project).toBe("p");
 });
+test("no argument is named kind, which stops OpenHands, and the older name still works", async () => {
+	for (const tool of (await rpc("tools/list")).tools) expect(Object.keys(tool.inputSchema.properties)).not.toContain("kind");
+	for (const args of [{ only: "reply" }, { kind: "reply" }]) {
+		expect((await callTool("search", { query: "q", project: "*", ...args })).body).toEqual({ query: "q", kind: "reply" });
+		expect((await callTool("session", { id: "a", ...args })).query).toEqual({ id: "a", kind: "reply" });
+	}
+});
 test("session and sessions send only the arguments given", async () => {
 	expect(await callTool("session", { id: "a b", offset: 200 })).toMatchObject({ path: "/x/session", query: { id: "a b", offset: "200" } });
 	expect((await callTool("session", { around: "u:1" })).query).toEqual({ around: "u:1" });

@@ -1,11 +1,12 @@
 /**
- * Hook of Claude Code, Codex CLI, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw and Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Claude Code, Codex CLI, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose, OpenHands CLI and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw and Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|kilo|kimi|openclaw|opencode|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|kilo|kimi|openclaw|opencode|openhands|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clineManifest, clineSession, clineSessionFiles } from "./cline";
 import { isFromChannel } from "./codebuddy";
@@ -15,11 +16,12 @@ import { gooseDb } from "./goose";
 import { api, currentAccount, loadConfig, projectAt } from "./common";
 import { kimiText } from "./kimi";
 import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInput, type GeminiTurn, type OpencodeMessages } from "./outbox";
+import { isFirstPrompt, openhandsConversation, openhandsSessions } from "./openhands";
 import { isRecallOff, keywords, recall, renderRecall } from "./recall";
 
-const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "kilo", "kimi", "openclaw", "opencode", "pi", "qwen", "vibe"] as const;
+const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "kilo", "kimi", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
-interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string }
+interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages"> { transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null }
 interface ContextReply {
 	project: string;
 	/** Missing from an API before 2.36.0. */
@@ -93,11 +95,12 @@ export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 	return [...head, ...tail].join("\n");
 }
 
-/** What the hook prints: Kimi Code gives a new session only what comes as JSON, and would pass on an empty object as text. Gemini CLI, Qwen Code, Mistral Vibe, Copilot CLI and Cursor read only JSON, Codex wants JSON from a Stop hook, and the plugin of opencode and Kilo Code a sign that it worked. */
+/** What the hook prints: Kimi Code gives a new session only what comes as JSON, and would pass on an empty object as text. Gemini CLI, Qwen Code, Mistral Vibe, Copilot CLI, OpenHands CLI and Cursor read only JSON, Codex wants JSON from a Stop hook, and the plugin of opencode and Kilo Code a sign that it worked. */
 export function output(client: Client, mode: string, event: string | undefined, text: string | null): string | null {
 	if (client === "gemini" || client === "qwen") return JSON.stringify(text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {});
 	if (client === "kimi") return text && JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } });
 	if (client === "vibe") return text && JSON.stringify({ hook_specific_output: { additional_context: text } });
+	if (client === "openhands") return text && JSON.stringify({ additionalContext: text });
 	if (client === "copilot") return JSON.stringify(text ? { additionalContext: text } : {});
 	if (client === "cursor") return JSON.stringify(text ? { additional_context: text } : {});
 	return text ?? ((client === "codex" || client === "opencode" || client === "kilo") && mode === "stop" ? "{}" : null);
@@ -137,6 +140,10 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 			ingest(...(file ? ["--own", file] : []), "--recent");
 		} else if (client === "goose") {
 			ingest("--own", gooseDb(), "--recent");
+		} else if (client === "openhands") {
+			const dir = openhandsConversation(input.session_id ?? "");
+			const subagents = await Array.fromAsync(openhandsSessions(0, join(dir, "subagents")));
+			ingest(...(existsSync(dir) ? ["--own", dir, ...subagents] : []), "--recent");
 		} else if ((client === "vibe" || client === "openclaw") && input.transcript_path) {
 			ingest("--own", input.transcript_path, "--recent");
 		} else if (input.transcript_path?.endsWith(".jsonl")) {
@@ -154,7 +161,10 @@ if (import.meta.main) {
 	try {
 		const input = JSON.parse((await Bun.stdin.text()) || "{}") as HookInput;
 		event = input.hook_event_name;
-		text = await textFor(mode, client, input);
+		if (client === "openhands") Object.assign(input, { prompt: input.message ?? undefined, cwd: input.working_dir ?? undefined });
+		// OpenHands passes no text of a session's start on to the model, so the first prompt brings it.
+		const start = client === "openhands" && mode === "prompt" && await isFirstPrompt(input.session_id ?? "") ? await textFor("session-start", client, input).catch(() => null) : null;
+		text = [start, await textFor(mode, client, input).catch((error) => { if (start) return null; throw error; })].filter(Boolean).join("\n\n") || null;
 	} catch { /* memory must never break a session */ }
 	const out = output(client, mode, event, text);
 	if (out !== null) await Bun.write(Bun.stdout, `${out}\n`);

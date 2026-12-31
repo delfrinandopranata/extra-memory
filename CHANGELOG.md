@@ -6,6 +6,22 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.77.0
+
+### Added
+
+- The [OpenHands CLI](docs/reference/supported-tools.md) is supported: `extra-memory install openhands` adds its hooks and the MCP
+  server. Its conversations are stored, past work comes with your prompts, and `resume` opens a conversation again.
+
+### Changed
+
+- The [MCP tools](docs/reference/mcp-tools.md) `search` and `session` name their filter for prompts, replies or tool calls `only`
+  instead of `kind`. The old name still works.
+
+### Fixed
+
+- The MCP server no longer stops the OpenHands CLI, which fails at every prompt when a tool has an argument named `kind`.
+
 ## 2.76.0
 
 ### Added
