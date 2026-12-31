@@ -144,6 +144,25 @@ Only changes by an edit tool of the AI count, not those of a shell command. The 
 | `--since <time>`, `--until <time>` | As for `sessions` |
 | `-n`, `--limit <n>` | 1 to 100 files, default 20 |
 
+## browse
+
+`extra-memory browse` opens the memory in your browser, to search it and to read sessions and open to-do lists. It runs until
+you press Ctrl-C. Nothing can be changed there. Times are in the time zone of this machine.
+
+The address works once, and then only in the browser that opened it. Only this machine can reach it.
+
+| Flag | Meaning |
+|---|---|
+| `--no-open` | Only print the address, and open no browser |
+| `--port <n>` | Use this port. Default: a free one |
+
+On a box without a browser, choose a port, and forward it from the machine that has one:
+
+```bash
+extra-memory browse --no-open --port 8090    # on the box
+ssh -L 8090:127.0.0.1:8090 <box>             # on your machine, then open the printed address there
+```
+
 ## recap
 
 `extra-memory recap` shows what was done on each day, newest day first: per project, each session with its times, its AI

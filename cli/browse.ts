@@ -1,0 +1,141 @@
+/**
+ * `extra-memory browse`: search and read the memory in a browser. A small server for this machine only, while the command
+ * runs. The pages are plain HTML without scripts, so they work with a keyboard, a screen reader and large text, and stored
+ * text cannot run anything. They only read.
+ */
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { api, dayStart, type ClientConfig } from "../client/common";
+import { plain, warn } from "./print";
+
+interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
+interface Event { uuid: string; ts: string; kind: string; tool: string | null; text: string; length?: number }
+interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
+interface List { list: string; items: Record<string, unknown>[] }
+
+/** Stored text as one short line. */
+const short = (text: string, max: number) => {
+	const line = text.replace(/\s+/g, " ").trim();
+	return line.length > max ? `${line.slice(0, max)}…` : line;
+};
+/** What a link says. Never empty, because a screen reader reads links on their own. */
+const label = (text: string | null, otherwise: string) => short(text ?? "", 160) || otherwise;
+
+const TIMEOUT_MS = 30_000, PAGE = 50;
+const KINDS = ["prompt", "reply", "tool"];
+
+/** Markup that is safe to join. Everything else goes through `html`, which escapes it. */
+class Safe { constructor(readonly text: string) {} }
+type Part = Safe | string | number | null | undefined | false | Part[];
+const escape = (s: string) => plain(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const render = (part: Part): string => (part instanceof Safe ? part.text : Array.isArray(part) ? part.map(render).join("")
+	: part === null || part === undefined || part === false ? "" : escape(String(part)));
+const html = (strings: TemplateStringsArray, ...parts: Part[]) => new Safe(strings.reduce((out, s, i) => out + render(parts[i - 1]) + s));
+
+const STYLE = `:root{color-scheme:light dark;--bg:#fff;--text:#1f2328;--soft:#57606a;--line:#8c959f;--link:#0b5fa5;--box:#f6f8fa}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--text:#e6edf3;--soft:#a3adb8;--line:#6e7681;--link:#7cc0ff;--box:#1b2027}}
+*{box-sizing:border-box}body{margin:0 auto;max-width:60rem;padding:1rem;background:var(--bg);color:var(--text);font:1rem/1.5 system-ui,sans-serif}
+a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:2px}h1{font-size:1.5rem}h2{font-size:1.15rem;margin:1.5rem 0 .25rem}
+.skip{position:absolute;left:-99rem}.skip:focus{left:1rem;background:var(--bg);padding:.5rem}.soft{color:var(--soft);margin:0}
+form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}label{display:block}input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .6rem;min-height:2.75rem;max-width:100%}
+.words{flex:1 1 16rem}.words input{width:100%}ol,ul{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}li p{margin:.25rem 0}
+pre{background:var(--box);border:1px solid var(--line);border-radius:.4rem;padding:.75rem;white-space:pre-wrap;overflow-wrap:anywhere;font:.9rem/1.45 ui-monospace,monospace}pre.said{font:inherit}
+.hit pre{border:3px solid var(--link)}nav a{margin-right:1rem}a[aria-current]{font-weight:700;text-decoration:none}`;
+const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+	"Content-Security-Policy": `default-src 'none'; style-src 'sha256-${new Bun.CryptoHasher("sha256").update(STYLE).digest("base64")}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'` };
+
+const page = (title: string, body: Part, status = 200) => new Response(html`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} - extra-memory</title><style>${new Safe(STYLE)}</style></head>
+<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
+
+const clock = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
+const when = (ts: string) => html`<time datetime="${new Date(ts).toISOString()}">${clock.format(new Date(ts))}</time>`;
+const place = (s: { machine: string; client?: string | null; project: string }) => `${s.project}, on ${s.machine}${s.client ? ` (${s.client})` : ""}`;
+const link = (path: string, args: Record<string, string | number | undefined>) =>
+	`${path}?${new URLSearchParams(Object.entries(args).filter(([, v]) => v !== undefined && v !== "").map(([k, v]): [string, string] => [k, String(v)]))}`;
+const sessionList = (sessions: Session[]) => html`<ul>${sessions.map((s) => html`<li><p dir="auto"><a href="${link("/session", { id: s.session_id })}">${label(s.first_prompt, s.session_id)}</a></p>
+<p class="soft">${when(s.last_ts)}, ${place(s)}</p>${s.last_reply && html`<p dir="auto">${short(s.last_reply, 240)}</p>`}</li>`)}</ul>`;
+
+type Get = <T>(path: string, body?: unknown) => Promise<T>;
+
+async function searchForm(get: Get, q: URLSearchParams) {
+	const { projects } = await get<{ projects: { project: string }[] }>("/x/projects");
+	const option = (value: string, text: string, name: string) => html`<option value="${value}"${new Safe(q.get(name) === value ? " selected" : "")}>${text}</option>`;
+	return html`<form action="/" role="search"><div class="words"><label for="q">Words to find</label><input id="q" name="q" type="search" value="${q.get("q")}"></div>
+<div><label for="project">Project</label><select id="project" name="project"><option value="">Every project</option>${projects.map((p) => option(p.project, p.project, "project"))}</select></div>
+<div><label for="kind">Kind</label><select id="kind" name="kind"><option value="">Everything</option>${[["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([v, t]) => option(v, t, "kind"))}</select></div>
+<div><label for="since">Since</label><select id="since" name="since"><option value="">Any time</option>${[["today", "Today"], ["7d", "7 days ago"], ["30d", "30 days ago"], ["365d", "A year ago"]].map(([v, t]) => option(v, t, "since"))}</select></div>
+<button type="submit">Search</button></form>`;
+}
+
+async function home(get: Get, q: URLSearchParams): Promise<Response> {
+	const words = q.get("q")?.trim(), project = q.get("project") || undefined, kind = q.get("kind") || undefined;
+	const since = q.get("since") ? dayStart(q.get("since")!) : undefined;
+	const form = await searchForm(get, q);
+	if (words) {
+		const { results } = await get<{ results: Hit[] }>("/x/search", { query: words, project, kind, since, limit: 50 });
+		return page(`Search: ${words}`, [form, html`<h2>${results.length === 0 ? "Nothing found" : results.length === 50 ? "The newest 50 matches" : `${results.length} ${results.length === 1 ? "match" : "matches"}`}</h2>
+<ul>${results.map((h) => html`<li><p dir="auto"><a href="${link("/session", { around: h.uuid })}#hit">${label(h.text, h.uuid)}</a></p><p class="soft">${title(h)}, ${when(h.ts)}, ${place(h)}</p></li>`)}</ul>`]);
+	}
+	const lists = project ? (await get<{ work_state: List[] }>(link("/x/context", { project, limit: 1 }))).work_state : [];
+	const { sessions } = await get<{ sessions: Session[] }>(link("/x/sessions", { project, since, limit: 50 }));
+	return page(project ?? "Your memory", [form, lists.length > 0 && html`<h2>Open to-do lists</h2><ul>${lists.map((l) => html`<li><p>${l.list}</p>${l.items.map((i) => html`<p dir="auto">${String(i.status ?? "todo")}: ${short(String(i.task), 300)}</p>`)}</li>`)}</ul>`,
+		html`<h2>${sessions.length === 0 ? "No sessions" : "Newest sessions"}</h2>`, sessionList(sessions)]);
+}
+
+const title = (e: Event) => (e.kind === "tool" ? `Tool: ${e.tool ?? "unknown"}` : e.kind === "prompt" ? "Prompt" : "Reply");
+
+async function session(get: Get, q: URLSearchParams): Promise<Response> {
+	const around = q.get("around") || undefined, id = q.get("id") || undefined, kind = KINDS.includes(q.get("kind") ?? "") ? q.get("kind")! : undefined;
+	const data = await get<{ session: Session; total: number; offset: number; next_offset: number | null; events: Event[] }>(
+		link("/x/session", { id: around ? undefined : id, around, kind: around ? undefined : kind, full: "true", limit: around ? 21 : PAGE, offset: around ? undefined : q.get("offset") || undefined }));
+	const s = data.session, at = (offset: number) => link("/session", { id: s.session_id, kind, offset: offset || undefined });
+	const pages = html`<nav aria-label="Parts of this session"><p>${data.events.length > 0 && `${data.offset + 1} to ${data.offset + data.events.length} of ${data.total}. `}${data.offset > 0 && html`<a href="${at(Math.max(0, data.offset - PAGE))}">Earlier</a>`}${data.next_offset !== null && html`<a href="${at(data.next_offset)}">Later</a>`}</p></nav>`;
+	return page(label(s.first_prompt, s.session_id), [html`<p class="soft">${place(s)}, ${when(s.first_ts)} to ${when(s.last_ts)}</p><p class="soft">Session ${s.session_id}</p>
+<nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav>`, pages,
+	data.events.map((e) => html`<section${new Safe(e.uuid === around ? ' id="hit" class="hit"' : "")}><h2>${title(e)}</h2><p class="soft">${when(e.ts)}</p><pre dir="auto"${new Safe(e.kind === "tool" ? "" : ' class="said"')}>${e.text}</pre></section>`), pages]);
+}
+
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const secret = () => randomBytes(24).toString("hex");
+
+/** Starts the server. The key in `url` works once: it can be seen in the list of running programs. After that a cookie counts. */
+export function startBrowse(config: ClientConfig, port = 0): { url: string; stop: () => Promise<void> } {
+	const key = secret(), cookie = secret();
+	let opened = false;
+	const get: Get = (path, body) => api(config, path, { body, timeoutMs: TIMEOUT_MS });
+	const server = Bun.serve({ hostname: "127.0.0.1", port, async fetch(request): Promise<Response> {
+		const url = new URL(request.url), name = `extra-memory-${server.port}`;
+		// Another site can point its own name at this address. Such a request carries that name.
+		if (![`127.0.0.1:${server.port}`, `localhost:${server.port}`].includes(request.headers.get("host") ?? "")) return page("Not allowed", "Open the address that the command printed.", 403);
+		if (request.method !== "GET") return page("Not allowed", "These pages only read.", 405);
+		if (url.pathname === "/" && !opened && same(url.searchParams.get("key") ?? "", key)) {
+			opened = true;
+			return new Response(null, { status: 303, headers: { Location: "/", "Set-Cookie": `${name}=${cookie}; HttpOnly; SameSite=Lax; Path=/`, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+		}
+		const sent = (request.headers.get("cookie") ?? "").split("; ").find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
+		if (!same(sent, cookie)) return page("Not allowed", "This address works once, in one browser. To open another one, run extra-memory browse again.", 403);
+		try {
+			if (url.pathname === "/") return await home(get, url.searchParams);
+			if (url.pathname === "/session") return await session(get, url.searchParams);
+			return page("Not found", "There is no such page.", 404);
+		} catch (error) {
+			const answer = String((error as Error).message).match(/^\/\S* (400|404): (?:.*"error":"(.*?)")?/);
+			return answer ? page("Not found", `The memory answered: ${answer[2] ?? "not found"}.`, Number(answer[1])) : page("The memory does not answer", "Check it with: extra-memory doctor", 502);
+		}
+	} });
+	return { url: `http://127.0.0.1:${server.port}/?key=${key}`, stop: () => server.stop(true) };
+}
+
+/** Runs until Ctrl-C. */
+export async function browse(config: ClientConfig, open: boolean, port?: number): Promise<{ data: unknown; text: string }> {
+	await api(config, "/x/projects", { timeoutMs: TIMEOUT_MS }); // says at once when the memory cannot be reached
+	const { url, stop } = startBrowse(config, port);
+	const stopped = new Promise<void>((resolve) => { for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => resolve()); });
+	warn(`Your memory is open at ${url}\nThe address works once, on this machine. Stop with Ctrl-C.`);
+	if (open) {
+		try { Bun.spawn([process.platform === "darwin" ? "open" : "xdg-open", url], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).unref(); } catch { /* no browser here: the address is printed */ }
+	}
+	await stopped;
+	await stop();
+	return { data: { ok: true }, text: "Stopped." };
+}

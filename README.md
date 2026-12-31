@@ -18,8 +18,8 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 
 - **Capture:** prompts, replies and tool calls are stored as they are. Nothing is stored twice.
 - **Recall:** a new session starts with the project's recent work, and each prompt brings up matching past sessions.
-- **Search:** from your AI tool through [MCP](https://modelcontextprotocol.io), or from a terminal with the
-  `extra-memory` command.
+- **Search:** from your AI tool through [MCP](https://modelcontextprotocol.io), from a terminal with the
+  `extra-memory` command, or in your browser with `extra-memory browse`.
 - **To-do lists:** lists that outlive a session and are shared by every tool and machine.
 
 ## Which AI tools work

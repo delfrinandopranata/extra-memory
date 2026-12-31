@@ -1,0 +1,86 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { join } from "node:path";
+import { startBrowse } from "./browse";
+
+const EVIL = `<script>alert(1)</script> & "x" '`;
+const session = { session_id: "s1", project: "shop", machine: "mac", client: "codex", first_ts: "2026-01-01T10:00:00Z", last_ts: "2026-01-01T10:20:00Z", events: 3, first_prompt: EVIL, last_reply: "done" };
+const event = { uuid: "e:1", ts: session.first_ts, kind: "prompt", tool: null, text: EVIL };
+const asked: { path: string; body: any }[] = [];
+let memory: ReturnType<typeof Bun.serve>, app: ReturnType<typeof startBrowse>, cookie = "";
+const origin = () => new URL(app.url).origin;
+const read = (path: string, headers: Record<string, string> = { cookie }) => fetch(origin() + path, { headers, redirect: "manual" });
+
+beforeAll(() => {
+	memory = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
+		const { pathname, search } = new URL(req.url);
+		asked.push({ path: pathname + search, body: req.method === "POST" ? await req.json() : null });
+		if (pathname === "/x/projects") return Response.json({ projects: [{ project: "shop" }, { project: EVIL }] });
+		if (pathname === "/x/search") return Response.json({ results: [{ ...event, ...session, uuid: "e:1", text: EVIL }] });
+		if (pathname === "/x/sessions") return Response.json({ sessions: [session, { ...session, session_id: "s2", first_prompt: " " }] });
+		if (pathname === "/x/context") return Response.json({ work_state: [{ list: "todo", items: [{ task: EVIL }] }] });
+		if (search.includes("id=none")) return Response.json({ error: "session not found" }, { status: 404 });
+		if (search.includes("id=broken")) return new Response("oops", { status: 500 });
+		return Response.json({ session, total: 120, offset: 50, next_offset: 100, events: [event, { ...event, uuid: "e:2", kind: "tool", tool: EVIL }] });
+	} });
+});
+afterAll(() => memory.stop(true));
+beforeEach(async () => {
+	await app?.stop();
+	app = startBrowse({ url: `http://127.0.0.1:${memory.port}`, token: "secret-token" });
+	const first = await fetch(app.url, { redirect: "manual" });
+	expect(first.status).toBe(303);
+	expect(first.headers.get("set-cookie")).toMatch(/HttpOnly; SameSite=Lax/);
+	cookie = first.headers.get("set-cookie")!.split(";")[0];
+	asked.length = 0;
+});
+
+test("only the browser that opened the address gets in, and only once", async () => {
+	expect((await fetch(app.url, { redirect: "manual" })).status).toBe(403);
+	for (const headers of [{}, { cookie: `${cookie}0` }, { cookie: cookie.replace(/=.*/, "=") }, { cookie, host: "evil.example" }]) expect((await read("/", headers as Record<string, string>)).status).toBe(403);
+	expect((await fetch(origin(), { method: "POST", headers: { cookie } })).status).toBe(405);
+	expect(asked).toEqual([]);
+	expect((await read("/")).status).toBe(200);
+});
+test("stored text never becomes markup, and no page holds a script or the token", async () => {
+	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/nothing"]) {
+		const page = await read(path), text = await page.text();
+		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
+		expect(text).not.toContain("<script");
+		expect(text).not.toContain("secret-token");
+		expect(text).toMatch(/<html lang="en">[^]*<h1>/);
+	}
+});
+test("search sends the filters, and a result opens at its place", async () => {
+	const text = await (await read("/?q=tunnel&project=shop&kind=tool&since=7d")).text();
+	expect(asked.at(-1)).toEqual({ path: "/x/search", body: { query: "tunnel", project: "shop", kind: "tool", since: "7d", limit: 50 } });
+	expect(text).toContain('<option value="shop" selected>');
+	expect(text).toContain('href="/session?around=e%3A1#hit"');
+	expect(await (await read("/session?around=e:1")).text()).toContain('<section id="hit" class="hit">');
+});
+test("a long session has parts, and every link says something", async () => {
+	const text = await (await read("/session?id=s1&offset=50")).text();
+	expect(asked.at(-1)?.path).toBe("/x/session?id=s1&full=true&limit=50&offset=50");
+	expect(text).toContain('<a href="/session?id=s1">Earlier</a>');
+	expect(text).toContain('<a href="/session?id=s1&#38;offset=100">Later</a>');
+	expect(await (await read("/")).text()).toContain('<a href="/session?id=s2">s2</a>');
+});
+test("what is missing or broken is said, with its status", async () => {
+	const missing = await read("/session?id=none");
+	expect(missing.status).toBe(404);
+	expect(await missing.text()).toContain("session not found");
+	expect((await read("/session?id=broken")).status).toBe(502);
+	expect((await read("/nothing")).status).toBe(404);
+});
+test("the command prints the address on stderr, and Ctrl-C ends it well", async () => {
+	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "browse", "--no-open"], { stdout: "pipe", stderr: "pipe",
+		env: { ...process.env, XM_URL: `http://127.0.0.1:${memory.port}`, XM_TOKEN: "t" } });
+	const said = proc.stderr.getReader();
+	let text = "";
+	while (!text.includes("Ctrl-C")) text += new TextDecoder().decode((await said.read()).value);
+	expect((await fetch(text.match(/http:\S+/)![0])).status).toBe(403); // no cookie is kept here, so the page after the first answer is refused
+	proc.kill("SIGINT");
+	expect(await proc.exited).toBe(0);
+	expect(await new Response(proc.stdout).text()).toBe("Stopped.\n");
+	const wrong = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "browse", "--port", "x"], { stdout: "ignore", stderr: "ignore", env: { ...process.env, XM_URL: "http://127.0.0.1:1", XM_TOKEN: "t" } });
+	expect(await wrong.exited).toBe(2);
+}, 20_000);

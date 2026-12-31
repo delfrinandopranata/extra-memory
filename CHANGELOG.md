@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.41.0
+
+### Added
+
+- `extra-memory browse` opens your memory [in the browser](docs/reference/cli.md#browse): search it, and read whole sessions and
+  open to-do lists. The pages only read, are open to one browser on this machine, and end with the command. They hold no
+  scripts, and work with a keyboard, a screen reader, large text and dark mode.
+
 ## 2.40.0
 
 ### Added
