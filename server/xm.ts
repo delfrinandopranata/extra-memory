@@ -864,6 +864,7 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
 	const limit = clampLimit(url.searchParams.get("limit"), 20, 100), offset = Number(param("offset") ?? 0);
 	if (!Number.isSafeInteger(offset) || offset < 0) throw new BadRequest("offset must be a whole number, 0 or more");
+	const query = param("query"), words = JSON.stringify((query ?? "").toLowerCase().split(/\s+/).filter(Boolean));
 	const rows = await sql`SELECT session_id, project, machine, account, client, first_ts, last_ts, events,
 			left(coalesce(title, first_prompt), 240) AS first_prompt, left(last_reply, 400) AS last_reply
 		FROM xm.sessions
@@ -873,8 +874,9 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
 		  AND (${since}::timestamptz IS NULL OR last_ts >= ${since}::timestamptz)
 		  AND (${until}::timestamptz IS NULL OR first_ts < ${until}::timestamptz)
+		  AND (${query}::text IS NULL OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${words}::text::jsonb) AS w(word) WHERE strpos(lower(concat_ws(' ', title, first_prompt)), word) = 0))
 		ORDER BY last_ts DESC, session_id LIMIT ${limit + 1} OFFSET ${offset}`;
-	return json(200, { sessions: rows.slice(0, limit), next_offset: rows.length > limit ? offset + limit : null });
+	return json(200, { ...(query === null ? {} : { query }), sessions: rows.slice(0, limit), next_offset: rows.length > limit ? offset + limit : null });
 }
 
 /** A time zone by its name. Only names: Postgres and JavaScript read the sign of an offset such as +08 in opposite ways. */

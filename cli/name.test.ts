@@ -34,6 +34,11 @@ test("the name stands in every list, also after more work and a second name", as
 	expect((await get("/x/recap?since=2026-01-01")).entries.map((e: any) => e.first_prompt)).toContain("Payment retries");
 	expect((await post("/x/search", { query: "retries" })).results.map((r: any) => r.session_id)).toEqual(["aaaa-1"]);
 });
+test("words find a session by its name and by its first prompt", async () => {
+	const ids = async (query: string) => (await get(`/x/sessions?query=${encodeURIComponent(query)}`)).sessions.map((s: any) => s.session_id);
+	expect(await Promise.all(["RETRIES pay", "payment continue", "continue", "payment 100%", "_"].map(ids))).toEqual([["aaaa-1"], ["aaaa-1"], ["aaaa-1", "bbbb-1", "note-1"], [], []]);
+	expect((await get("/x/sessions?query=2")).query).toBe("2");
+});
 test("the name comes back from an export, in any order, and goes with a redacted text", async () => {
 	const { rows } = await get("/x/export?part=events");
 	await sql`TRUNCATE xm.events, xm.sessions`;
