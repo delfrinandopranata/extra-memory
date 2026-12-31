@@ -1,8 +1,9 @@
-/** Which past sessions changed or read a file, which files changed, and which shell commands ran. */
+/** Which past sessions changed or read a file, which files changed, which shell commands ran, and which sessions changed the same files. */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { api, type ClientConfig } from "../client/common";
+import { changedLine } from "../client/hook";
 import { UsageError } from "./usage";
 
 interface Found { session_id: string; project: string; machine: string; client: string | null; last_ts: string; calls: number; changes: number; event: string; first_prompt: string | null }
@@ -68,5 +69,21 @@ export async function ranCommands(config: ClientConfig, words: string[], filter:
 	});
 	if (data.total > data.commands.length) lines.push(`${data.commands.length} of ${data.total} commands. Show more with --limit, up to 100.`);
 	if (data.truncated) lines.push("Only the newest 5,000 runs were counted. Use --until to see older ones.");
+	return { data, text: lines.join("\n") };
+}
+
+interface Related { session_id: string; machine: string; client: string | null; last_ts: string; first_prompt: string | null; files_shared: number; files: string[] }
+
+/** The sessions that changed the same files as this one, the closest first. */
+export async function relatedSessions(config: ClientConfig, id: string, limit: number) {
+	const data = await api<{ session: string; project: string; files_changed: number; total: number; truncated: boolean; sessions: Related[] }>(config, `/x/related?${new URLSearchParams({ id, limit: String(limit) })}`, { timeoutMs: 60_000 });
+	if (data.files_changed === 0) return { data, text: `Session ${data.session} changed no file, so there is nothing to compare.` };
+	const lines = data.sessions.map((s) => {
+		const prompt = (s.first_prompt ?? "").replace(/\s+/g, " ").trim();
+		return `${s.last_ts.slice(0, 16).replace("T", " ")}  ${s.machine}${s.client ? ` (${s.client})` : ""}  ${prompt.length > 160 ? `${prompt.slice(0, 160)}…` : prompt}\n  also ${changedLine(s.files, s.files_shared)}\n  session ${s.session_id}`;
+	});
+	if (lines.length === 0) lines.push(`No other session of project ${data.project} changed the ${count(data.files_changed, "file")} of session ${data.session}.`);
+	if (data.total > data.sessions.length) lines.push(`${data.sessions.length} of ${data.total} sessions. Show more with --limit, up to 50.`);
+	if (data.truncated) lines.push("Only the newest 5,000 changes of the project were compared.");
 	return { data, text: lines.join("\n") };
 }

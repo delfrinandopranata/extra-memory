@@ -15,7 +15,7 @@ import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { machines } from "./machines";
-import { changedFiles, fileHistory, ranCommands } from "./history";
+import { changedFiles, fileHistory, ranCommands, relatedSessions } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
 import { resume, resumeCommand } from "./resume";
@@ -201,6 +201,18 @@ export const COMMANDS: Record<string, Command> = {
 			const command = resumeCommand(s);
 			if (command) lines.push(`Go on with this session${s.machine === MACHINE ? "" : ` on ${s.machine}`}: ${command}`);
 			return { data: { ...data, resume: command }, text: lines.join("\n") };
+		},
+	},
+	related: {
+		summary: "Show the sessions that changed the same files as one",
+		usage: "related [id]",
+		examples: ["related", "related 0b9c2f6e   (the start of an id is enough)"],
+		flags: { project: "Without an id: the newest session of this project, or of any with '*' (default: the project of the current folder)", limit: "How many sessions, 1 to 50 (default 10)" },
+		args: [0, 1],
+		async run(config, [given], values) {
+			if (given !== undefined && values.project !== undefined) throw new UsageError("give a session id or --project, not both");
+			const limit = limitOf(values, 10, 50);
+			return relatedSessions(config, given ?? await newestSession(config, values), limit);
 		},
 	},
 	resume: {

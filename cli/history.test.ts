@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { changedFiles, fileHistory, pathInRepository, ranCommands } from "./history";
+import { changedFiles, fileHistory, pathInRepository, ranCommands, relatedSessions } from "./history";
 
 let home: string;
 beforeAll(async () => {
@@ -67,5 +67,19 @@ test("lists the commands, with only the first line of a long one", async () => {
 		answer = { project: null, session: null, total: 0, truncated: false, commands: [] };
 		expect(await text(["docker", "build"])).toBe('No command with "docker build" was run in any project.');
 		expect(queries).toEqual(["", "?query=docker+build"]);
+	} finally { server.stop(true); }
+});
+
+test("names the sessions that changed the same files", async () => {
+	const base = { session: "s1", project: "shop", files_changed: 2, total: 12, truncated: false };
+	let answer: object = { ...base, sessions: [{ session_id: "s2", machine: "mac", client: "codex", last_ts: "2026-01-01T10:20:00Z", first_prompt: "fix\nit", files_shared: 2, files: ["a.ts", "b.ts"] }] };
+	const server = Bun.serve({ port: 0, fetch: () => Response.json(answer) });
+	const text = async () => (await relatedSessions({ url: `http://127.0.0.1:${server.port}`, token: "x" }, "s1", 10)).text;
+	try {
+		expect(await text()).toBe("2026-01-01 10:20  mac (codex)  fix it\n  also changed: a.ts, b.ts\n  session s2\n1 of 12 sessions. Show more with --limit, up to 50.");
+		answer = { ...base, total: 0, sessions: [] };
+		expect(await text()).toBe("No other session of project shop changed the 2 files of session s1.");
+		answer = { ...base, files_changed: 0, total: 0, sessions: [] };
+		expect(await text()).toBe("Session s1 changed no file, so there is nothing to compare.");
 	} finally { server.stop(true); }
 });
