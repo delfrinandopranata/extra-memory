@@ -1,4 +1,4 @@
-/** Which past sessions changed or read a file, which files changed, which shell commands ran, and which sessions changed the same files. */
+/** Which past sessions changed or read a file, which files changed, which shell commands ran, which web addresses were there, and which sessions changed the same files. */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -69,6 +69,21 @@ export async function ranCommands(config: ClientConfig, words: string[], filter:
 	});
 	if (data.total > data.commands.length) lines.push(`${data.commands.length} of ${data.total} commands. Show more with --limit, up to 100.`);
 	if (data.truncated) lines.push("Only the newest 5,000 runs were counted. Use --until to see older ones.");
+	return { data, text: lines.join("\n") };
+}
+
+interface Link { url: string; project: string; times: number; sessions: number; last_ts: string; session_id: string; event: string }
+
+/** The web addresses in the memory, the latest first. */
+export async function webLinks(config: ClientConfig, words: string[], filter: Record<string, string | undefined>) {
+	const given = words.join(" ").trim(), query = new URLSearchParams(Object.entries({ ...filter, query: given || undefined }).filter((e): e is [string, string] => e[1] !== undefined));
+	const data = await api<{ project: string | null; session: string | null; total: number; truncated: boolean; links: Link[] }>(config, `/x/links?${query}`, { timeoutMs: 60_000 });
+	if (data.links.length === 0) {
+		return { data, text: `No web address ${given ? `with "${given}" ` : ""}is stored in ${data.session ? `session ${data.session}` : data.project === null ? "any project" : `project ${data.project}. Look in every project with --project '*'`}.` };
+	}
+	const lines = data.links.map((l) => `${l.last_ts.slice(0, 16).replace("T", " ")}  ${data.project === null && data.session === null ? `${l.project}  ` : ""}${l.url}${l.times > 1 ? `  (${l.times} times)` : ""}\n  event ${l.event}`);
+	if (data.total > data.links.length) lines.push(`${data.links.length} of ${data.total} addresses. Show more with --limit, up to 100.`);
+	if (data.truncated) lines.push("Only the newest 5,000 texts with an address were read. Use --until to see older ones.");
 	return { data, text: lines.join("\n") };
 }
 

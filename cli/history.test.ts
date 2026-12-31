@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { changedFiles, fileHistory, pathInRepository, ranCommands, relatedSessions } from "./history";
+import { changedFiles, fileHistory, pathInRepository, ranCommands, relatedSessions, webLinks } from "./history";
 
 let home: string;
 beforeAll(async () => {
@@ -81,5 +81,17 @@ test("names the sessions that changed the same files", async () => {
 		expect(await text()).toBe("No other session of project shop changed the 2 files of session s1.");
 		answer = { ...base, files_changed: 0, total: 0, sessions: [] };
 		expect(await text()).toBe("Session s1 changed no file, so there is nothing to compare.");
+	} finally { server.stop(true); }
+});
+
+test("lists the web addresses", async () => {
+	const link = { url: "https://bun.sh/docs", project: "shop", times: 2, sessions: 1, last_ts: "2026-01-01T10:20:00Z", session_id: "s1", event: "e1" };
+	let answer: object = { project: null, session: null, total: 3, truncated: false, links: [link, { ...link, url: "https://a.io", times: 1 }] };
+	const server = Bun.serve({ port: 0, fetch: () => Response.json(answer) });
+	const text = async (words: string[] = []) => (await webLinks({ url: `http://127.0.0.1:${server.port}`, token: "x" }, words, {})).text;
+	try {
+		expect(await text()).toBe("2026-01-01 10:20  shop  https://bun.sh/docs  (2 times)\n  event e1\n2026-01-01 10:20  shop  https://a.io\n  event e1\n2 of 3 addresses. Show more with --limit, up to 100.");
+		answer = { project: "shop", session: null, total: 0, truncated: false, links: [] };
+		expect(await text(["bun"])).toBe("No web address with \"bun\" is stored in project shop. Look in every project with --project '*'.");
 	} finally { server.stop(true); }
 });

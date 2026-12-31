@@ -176,6 +176,21 @@ shows its first one: [`extra-memory show <event>`](#show) prints it in full. The
 | `--since <time>`, `--until <time>` | As for `sessions` |
 | `-n`, `--limit <n>` | 1 to 100 commands, default 20 |
 
+## links
+
+`extra-memory links` lists the web addresses in past prompts, replies and tool calls, the latest first and each once.
+`extra-memory links github issues` lists only those that contain both words, or parts of words, in any order. Addresses of the machine
+itself, such as `localhost`, and of `example.com` are left out. The newest 5,000 texts with an address are read.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--session <id>` | Only this session, in any project. The first characters of its id are enough, from 4 on |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `sessions` |
+| `-n`, `--limit <n>` | 1 to 100 addresses, default 20 |
+
 ## browse
 
 `extra-memory browse` opens the memory in your browser, to search it and to read sessions and open to-do lists. It runs until

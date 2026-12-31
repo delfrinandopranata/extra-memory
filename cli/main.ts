@@ -15,7 +15,7 @@ import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { machines } from "./machines";
-import { changedFiles, fileHistory, ranCommands, relatedSessions } from "./history";
+import { changedFiles, fileHistory, ranCommands, relatedSessions, webLinks } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
 import { resume, resumeCommand } from "./resume";
@@ -279,6 +279,18 @@ export const COMMANDS: Record<string, Command> = {
 		run(config, words, values) {
 			if (values.session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
 			return ranCommands(config, words, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
+				since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) });
+		},
+	},
+	links: {
+		summary: "List the web addresses in past work, latest first",
+		usage: "links [words]",
+		examples: ["links", "links github issues", "links --session 0b9c2f6e", "links docs --project '*' --since 30d"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", ...RANGE_FLAGS, limit: "How many addresses, 1 to 100 (default 20)" },
+		args: [0, Infinity],
+		run(config, words, values) {
+			if (values.session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
+			return webLinks(config, words, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
 				since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) });
 		},
 	},
