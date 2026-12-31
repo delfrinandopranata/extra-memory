@@ -228,10 +228,21 @@ const STAR = { letters: "xqstarqx", digits: "90718253649" }, STAR_END = `(${STAR
 const BEGINNING = /[\p{L}\p{N}][\p{L}\p{M}\p{N}_.-]*[\p{L}\p{M}\p{N}_]\*$/u;
 const starred = (term: { text: string; quoted: boolean }) => !term.quoted && BEGINNING.test(term.text);
 
+/** More words than this are a text that was pasted, not a search. */
+const MAX_TRIED = 8;
+const written = (t: { text: string; quoted: boolean; negated: boolean }) => `${t.negated ? "-" : ""}${t.quoted ? `"${t.text}"` : t.text}`;
+
 /** The same query with every plain word as a beginning, or null when that is no other query. */
 export function widened(query: string): string | null {
 	const terms = termsOf(query), wide = terms.map((t) => (!t.quoted && !t.negated && t.text.toUpperCase() !== "OR" && !UNSPACED.test(t.text) && BEGINNING.test(`${t.text}*`) ? { ...t, text: `${t.text}*` } : t));
-	return wide.every((t, n) => t === terms[n]) ? null : wide.map((t) => `${t.negated ? "-" : ""}${t.quoted ? `"${t.text}"` : t.text}`).join(" ");
+	return wide.every((t, n) => t === terms[n]) ? null : wide.map(written).join(" ");
+}
+
+/** The words that must all match, apart from those that must not. Null when there is nothing to leave out. */
+export function requiredWords(query: string): { words: string[]; without: string[] } | null {
+	const terms = termsOf(query), wanted = [...new Set(terms.filter((t) => !t.negated && /[\p{L}\p{N}]/u.test(t.text)).map(written))];
+	if (terms.some((t) => !t.quoted && t.text.toUpperCase() === "OR") || wanted.length < 2 || wanted.length > MAX_TRIED) return null;
+	return { words: wanted, without: terms.filter((t) => t.negated).map(written) };
 }
 
 /** Rewrites path terms to phrases of their parts, matching how the fts column indexes them, and marks beginnings of words. */
@@ -389,15 +400,35 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	return json(200, { project, session, results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
 }
 
+/** The query with as few words left out as it takes to match, or else any of its words. Null when none of them matches. */
+async function fewerWords(query: string, matches: (query: string) => Promise<boolean>): Promise<string | null> {
+	const required = requiredWords(query);
+	if (required === null) return null;
+	const all = (words: string[]) => [...words, ...required.without].join(" ");
+	const known: string[] = [];
+	for (const word of required.words) if (await matches(all([word]))) known.push(word);
+	if (known.length === 0) return null;
+	if (known.length < required.words.length && await matches(all(known))) return all(known);
+	// The last words of a search tend to be the ones that were added to narrow it down.
+	if (known.length > 2) for (let n = known.length - 1; n >= 0; n--) {
+		const rest = all(known.filter((_, i) => i !== n));
+		if (await matches(rest)) return rest;
+	}
+	return known.map((word) => all([word])).join(" OR ");
+}
+
 /** Without a match, `try` is a wider query that has some. */
 async function search(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const response = await find(sql, body);
 	if (!response.ok) return response;
 	const found = await response.json() as { results: unknown[] };
-	const query = found.results.length === 0 ? widened((body.query as string).slice(0, MAX_QUERY).trim()) : null;
-	if (query === null || query.length > MAX_QUERY) return json(200, found);
-	const wide = await (await find(sql, { ...body, query, limit: 1 })).json() as { results?: unknown[] };
-	return json(200, wide.results?.length ? { ...found, try: query } : found);
+	if (found.results.length > 0) return json(200, found);
+	const given = (body.query as string).slice(0, MAX_QUERY).trim();
+	const matches = async (query: string) => query.length <= MAX_QUERY && ((await (await find(sql, { ...body, query, limit: 1 })).json()) as { results?: unknown[] }).results?.length === 1;
+	const wide = widened(given);
+	if (wide !== null && await matches(wide)) return json(200, { ...found, try: wide });
+	const fewer = await fewerWords(given, matches);
+	return json(200, fewer === null ? found : { ...found, try: fewer });
 }
 
 const FILE_POOL = 2000;
