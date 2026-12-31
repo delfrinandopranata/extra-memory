@@ -150,6 +150,7 @@ Only changes by an edit tool of the AI count, not those of a shell command. The 
 `extra-memory browse` opens the memory in your browser, to search it and to read sessions and open to-do lists. It runs until
 you press Ctrl-C. Nothing can be changed there. Times are in the time zone of this machine.
 
+"Days" shows what was done, as [`recap`](#recap) does, one week at a time. "To-do lists" shows the open lists of every project.
 "Changed files" lists what [`files`](#files) lists, the latest 100. A file opens its history, as [`file`](#file) shows it.
 
 The address works once, and then only in the browser that opened it. Only this machine can reach it.
