@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmod, lstat, mkdtemp, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addToCommented, shellPath, withHooks } from "./install";
+import { addToCommented, shellPath, withHooks, withTomlHooks } from "./install";
 
 const SET = { hooks: { SessionStart: "session-start", UserPromptSubmit: "prompt", Stop: "stop" }, timeout: 5 } as const;
 const command = (event: string, s: any) => s.hooks[event].flatMap((g: any) => g.hooks.map((h: any) => h.command));
@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const run = async (args: string[], env: Record<string, string> = {}) => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", KIMI_CODE_HOME: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -69,6 +69,7 @@ test("Claude Code: installs through a linked settings.json, with a backup, and w
 test("without names, every tool that is found is connected, and other settings stay", async () => {
 	await Bun.write(file(".gemini/settings.json"), '{"theme":"x","mcpServers":{"other":{"command":"o"},"claude-extra-mem":{"command":"old"}}}');
 	await Bun.write(file(".qwen/settings.json"), '{"model":{"name":"m"}}');
+	await Bun.write(file(".kimi-code/config.toml"), '# mine\ndefault_model = "m"\n');
 	await Bun.write(file(".cursor/keep"), "");
 	await Bun.write(file(".config/opencode/keep"), "");
 	await Bun.write(file(".copilot/mcp-config.json"), '{"mcpServers":{"other":{"type":"local","command":"o","args":[],"tools":["*"]}}}');
@@ -92,6 +93,10 @@ test("without names, every tool that is found is connected, and other settings s
 	const qwen = await file(".qwen/settings.json").json();
 	expect(qwen).toMatchObject({ model: { name: "m" }, mcpServers: { "extra-memory": { command: process.execPath } } });
 	expect(qwen.hooks.UserPromptSubmit[0].hooks[0]).toMatchObject({ timeout: 5000, command: expect.stringContaining("prompt --client qwen") });
+	const kimi = await file(".kimi-code/config.toml").text();
+	expect(kimi).toStartWith('# mine\ndefault_model = "m"\n');
+	expect(Bun.TOML.parse(kimi)).toMatchObject({ default_model: "m", hooks: [{ event: "SessionStart", timeout: 5 }, { event: "UserPromptSubmit", command: expect.stringContaining("prompt --client kimi") }, { event: "Stop" }] });
+	expect((await file(".kimi-code/mcp.json").json()).mcpServers["extra-memory"].command).toBe(process.execPath);
 	expect((await file(".codex/hooks.json").json()).hooks.Stop[0].hooks[0]).toMatchObject({ timeout: 5, command: expect.stringContaining("stop --client codex") });
 	expect(await file(".cursor/hooks.json").json()).toMatchObject({ version: 1, hooks: { afterAgentResponse: [{ timeout: 5, command: expect.stringContaining("stop --client cursor") }] } });
 	expect((await file(".cursor/mcp.json").json()).mcpServers["extra-memory"].args[0]).toEndWith("mcp/server.ts");
@@ -109,6 +114,19 @@ test("VS Code gets the hooks that its Copilot agent shares with Copilot CLI", as
 	expect((await run(["copilot"], { COPILOT_HOME: join(home, "copilot") })).out).toContain("extra-memory.json is already right");
 	expect(await hooks.text()).toBe(before);
 	await rm(home, { recursive: true });
+});
+test("hooks in a TOML file are added once, moved with the repository, and leave the rest alone", () => {
+	const set = { hooks: { Stop: "stop" as const }, client: "kimi" as const, timeout: 5, toml: true };
+	const put = (text: string, repo = "/r/extra-memory") => withTomlHooks(text, "config.toml", set, "/b/bun", repo, "/home/u");
+	const mine = '# mine\n[[hooks]] # first\nevent = "Stop"\ncommand = "./mine.sh"\n\n[loop]\nmax = 3';
+	const first = put(mine);
+	expect(first).toBe(`${mine}\n\n[[hooks]]\nevent = "Stop"\ncommand = "\\"/b/bun\\" \\"/r/extra-memory/client/hook.ts\\" stop --client kimi"\ntimeout = 5\n`);
+	expect(put(first)).toBe(first);
+	expect(put(first, "/new/extra-memory")).toBe(first.replace("/r/", "/new/"));
+	expect(put("")).toStartWith("[[hooks]]\n");
+	expect(() => put(first + first.slice(mine.length))).toThrow("by hand");
+	expect(() => put('hooks = [{ event = "Stop", command = "x" }]\n')).toThrow("Nothing was changed");
+	expect(() => put("a = ")).toThrow("not valid TOML");
 });
 test("a file with comments keeps them", () => {
 	const entry = { type: "local", enabled: true };

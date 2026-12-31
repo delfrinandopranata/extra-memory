@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.51.0
+
+### Added
+
+- [Kimi Code](docs/reference/supported-tools.md) is supported: `extra-memory install kimi` adds its hooks and the MCP server.
+  Its sessions, with their tool calls and subagents, are stored, new sessions get the recent work of their project, and
+  `extra-memory resume` opens a session again.
+
 ## 2.50.0
 
 ### Added
