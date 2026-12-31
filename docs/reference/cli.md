@@ -406,10 +406,15 @@ On Linux it uses systemd. To keep the memory running while you are logged out, r
 `extra-memory export [file]` saves the whole memory to one compressed file. Without a name, the file gets the time as
 its name, in the current folder.
 
+`extra-memory export <folder> --markdown` writes each session as a Markdown file instead, in a folder per project, to read in an
+editor or a notes app such as Obsidian. A second run writes only the sessions that went on. It never deletes a file, so a session that you
+delete from the memory stays in the folder. Such a folder cannot be imported.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project: its events, lists and pins. Folder settings and the ids of deleted sessions are not in the file |
-| `-f`, `--force` | Replace the file if it exists |
+| `--markdown` | Write Markdown files into a folder |
+| `-f`, `--force` | Replace the file if it exists. With `--markdown`: write every file again, for example after [`redact`](#redact) |
 | `--password-file <file>` | Encrypt with the password in this file. Default: the file in `XM_BACKUP_PASSWORD_FILE`, if that is set |
 
 ## import

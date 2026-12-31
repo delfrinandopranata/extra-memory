@@ -6,6 +6,17 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.68.0
+
+### Added
+
+- [`extra-memory export <folder> --markdown`](docs/reference/cli.md#export) writes every session as a Markdown file, in a folder
+  per project, to read or search in an editor or a notes app. A second run writes only the sessions that went on.
+
+### Fixed
+
+- When a memory does not start with a new token, `setup --new-token` waits until it answers with the old one again.
+
 ## 2.67.0
 
 ### Added

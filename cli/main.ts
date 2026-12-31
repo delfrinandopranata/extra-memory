@@ -14,6 +14,7 @@ import { demo } from "./demo";
 import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
+import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
 import { changedFiles, fileHistory, ranCommands, relatedSessions, webLinks } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
@@ -493,10 +494,17 @@ export const COMMANDS: Record<string, Command> = {
 	export: {
 		summary: "Save the whole memory, or one project, to one file",
 		usage: "export [file]",
-		examples: ["export", "export ~/memory.jsonl.gz", "export --project shop", "export --password-file ~/memory-password"],
-		flags: { project: "Only this project (default: the whole memory)", force: "Replace the file if it exists", "password-file": "Encrypt with the password in this file" },
+		examples: ["export", "export ~/memory.jsonl.gz", "export --project shop", "export ~/Documents/memory --markdown", "export --password-file ~/memory-password"],
+		flags: { project: "Only this project (default: the whole memory)", markdown: "Write each session as a Markdown file into a folder, to read or search elsewhere", force: "Replace the file if it exists. With --markdown: write every file again", "password-file": "Encrypt with the password in this file" },
 		args: [0, 1],
 		run(config, [given], values) {
+			if (values.markdown) {
+				if (!given?.trim()) throw new UsageError("--markdown needs a folder: extra-memory export <folder> --markdown");
+				if (values["password-file"] !== undefined) throw new UsageError("--markdown writes files that can be read, so --password-file does not apply");
+				const only = values.project?.trim();
+				if (only === "") throw new UsageError("--project must name a project");
+				return exportMarkdown(config, given, only === "*" ? undefined : only, values.force === true);
+			}
 			const file = given ?? `${exportName()}${passwordFile(values) ? ".enc" : ""}`, { project } = values;
 			if (project === undefined || project === "*") return exportTo(config, file, values.force === true, passwordFile(values));
 			if (project.trim() === "") throw new UsageError("--project must name a project");

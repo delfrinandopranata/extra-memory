@@ -29,6 +29,7 @@ test("setup starts a memory, repeats without harm, connects tools, and can be re
 	await Bun.write(systemctl, `#!/bin/bash
 [[ "$*" == *stop* || "$*" == *restart* || "$*" == *disable* ]] && [ -e "$HOME/pid" ] && { kill "$(cat "$HOME/pid")"; while kill -0 "$(cat "$HOME/pid")" 2>/dev/null; do sleep 0.05; done; rm "$HOME/pid"; }
 if [[ "$*" == *restart* ]]; then
+  [ -e "$HOME/broken" ] && { rm "$HOME/broken"; echo "no bus" >&2; exit 1; }
   command=$(sed -n 's/^ExecStart=//p' "$HOME/.config/systemd/user/extra-memory.service")
   eval "exec $command" > "$HOME/log" 2>&1 < /dev/null &
   echo $! > "$HOME/pid"
@@ -67,6 +68,10 @@ exit 0
 		expect((await stat(config)).mode & 0o777).toBe(0o600);
 		const status = async (key: string) => (await fetch(`${changed.url}/x/projects`, { headers: { Authorization: `Bearer ${key}` } })).status;
 		expect([await status(token), await status(changed.token)]).toEqual([401, 200]);
+		await Bun.write(join(home, "broken"), "");
+		expect(await cli("setup", "--new-token")).toMatchObject({ code: 1, err: expect.stringContaining("the old one is back. no bus") });
+		expect(await Bun.file(config).json()).toEqual(changed);
+		expect(await status(changed.token)).toBe(200);
 		expect((await cli("doctor")).code).toBe(0);
 		expect((await cli("export", join(home, "x.gz"))).out).toContain("Saved 0 events");
 		expect(await cli("export", join(home, "x.gz"))).toMatchObject({ code: 1, err: expect.stringContaining("--force") });
