@@ -18,6 +18,8 @@ beforeAll(() => {
 		if (pathname === "/x/search") return Response.json({ results: [{ ...event, ...session, uuid: "e:1", text: EVIL }] });
 		if (pathname === "/x/sessions") return Response.json({ sessions: [session, { ...session, session_id: "s2", first_prompt: " " }] });
 		if (pathname === "/x/context") return Response.json({ work_state: [{ list: "todo", items: [{ task: EVIL }] }] });
+		if (pathname === "/x/files") return Response.json({ total: 140, truncated: true, files: [{ path: "src/a.ts", project: "shop", changes: 1, sessions: 2, last_ts: session.last_ts, event: "e:1" }, { path: EVIL, project: EVIL, changes: 3, sessions: 1, last_ts: session.last_ts, event: "e:2" }] });
+		if (pathname === "/x/file") return Response.json({ truncated: false, sessions: [{ ...session, calls: 4, changes: 2, event: "e:1" }, { ...session, calls: 1, changes: 0, event: "e:2" }] });
 		if (search.includes("id=none")) return Response.json({ error: "session not found" }, { status: 404 });
 		if (search.includes("id=broken")) return new Response("oops", { status: 500 });
 		return Response.json({ session, total: 120, offset: 50, next_offset: 100, events: [event, { ...event, uuid: "e:2", kind: "tool", tool: EVIL }] });
@@ -42,7 +44,7 @@ test("only the browser that opened the address gets in, and only once", async ()
 	expect((await read("/")).status).toBe(200);
 });
 test("stored text never becomes markup, and no page holds a script or the token", async () => {
-	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/nothing"]) {
+	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/files", "/files?session=s1", `/file?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
 		const page = await read(path), text = await page.text();
 		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
 		expect(text).not.toContain("<script");
@@ -63,6 +65,21 @@ test("a long session has parts, and every link says something", async () => {
 	expect(text).toContain('<a href="/session?id=s1">Earlier</a>');
 	expect(text).toContain('<a href="/session?id=s1&#38;offset=100">Later</a>');
 	expect(await (await read("/")).text()).toContain('<a href="/session?id=s2">s2</a>');
+});
+test("changed files lead to the sessions that changed them, and those to the change", async () => {
+	const all = await (await read("/files?project=shop&since=7d")).text();
+	expect(asked.map((a) => a.path)).toContain("/x/files?project=shop&since=7d&limit=100");
+	expect(all).toContain("The latest 2 of 140 files");
+	expect(all).toContain('<a href="/file?path=src%2Fa.ts&#38;project=shop">src/a.ts</a>');
+	expect(all).toContain("1 change in 2 sessions");
+	const one = await (await read("/files?session=s1&project=shop")).text();
+	expect(asked.map((a) => a.path)).toContain("/x/files?session=s1&limit=100");
+	expect(one).toContain('<a href="/session?id=s1">Back to the session</a>');
+	const file = await (await read("/file?path=src/a.ts&project=shop")).text();
+	expect(asked.at(-1)?.path).toBe("/x/file?path=src%2Fa.ts&project=shop&limit=100");
+	expect(file).toContain('href="/session?around=e%3A1#hit"');
+	expect(file).toContain("Changed it 2 times");
+	expect(file).toContain("Named it in 1 call,");
 });
 test("what is missing or broken is said, with its status", async () => {
 	const missing = await read("/session?id=none");
