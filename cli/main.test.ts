@@ -17,6 +17,7 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 		return Response.json(session === "full" ? { session: "full-id", results: [] } : { results: [HIT] });
 	}
 	if (pathname === "/x/session" && req.method === "DELETE") return Response.json({ deleted: "s1", events: 3 });
+	if (pathname === "/x/sessions" && req.method === "DELETE") return Response.json({ project: null, before: "2026-01-02T03:04:05.000Z", sessions: 2, events: 5, pinned: 1, dry_run: search.includes("dry_run") });
 	if (pathname === "/x/project") return Response.json({ project: "p", sessions: 2, events: 5, list_entries: 1, other_sessions: ["s9"], dry_run: search.includes("dry_run") });
 	if (pathname === "/x/stats") return Response.json({ since: "2026-01-01T00:00:00Z", totals: { sessions: 2, prompts: 3, events: 9 }, projects: [], machines: [], tools: [{ tool: "Bash", calls: 4 }],
 		...(search.includes("machine=older") ? {} : { days: [{ day: "2026-01-02", sessions: 2, prompts: 3, events: 9 }], day_count: 3 }) });
@@ -90,6 +91,17 @@ test("delete a project or a list: one kind at a time, --dry-run only asks for th
 	expect(requests.at(-1)?.path).toBe("/x/project?project=p");
 	expect(await cli(["delete", "--list", "l", "-p", "p", "--force"])).toMatchObject({ code: 1, err: expect.stringContaining("no list with that name") });
 	expect(requests.at(-1)?.path).toBe("/x/work-state?project=p&list=l");
+});
+test("delete --before names the projects it is for, and never takes a filter for all", async () => {
+	const before = requests.length;
+	for (const wrong of [["--before", "365d"], ["s1", "--before", "365d"], ["--before", "365d", "-p", "p", "--list", "l"], ["--before", " ", "-p", "p"], ["-p", "p", "--machine", "mac"], ["-p", "p", "--client", "codex"]]) {
+		expect((await cli(["delete", ...wrong, "--force"])).code).toBe(2);
+	}
+	expect(requests.length).toBe(before);
+	expect((await cli(["delete", "--before", "365d", "-p", "*", "--machine", "mac", "--dry-run"])).out).toBe("Would delete:\n2 sessions (5 events) of every project on mac without work since 2026-01-02 03:04 UTC\n1 more are pinned, and stay.\n");
+	expect(requests.at(-1)?.path).toBe("/x/sessions?before=365d&project=*&machine=mac&dry_run=true");
+	expect((await cli(["delete", "--before", "365d", "-p", "p", "--force"])).out).toStartWith("Deleted 2 sessions");
+	expect(requests.at(-1)?.path).toBe("/x/sessions?before=365d&project=p");
 });
 test("search sends its filters, and the API's reason for a 400 is shown", async () => {
 	await cli(["search", "a", "-p", "*", "--since", "7d", "--machine", "mac", "--client", "codex", "--relevance"]);

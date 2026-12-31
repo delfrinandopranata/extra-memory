@@ -43,6 +43,18 @@ bun cli/main.ts delete --project <name> --list <list>
 The first two are about all sessions and lists of the project, the last one about a single list. Steps 3 and 4 above
 apply here too. New sessions in the project are stored again.
 
+## Delete old sessions
+
+See how many sessions had no work in the last year, then delete them. **This cannot be undone.** Without `--dry-run` the
+command asks first:
+
+```bash
+bun cli/main.ts delete --before 365d --project '*' --dry-run
+bun cli/main.ts delete --before 365d --project '*'
+```
+
+[Pinned](keep-something-in-view.md) sessions and to-do lists stay. Steps 3 and 4 above apply here too.
+
 ## Delete a text, and keep the sessions
 
 See how often a name or a password is stored, then remove it. **This cannot be undone.** `[removed]` takes its place:

@@ -227,10 +227,15 @@ reading its transcript again stores nothing. The first characters of the id are 
 deletes every session that began in a project, and its lists. It names sessions that began in another project and ran
 partly in this one: these stay.
 
+`extra-memory delete --before <time> --project <name>` deletes the sessions of a project without work since that time, and with
+`--project '*'` those of every project. Pinned sessions and to-do lists stay.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Everything of this project. With `--list`, only that list of it |
 | `--list <name>` | This list, of the project of the current folder or of `--project` |
+| `--before <time>` | With `--project`: only sessions whose last work is older than this: a time ago (`365d`, `52w`) or a UTC date |
+| `--machine <name>`, `--client <name>` | With `--before`: only this machine, or only this AI tool |
 | `--dry-run` | Say what would be deleted, and delete nothing |
 | `-f`, `--force` | Do not ask first. Needed when there is no terminal |
 

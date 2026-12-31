@@ -617,6 +617,30 @@ async function deleteProject(sql: Db, url: URL): Promise<Response> {
 	});
 }
 
+/**
+ * Removes the sessions whose last event is older than `before`, of one project or, with `*`, of all. Pinned sessions stay:
+ * someone chose to keep them. So do lists, which have no age of their own.
+ */
+async function deleteOld(sql: Db, url: URL): Promise<Response> {
+	const project = required(url, "project"), before = parseTime(required(url, "before"), "before")!, dry_run = dryRun(url);
+	const machine = optional(url.searchParams.get("machine"), "machine"), client = optional(url.searchParams.get("client"), "client");
+	return sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const old: { session_id: string; pinned: boolean; events: number }[] = await tx`SELECT session_id, events, EXISTS (SELECT 1 FROM xm.settings WHERE key = 'pinned_sessions' AND value ? session_id) AS pinned
+			FROM xm.sessions WHERE last_ts < ${before}::timestamptz
+			  AND (${project} = '*' OR project = ${project})
+			  AND (${machine}::text IS NULL OR machine = ${machine})
+			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))`;
+		const gone = old.filter((s) => !s.pinned), ids = JSON.stringify(gone.map((s) => s.session_id));
+		if (!dry_run && gone.length > 0) {
+			await tx`INSERT INTO xm.deleted_sessions (session_id) SELECT jsonb_array_elements_text(${ids}::text::jsonb) ON CONFLICT DO NOTHING`;
+			await tx`DELETE FROM xm.events WHERE session_id IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))`;
+			await tx`DELETE FROM xm.sessions WHERE session_id IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))`;
+		}
+		return json(200, { project: project === "*" ? null : project, before, sessions: gone.length, events: gone.reduce((n, s) => n + s.events, 0), pinned: old.length - gone.length, dry_run });
+	});
+}
+
 const REDACT_BATCH = 2000;
 
 /**
@@ -985,6 +1009,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/session" && request.method === "DELETE") return deleteSession(sql, url);
 	if (pathname === "/x/redact" && request.method === "POST") return redactStored(sql, await objectBody(request));
 	if (pathname === "/x/sessions" && request.method === "GET") return sessions(sql, url);
+	if (pathname === "/x/sessions" && request.method === "DELETE") return deleteOld(sql, url);
 	if (pathname === "/x/file" && request.method === "GET") return file(sql, url);
 	if (pathname === "/x/files" && request.method === "GET") return files(sql, url);
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);

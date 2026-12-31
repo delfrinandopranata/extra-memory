@@ -48,6 +48,7 @@ const OPTIONS = {
 	client: { type: "string" },
 	since: { type: "string" },
 	until: { type: "string" },
+	before: { type: "string" },
 	relevance: { type: "boolean" },
 	changed: { type: "boolean" },
 	markdown: { type: "boolean" },
@@ -306,13 +307,14 @@ export const COMMANDS: Record<string, Command> = {
 		run: (config, args) => privacy(config, args),
 	},
 	delete: {
-		summary: "Delete a session, a to-do list or a whole project for good",
+		summary: "Delete a session, a to-do list, a whole project or old sessions for good",
 		usage: "delete [id]",
-		examples: ["delete 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "delete --list release", "delete --project old-shop --dry-run", "delete --project old-shop"],
+		examples: ["delete 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "delete --list release", "delete --project old-shop --dry-run", "delete --project old-shop", "delete --before 365d --project '*' --dry-run"],
 		flags: { project: "Delete everything of this project. With --list, only that list of it", list: "Delete this list, of the project of the current folder or of --project",
+			before: "With --project: only sessions without work since this time, such as 365d ago or a UTC date. --project '*' means every project", machine: "With --before: only this machine", client: "With --before: only this AI tool",
 			"dry-run": "Say what would be deleted, and delete nothing", force: "Do not ask first" },
 		args: [0, 1],
-		run: (config, [id], values) => remove(config, { id, project: values.project, list: values.list, dryRun: values["dry-run"] === true, force: values.force === true }),
+		run: (config, [id], values) => remove(config, { id, project: values.project, list: values.list, before: values.before, machine: values.machine, client: values.client, dryRun: values["dry-run"] === true, force: values.force === true }),
 	},
 	context: {
 		summary: "Show a project's recent sessions and open lists",
@@ -570,7 +572,7 @@ export async function main(argv: string[]): Promise<number> {
 			throw new UsageError((error as Error).message);
 		}
 		const values = parsed.values as Values;
-		for (const flag of ["since", "until"] as const) if (values[flag] !== undefined) values[flag] = dayStart(values[flag]);
+		for (const flag of ["since", "until", "before"] as const) if (values[flag] !== undefined) values[flag] = dayStart(values[flag]);
 		let [name, ...args] = parsed.positionals;
 		if (values.version) { console.log(version); return 0; }
 		if (name === "help") { values.help = true; [name, ...args] = args; }

@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.48.0
+
+### Added
+
+- `extra-memory delete --before <time> --project <name>` [deletes old sessions](docs/how-to/delete-memory.md#delete-old-sessions),
+  of one project or of all, one machine or one AI tool. Pinned sessions stay. `--dry-run` says how many would go.
+
 ## 2.47.0
 
 ### Added
