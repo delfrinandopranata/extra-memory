@@ -17,6 +17,7 @@ import { compact } from "./compact";
 import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
+import { webPage } from "./page";
 import { name } from "./name";
 import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
@@ -62,6 +63,7 @@ const OPTIONS = {
 	tool: { type: "string" },
 	changed: { type: "boolean" },
 	markdown: { type: "boolean" },
+	html: { type: "boolean" },
 	offset: { type: "string" },
 	"dry-run": { type: "boolean" },
 	force: { type: "boolean", short: "f" },
@@ -195,16 +197,17 @@ export const COMMANDS: Record<string, Command> = {
 	session: {
 		summary: "Show one past session in order, or the newest of a project",
 		usage: "session [id]",
-		examples: ["session", "session 0b9c2f6e   (the start of an id is enough)", "session <id> --kind prompt", "session <id> --markdown > session.md"],
-		flags: { project: "Without an id: the newest session of this project, or of any with '*' (default: the project of the current folder)", markdown: "Print the whole session as Markdown, with every text in full", kind: "Only prompt, reply or tool", limit: "How many events, 1 to 1000 (default 200)", offset: "Skip this many events (default 0)" },
+		examples: ["session", "session 0b9c2f6e   (the start of an id is enough)", "session <id> --kind prompt", "session <id> --markdown > session.md", "session <id> --html > session.html"],
+		flags: { project: "Without an id: the newest session of this project, or of any with '*' (default: the project of the current folder)", markdown: "Print the whole session as Markdown, with every text in full", html: "Print the whole session as one web page, to share or print", kind: "Only prompt, reply or tool", limit: "How many events, 1 to 1000 (default 200)", offset: "Skip this many events (default 0)" },
 		args: [0, 1],
 		async run(config, [given], values) {
 			const kind = kindOf(values);
 			if (given !== undefined && values.project !== undefined) throw new UsageError("give a session id or --project, not both");
 			const id = given ?? await newestSession(config, values);
-			if (values.markdown) {
-				if (values.limit !== undefined || values.offset !== undefined) throw new UsageError("--markdown prints the whole session, so --limit and --offset do not apply");
-				return transcript(config, id, kind);
+			if (values.markdown || values.html) {
+				if (values.markdown && values.html) throw new UsageError("give --markdown or --html, not both");
+				if (values.limit !== undefined || values.offset !== undefined) throw new UsageError(`--${values.html ? "html" : "markdown"} prints the whole session, so --limit and --offset do not apply`);
+				return transcript(config, id, kind, values.html ? webPage : undefined);
 			}
 			const limit = limitOf(values, 200, 1000);
 			const offset = Number(values.offset ?? 0);

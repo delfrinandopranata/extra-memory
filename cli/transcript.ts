@@ -28,7 +28,7 @@ export function render(session: Record<string, any>, events: Entry[]): string {
 		...events.flatMap((e) => ["", `## ${TITLES[e.kind] ?? `Tool: ${e.tool ?? "unknown"}`}, ${minute(e.ts)}`, "", e.kind === "tool" ? fenced(e.text) : e.text.trim()])].join("\n");
 }
 
-export async function transcript(config: ClientConfig, id: string, kind?: string): Promise<{ data: unknown; text: string }> {
+export async function transcript(config: ClientConfig, id: string, kind?: string, write: typeof render = render): Promise<{ data: unknown; text: string }> {
 	const events: Entry[] = [];
 	let session: Record<string, any> = {};
 	for (let offset: number | null = 0; offset !== null;) {
@@ -40,5 +40,5 @@ export async function transcript(config: ClientConfig, id: string, kind?: string
 		events.push(...page.events);
 		offset = page.next_offset;
 	}
-	return { data: { session, events }, text: render(session, events) };
+	return { data: { session, events }, text: write(session, events) };
 }

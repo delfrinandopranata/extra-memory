@@ -74,6 +74,7 @@ session fits. Without an id it shows the newest session of the project.
 | `--offset <n>` | Skip this many events, to read a long session in parts |
 | `--kind <kind>` | Only `prompt`, `reply` or `tool` |
 | `--markdown` | The whole session as Markdown, with every text in full. To save it: `session <id> --markdown > session.md` |
+| `--html` | The whole session as one web page: `session <id> --html > session.html`. It needs no network and has no scripts. Tool calls open on a click. Known secrets are removed when a session is stored, but read the page before you share it |
 
 The last line is the command that goes on with the session in its own AI tool, in the folder where it began:
 
@@ -84,7 +85,7 @@ Go on with this session: cd /Users/me/app && claude --resume 0b9c2f6e-6c0b-4a57-
 It works on the machine where the session ran, as long as the AI tool still keeps it there. Sessions of Claude Code, Codex CLI,
 CodeBuddy Code, Cline, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Kilo Code, Kimi Code, Letta Code, Mistral Vibe, Oh My Pi, Open Interpreter, opencode, OpenHands CLI, Pi and Qwen Code have this line. Sessions of Cursor, OpenClaw and Zed do not. A session of VS Code's Copilot agent is
 stored as `copilot`, so its line can name a session that Copilot CLI does not have. With `--json` the command is in `resume`,
-or null. `--markdown` leaves it out.
+or null. `--markdown` and `--html` leave it out.
 
 ## related
 
