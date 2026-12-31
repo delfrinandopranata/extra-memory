@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.73.0
+
+### Added
+
+- [goose](docs/reference/supported-tools.md) is supported: `extra-memory install goose` adds its hooks and the MCP server. Its
+  sessions, with their tool calls and subagents, are stored, also from before the install, and `extra-memory resume` opens a
+  session again. Its hooks cannot add text to a prompt, so the AI is told to search past work first.
+
 ## 2.72.0
 
 ### Added

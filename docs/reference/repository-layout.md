@@ -13,6 +13,7 @@
 | `client/codebuddy.ts` | Reads the session files of CodeBuddy Code |
 | `client/crush.ts` | Reads the session databases of Crush |
 | `client/droid.ts` | Reads the session files of Factory's droid |
+| `client/goose.ts` | Reads the session database of goose |
 | `client/qwen.ts` | Reads the session files of Qwen Code |
 | `client/kimi.ts` | Reads the session files of Kimi Code |
 | `client/vibe.ts` | Reads the session folders of Mistral Vibe |

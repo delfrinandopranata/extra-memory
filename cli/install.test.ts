@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmod, lstat, mkdtemp, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addToCommented, shellPath, withHooks, withTomlHooks } from "./install";
+import { addToCommented, shellPath, withHooks, withTomlHooks, withYamlServer } from "./install";
 
 const SET = { hooks: { SessionStart: "session-start", UserPromptSubmit: "prompt", Stop: "stop" }, timeout: 5 } as const;
 const command = (event: string, s: any) => s.hooks[event].flatMap((g: any) => g.hooks.map((h: any) => h.command));
@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const run = async (args: string[], env: Record<string, string> = {}) => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -77,6 +77,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".codebuddy/settings.json"), '{"model":"m"}');
 	await Bun.write(file(".factory/settings.json"), '{"model":"m"}');
 	await Bun.write(file(".config/crush/crush.json"), '{"options":{"debug":true},"hooks":{"PreToolUse":[{"command":"./x.sh"}]}}');
+	await Bun.write(file(".config/goose/config.yaml"), "GOOSE_MODEL: m # mine\nextensions:\n  developer:\n    enabled: true\n");
 	await Bun.write(file(".cursor/keep"), "");
 	await Bun.write(file(".config/opencode/keep"), "");
 	await Bun.write(file(".config/kilo/kilo.jsonc"), '{\n  // mine\n  "model": "m"\n}\n');
@@ -134,6 +135,11 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((await file(".factory/mcp.json").json()).mcpServers["extra-memory"]).toMatchObject({ type: "stdio", command: process.execPath });
 	expect(await file(".config/crush/crush.json").json()).toMatchObject({ options: { debug: true }, mcp: { "extra-memory": { type: "stdio", command: process.execPath } },
 		hooks: { PreToolUse: [{ command: "./x.sh" }], TurnEnd: [{ timeout: 5, command: expect.stringContaining("stop --client crush") }] } });
+	const goose = await file(".config/goose/config.yaml").text();
+	expect(goose).toStartWith("GOOSE_MODEL: m # mine\nextensions:\n");
+	expect((Bun.YAML.parse(goose) as any).extensions).toMatchObject({ developer: { enabled: true }, "extra-memory": { enabled: true, type: "stdio", cmd: process.execPath } });
+	expect((await file(".agents/plugins/extra-memory/hooks/hooks.json").json()).hooks.Stop[0].hooks[0]).toMatchObject({ type: "command", timeout: 5, command: expect.stringContaining("stop --client goose") });
+	expect(await file(".agents/plugins/extra-memory/plugin.json").json()).toMatchObject({ name: "extra-memory" });
 	const events: string[] = [];
 	(await import(file(".pi/agent/extensions/extra-memory.js").name!)).default({ on: (event: string) => events.push(event) });
 	expect(events).toEqual(["before_agent_start", "agent_settled"]);
@@ -220,4 +226,15 @@ test("a broken file is left alone, the other tools are still connected, and the 
 });
 test("an unknown tool is a usage error", async () => {
 	expect(await run(["emacs"])).toMatchObject({ code: 2, err: expect.stringContaining("Known: claude-code") });
+});
+
+test("the MCP server goes into a YAML file as text, and only when nothing else changes", () => {
+	const add = (text: string) => withYamlServer(text, "f"), servers = (text: string) => Object.keys((Bun.YAML.parse(add(text)) as any).extensions);
+	for (const text of ["", "a: 1", "extensions:\n", "extensions: {} # none\nb: 2\n"]) expect(servers(text)).toEqual(["extra-memory"]);
+	expect(add("extensions: {} # none\nb: 2\n")).toMatch(/^extensions: # none\n {2}extra-memory:[^]*\nb: 2\n$/);
+	expect(servers("extensions:\n    # mine\n    dev:\n        enabled: true\n")).toEqual(["extra-memory", "dev"]);
+	expect(add(add("a: 1\n"))).toBe(add("a: 1\n"));
+	const off = add("").replace("enabled: true", "enabled: false");
+	expect(add(off)).toBe(off);
+	for (const text of ["- a\n", "a: [\n", "extensions: {dev: {enabled: true}}\n", "extensions:\n  extra-memory:\n    cmd: other\n"]) expect(() => add(text)).toThrow("Nothing in it was changed");
 });

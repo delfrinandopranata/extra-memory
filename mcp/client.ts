@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { clinePlugin } from "../client/cline";
 import { codebuddyDir } from "../client/codebuddy";
 import { callsUs, cursorHooks, kiloPlugin, opencodePlugin } from "../client/common";
+import { gooseHooks } from "../client/goose";
 import { openclawLinked } from "../client/openclaw";
 import { piExtension } from "../client/pi";
 
@@ -17,6 +18,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "cursor", says: /^cursor/i, stored: () => callsUs(cursorHooks()) },
 	{ name: "droid", says: /^factory-cli/i, stored: always },
 	{ name: "gemini", says: /^gemini/i, stored: always },
+	{ name: "goose", says: /^goose/i, stored: () => callsUs(gooseHooks()) },
 	{ name: "kilo", says: /^kilo/i, stored: () => callsUs(kiloPlugin()) },
 	{ name: "kimi", says: /^kimi/i, stored: always },
 	{ name: "openclaw", says: /^openclaw/i, stored: openclawLinked },

@@ -42,6 +42,7 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		delete env.FACTORY_HOME_OVERRIDE;
 		delete env.CRUSH_GLOBAL_CONFIG;
 		delete env.CRUSH_GLOBAL_DATA;
+		delete env.GOOSE_PATH_ROOT;
 		delete env.QWEN_HOME;
 		delete env.KIMI_CODE_HOME;
 		delete env.VIBE_HOME;

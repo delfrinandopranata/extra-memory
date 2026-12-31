@@ -7,6 +7,7 @@ import { clineDir, clineMcp, clinePlugin } from "../client/cline";
 import { codebuddyDir } from "../client/codebuddy";
 import { crushDir } from "../client/crush";
 import { droidDir } from "../client/droid";
+import { gooseConfig, gooseDb, gooseDir, gooseHooks, goosePluginDir } from "../client/goose";
 import { callsUs, cursorHooks, kiloDir, kiloPlugin, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
@@ -45,7 +46,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "kimi" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "kimi" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
 
 type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
@@ -241,6 +242,31 @@ const installTomlHooks = (set: TomlHookSet & { file: () => string }, dryRun: boo
 	return { text, next: withTomlHooks(text ?? "", file, set, BUN, REPO) };
 });
 
+/** goose keeps its MCP servers in a YAML file. The entry goes in as text, so that comments and order stay. */
+export function withYamlServer(text: string, file: string): string {
+	const wrong = (why: string) => new Error(`${file} ${why}. Nothing in it was changed. Add the MCP server by hand with: goose configure`);
+	const read = (yaml: string): Record<string, unknown> => { const value = Bun.YAML.parse(yaml) ?? {}; if (!isObject(value)) throw 0; return value; };
+	let settings: Record<string, unknown>;
+	try { settings = read(text); } catch { throw wrong("is not a YAML file that can be read"); }
+	const entry = { enabled: true, type: "stdio", name: NAME, description: "Shared memory of past AI sessions", cmd: BUN, args: [SERVER], timeout: 60 };
+	const servers = settings.extensions ?? {};
+	if (!isObject(servers)) throw wrong("does not have the expected form");
+	if (servers[NAME] !== undefined) {
+		const { cmd, args } = isObject(servers[NAME]) ? servers[NAME] : {} as Record<string, unknown>;
+		if (cmd === BUN && Bun.deepEquals(args, [SERVER])) return text; // also when it was turned off by hand
+		throw wrong(`has another extension named ${NAME}: remove it, then run this again`);
+	}
+	const lines = text.split("\n"), at = lines.findIndex((line) => /^extensions:\s*(\{\s*\}|null|~)?\s*(#.*)?$/.test(line));
+	const indent = at < 0 ? "  " : lines.slice(at + 1).find((line) => /^\s+[^\s#]/.test(line))?.match(/^ +/)?.[0] ?? "  ";
+	const block = [`${indent}${NAME}:`, ...Object.entries(entry).map(([key, value]) => `${indent}  ${key}: ${JSON.stringify(value)}`)]; // JSON is valid YAML
+	if (at >= 0) lines.splice(at, 1, lines[at].replace(/^extensions:\s*(\{\s*\}|null|~)/, "extensions:"), ...block);
+	const next = at >= 0 ? lines.join("\n") : `${text}${text && !text.endsWith("\n") ? "\n" : ""}extensions:\n${block.join("\n")}\n`;
+	// Reading it back proves that nothing else changed.
+	let same = false;
+	try { same = Bun.deepEquals(read(next), { ...settings, extensions: { ...servers, [NAME]: entry } }); } catch { /* not a file that an entry can be added to */ }
+	if (!same) throw wrong("does not have the expected form");
+	return next;
+}
 /** A file of our own: opencode and Kilo Code load every file in that folder. */
 const opencodeLoader = (name: "opencode" | "kilo") => `// Written by ${NAME} install. It loads the plugin from your copy of the repository.
 import { ExtraMemory as plugin } from ${JSON.stringify(join(REPO, "client", "opencode.ts"))};
@@ -297,6 +323,9 @@ const geminiHooks = { hooks: GEMINI_HOOKS, client: "gemini" as const, timeout: 5
 const codebuddyHooks = { hooks: CLAUDE_HOOKS, client: "codebuddy" as const, timeout: 5, file: () => join(codebuddyDir(), "settings.json") };
 /** Crush lets no hook add text to a prompt, so only the end of a turn matters. */
 const crushHooks = { hooks: { TurnEnd: "stop" } as Hooks, client: "crush" as const, timeout: 5, flat: true, file: () => join(crushDir(), "crush.json") };
+/** goose lets no hook add text to a prompt either. The file is part of a plugin of our own. */
+const gooseHookSet = { hooks: { Stop: "stop", SessionEnd: "stop" } as Hooks, client: "goose" as const, timeout: 5, file: gooseHooks };
+const goosePlugin = `${JSON.stringify({ name: NAME, version: "1.0.0", description: "Stores the sessions of goose in extra-memory" }, null, 2)}\n`;
 const droidHooks = { hooks: CLAUDE_HOOKS, client: "droid" as const, timeout: 5, file: () => join(droidDir(), "settings.json") };
 const qwenHooks = { hooks: CLAUDE_HOOKS, client: "qwen" as const, timeout: 5000, file: () => join(qwenDir(), "settings.json") };
 /** Not ~/.kimi, which belongs to the older kimi-cli. */
@@ -405,6 +434,15 @@ export const CLIENTS: Record<string, Client> = {
 		found: () => has("crush") || existsSync(crushDir()),
 		hooks: crushHooks,
 		install: (dryRun) => editJson(crushHooks.file(), dryRun, (s) => withServer(withHooks(s, crushHooks, BUN, REPO).settings, "mcp", { type: "stdio", ...STDIO })),
+	},
+	goose: {
+		label: "goose",
+		// A database tool has the same command.
+		found: () => existsSync(gooseDir()) || existsSync(gooseDb()),
+		hooks: gooseHookSet,
+		install: async (dryRun) => [...await editFile(join(goosePluginDir(), "plugin.json"), dryRun, async (file) => ({ text: await readText(file), next: goosePlugin })),
+			...await editJson(gooseHooks(), dryRun, (s) => withHooks(s, gooseHookSet, BUN, REPO).settings),
+			...await editFile(gooseConfig(), dryRun, async (file) => { const text = await readText(file); return { text, next: withYamlServer(text ?? "", file) }; })],
 	},
 	openclaw: {
 		label: "OpenClaw",

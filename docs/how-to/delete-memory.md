@@ -27,7 +27,9 @@ Use this when a session holds something that should not be kept, such as a paste
    Check the list, then delete those files and folders. Gemini CLI shortens the id in its file names, so search there
    for the first 8 characters of the id. Zed keeps its threads in one database: delete the thread in its thread history. OpenClaw keeps its
    sessions in a database for each agent: delete the session in its Control UI. Crush keeps its sessions in `.crush/crush.db` in
-   each project: delete the session with `crush session delete <session-id>`.
+   each project: delete the session with `crush session delete <session-id>`. goose keeps its sessions in
+   one database too: delete the session with `goose session remove --session-id <session-id>`, without the last 9 characters
+   of the id, such as `20261231_1`.
 
 4. A folder that you made with `export --markdown` still holds the session as a file. Delete that file too.
 5. Backups still hold the session until 7 newer ones exist, or the number in `XM_BACKUP_KEEP`. Delete the older files, and files you exported yourself, in
