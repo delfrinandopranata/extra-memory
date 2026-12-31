@@ -166,7 +166,8 @@ ssh -L 8090:127.0.0.1:8090 <box>             # on your machine, then open the pr
 ## recap
 
 `extra-memory recap` shows what was done on each day, newest day first: per project, each session with its times, its AI
-tool, its first prompt and its last reply of that day. The output is Markdown, and days start at midnight of this machine.
+tool, its first prompt, the files it changed and its last reply of that day. It names 5 files, as [`files`](#files) counts
+them, and says how many more there are. The output is Markdown, and days start at midnight of this machine.
 It is put together without AI. At most 1,000 sessions are shown.
 
 | Flag | Meaning |
@@ -244,7 +245,7 @@ partly in this one: these stay.
 
 | Flag | Meaning |
 |---|---|
-| `-p`, `--project <name>` | Another project |
+| `-p`, `--project <name>` | Another project. `'*'` shows the lists of every project, latest change first |
 | `--list <name>` | Only show this list |
 | `-a`, `--all` | Include finished lists and items |
 

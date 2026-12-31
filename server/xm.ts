@@ -670,6 +670,8 @@ async function stats(sql: Db, url: URL): Promise<Response> {
 }
 
 const RECAP_LIMIT = 1000;
+/** So many paths per day and session, the latest change first. `files_changed` counts them all. */
+const RECAP_FILES = 10;
 
 /** What was done on each day: one row per day and session, with the first prompt and the last reply of that day. */
 async function recap(sql: Db, url: URL): Promise<Response> {
@@ -694,7 +696,24 @@ async function recap(sql: Db, url: URL): Promise<Response> {
 		  AND (${client}::text IS NULL OR lower(s.client) = lower(${client}))
 		GROUP BY 1, 2, 3, 4, 5 HAVING count(*) FILTER (WHERE e.kind = 'prompt') > 0
 		ORDER BY 1 DESC, 2, 6, 3 LIMIT ${RECAP_LIMIT + 1}`;
-	return json(200, { since, until, timezone: zone, truncated: rows.length > RECAP_LIMIT, entries: rows.slice(0, RECAP_LIMIT) });
+	const entries: { day: string; project: string; session_id: string }[] = rows.slice(0, RECAP_LIMIT);
+	const edits: { day: string; project: string; session_id: string; cwd: string | null; text: string }[] = await sql`SELECT to_char(ts AT TIME ZONE ${zone}, 'YYYY-MM-DD') AS day, project, session_id, cwd, text
+		FROM xm.events
+		WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify([...new Set(entries.map((e) => e.session_id))])}::text::jsonb))
+		  AND kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${JSON.stringify(EDIT_TOOLS)}::text::jsonb))
+		  AND ts >= ${since}::timestamptz AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
+		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CHANGE_POOL}`;
+	const keyOf = (e: { day: string; project: string; session_id: string }) => JSON.stringify([e.day, e.project, e.session_id]);
+	const changed = new Map<string, Set<string>>();
+	for (const edit of edits) {
+		const key = keyOf(edit), paths = changed.get(key) ?? new Set();
+		for (const path of editedPaths(edit.text)) paths.add(pathInProject(path, edit.cwd, edit.project));
+		changed.set(key, paths);
+	}
+	return json(200, { since, until, timezone: zone, truncated: rows.length > RECAP_LIMIT, files_truncated: edits.length === CHANGE_POOL, entries: entries.map((e) => {
+		const paths = [...changed.get(keyOf(e)) ?? []];
+		return { ...e, files_changed: paths.length, files: paths.slice(0, RECAP_FILES) };
+	}) });
 }
 
 async function context(sql: Db, url: URL): Promise<Response> {
@@ -710,18 +729,20 @@ async function context(sql: Db, url: URL): Promise<Response> {
 
 const isClosed = (status: unknown) => ["done", "dropped"].includes(String(status ?? "").toLowerCase());
 
-interface ListEntry { state: Record<string, unknown>; items: Map<string, Record<string, unknown>>; updated: string }
+interface ListEntry { project: string; list: string; state: Record<string, unknown>; items: Map<string, Record<string, unknown>>; updated: string }
 
 /**
  * Lists are folded: latest value per key wins (null clears), items keyed by `task`, done/dropped closes.
  * Most recently updated list first.
  */
-async function openWorkState(sql: Db, project: string, list: string | null, includeClosed: boolean) {
-	const rows = await sql`SELECT list_name, fields, created_at FROM xm.work_state
-		WHERE project = ${project} AND (${list}::text IS NULL OR list_name = ${list}) ORDER BY created_at, id`;
+/** Without a project: the lists of all of them, each with its project. */
+async function openWorkState(sql: Db, project: string | null, list: string | null, includeClosed: boolean) {
+	const rows = await sql`SELECT project, list_name, fields, created_at FROM xm.work_state
+		WHERE (${project}::text IS NULL OR project = ${project}) AND (${list}::text IS NULL OR list_name = ${list}) ORDER BY created_at, id`;
 	const lists = new Map<string, ListEntry>();
-	for (const r of rows as { list_name: string; fields: Record<string, unknown>; created_at: string }[]) {
-		const entry: ListEntry = lists.get(r.list_name) ?? { state: {}, items: new Map(), updated: r.created_at };
+	for (const r of rows as { project: string; list_name: string; fields: Record<string, unknown>; created_at: string }[]) {
+		const key = JSON.stringify([r.project, r.list_name]);
+		const entry: ListEntry = lists.get(key) ?? { project: r.project, list: r.list_name, state: {}, items: new Map(), updated: r.created_at };
 		entry.updated = r.created_at;
 		const task = typeof r.fields.task === "string" || typeof r.fields.task === "number" ? String(r.fields.task) : null;
 		if (task !== null) {
@@ -729,15 +750,15 @@ async function openWorkState(sql: Db, project: string, list: string | null, incl
 		} else {
 			for (const [k, v] of Object.entries(r.fields)) v === null ? delete entry.state[k] : (entry.state[k] = v);
 		}
-		lists.set(r.list_name, entry);
+		lists.set(key, entry);
 	}
-	return [...lists.entries()]
-		.map(([name, l]) => {
+	return [...lists.values()]
+		.map((l) => {
 			const items = [...l.items.values()];
 			const open = items.filter((i) => !isClosed(i.status));
 			// Open: an open item, or a list status that is not done/dropped; a to-do list without a status closes when its last item does.
 			const isOpen = open.length > 0 || (!isClosed(l.state.status) && (items.length === 0 || l.state.status !== undefined));
-			return { list: name, state: l.state, updated: l.updated, items: includeClosed ? items : open, isOpen };
+			return { ...(project === null ? { project: l.project } : {}), list: l.list, state: l.state, updated: l.updated, items: includeClosed ? items : open, isOpen };
 		})
 		.filter((l) => includeClosed || l.isOpen)
 		.sort((a, b) => new Date(b.updated).getTime() - new Date(a.updated).getTime())
@@ -748,13 +769,15 @@ async function workState(sql: Db, request: Request, url: URL): Promise<Response>
 	if (request.method === "GET") {
 		const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd"));
 		if (!project) return json(400, { error: "project is required" });
-		const lists = await openWorkState(sql, project, url.searchParams.get("list")?.trim() || null, url.searchParams.get("include_closed") === "true");
-		return json(200, { project, lists });
+		const every = project === "*";
+		const lists = await openWorkState(sql, every ? null : project, url.searchParams.get("list")?.trim() || null, url.searchParams.get("include_closed") === "true");
+		return json(200, { project: every ? null : project, lists });
 	}
 	const body = await objectBody(request);
 	const project = await projectParam(sql, body.project, body.cwd), list = optional(body.list, "list");
 	const machine = optional(body.machine, "machine"), account = optional(body.account, "account");
 	if (isPrivate(optional(body.from, "from") ?? optional(body.cwd, "cwd"), await privateFolders(sql))) throw new BadRequest("this folder is private, so its lists are not stored");
+	if (project === "*") throw new BadRequest("project must name one project to change a list");
 	const fields = body.fields as Record<string, unknown> | null | undefined;
 	const valid = fields && typeof fields === "object" && !Array.isArray(fields) && Object.keys(fields).length > 0
 		&& Object.values(fields).every((v) => v === null || ["string", "number", "boolean"].includes(typeof v));

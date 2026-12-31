@@ -23,6 +23,7 @@ test("add stores a new item, done closes the one that is meant, and a typing mis
 		for (const [args, message] of [[["done", "rel", "dosc"], "No item"], [["done", "none", "docs"], "no list"], [["finish", "rel", "docs"], "lists knows"], [["done", "rel"], "usage:"]] as const) {
 			expect(change(...args)).rejects.toThrow(message);
 		}
+		expect(changeList({ url: `http://127.0.0.1:${server.port}`, token: "t" }, { project: "*" }, ["add", "rel", "x"])).rejects.toThrow("one project");
 		await Bun.sleep(50);
 		expect(stored).toHaveLength(2);
 	} finally { await server.stop(true); }

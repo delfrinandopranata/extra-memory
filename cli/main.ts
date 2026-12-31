@@ -122,7 +122,7 @@ function limitOf(values: Values, fallback: number, max: number): number {
 function renderLists(lists: List[]): string[] {
 	return lists.flatMap((l) => {
 		const state = Object.entries(l.state).map(([k, v]) => `${k}=${oneLine(String(v), 80)}`).join(", ");
-		return [`${l.list}${state ? ` (${state})` : ""}`, ...l.items.map((i) => `  [${i.status ?? "todo"}] ${oneLine(String(i.task), 160)}`)];
+		return [`${l.project === undefined ? "" : `${l.project}: `}${l.list}${state ? ` (${state})` : ""}`, ...l.items.map((i) => `  [${i.status ?? "todo"}] ${oneLine(String(i.task), 160)}`)];
 	});
 }
 
@@ -327,8 +327,8 @@ export const COMMANDS: Record<string, Command> = {
 	lists: {
 		summary: "Show to-do lists, and change their items",
 		usage: "lists [add|start|done|drop <list> <task>]",
-		examples: ["lists", "lists --list release --all", "lists add release Test on a Mac", "lists done release mac   (words that only one item contains)"],
-		flags: { project: PROJECT_HELP, list: "Only this list", all: "Include finished lists and items" },
+		examples: ["lists", "lists --list release --all", "lists --project '*'", "lists add release Test on a Mac", "lists done release mac   (words that only one item contains)"],
+		flags: { project: `${PROJECT_HELP}; '*' shows the lists of every project`, list: "Only this list", all: "Include finished lists and items" },
 		args: [0, Infinity],
 		async run(config, args, values) {
 			if (args.length > 0) {
@@ -339,8 +339,8 @@ export const COMMANDS: Record<string, Command> = {
 			const query = new URLSearchParams(projectIn(values));
 			if (values.list) query.set("list", values.list);
 			if (values.all) query.set("include_closed", "true");
-			const data = await api<{ project: string; lists: List[] }>(config, `/x/work-state?${query}`, { timeoutMs: TIMEOUT_MS });
-			return { data, text: data.lists.length === 0 ? `No ${values.all ? "" : "open "}lists in project ${data.project}.` : renderLists(data.lists).join("\n") };
+			const data = await api<{ project: string | null; lists: List[] }>(config, `/x/work-state?${query}`, { timeoutMs: TIMEOUT_MS });
+			return { data, text: data.lists.length === 0 ? `No ${values.all ? "" : "open "}lists in ${data.project === null ? "any project" : `project ${data.project}`}.` : renderLists(data.lists).join("\n") };
 		},
 	},
 	recall: {

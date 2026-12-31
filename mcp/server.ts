@@ -73,7 +73,7 @@ const TOOLS = [
 	},
 	{
 		name: "recap",
-		description: "What was done on each day, per project and session: times, number of prompts, first prompt and last reply of that day. Use it for a summary of a day or week.",
+		description: "What was done on each day, per project and session: times, number of prompts, first prompt, files changed and last reply of that day. Use it for a summary of a day or week.",
 		inputSchema: { type: "object", properties: {
 			project: { ...str, description: "Defaults to every project" }, machine: MACHINE_ARG, client: CLIENT_ARG,
 			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL,
@@ -97,7 +97,7 @@ const TOOLS = [
 	{
 		name: "work_state_read",
 		description: "Read to-do lists and working state for this project: open items per list, or one list; include_closed for done/dropped items.",
-		inputSchema: { type: "object", properties: { list: str, include_closed: { type: "boolean" }, project: str } },
+		inputSchema: { type: "object", properties: { list: str, include_closed: { type: "boolean" }, project: { ...str, description: "Defaults to the current project. * reads the lists of every project" } } },
 	},
 	{
 		name: "work_state_write",
