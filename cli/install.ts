@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { callsUs, cursorHooks, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
+import { piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
 
 const REPO = resolve(import.meta.dir, "..");
@@ -235,6 +236,12 @@ import { ExtraMemory as plugin } from ${JSON.stringify(join(REPO, "client", "ope
 export const ExtraMemory = (input) => plugin(input, { bun: ${JSON.stringify(BUN)} });
 `;
 
+/** Pi loads every file in that folder too. */
+const piLoader = () => `// Written by ${NAME} install. It loads the extension from your copy of the repository.
+import { extraMemory } from ${JSON.stringify(join(REPO, "client", "pi-extension.ts"))};
+export default (pi) => extraMemory(pi, { bun: ${JSON.stringify(BUN)} });
+`;
+
 interface Client {
 	label: string;
 	found: () => boolean;
@@ -310,6 +317,14 @@ export const CLIENTS: Record<string, Client> = {
 		hooks: kimiHooks,
 		install: async (dryRun) => [...await installTomlHooks(kimiHooks, dryRun),
 			...await editJson(join(kimiDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
+	},
+	pi: {
+		label: "Pi",
+		// Other programs have a command named pi.
+		found: () => existsSync(piDir()),
+		plugin: () => callsUs(piExtension()),
+		install: async (dryRun) => [...await editFile(piExtension(), dryRun, async (file) => ({ text: await readText(file), next: piLoader() })),
+			...await editJson(join(piDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
 	},
 	cursor: {
 		label: "Cursor",

@@ -2,7 +2,7 @@
 
 [![Documentation type: reference](https://img.shields.io/badge/docs-reference-0b5fa5)](https://diataxis.fr/reference/)
 
-`client/hook.ts` handles the hooks of seven AI tools. It always exits with code 0, so a memory outage never breaks a session.
+`client/hook.ts` handles the hooks of the AI tools. It always exits with code 0, so a memory outage never breaks a session.
 
 | Argument | Claude Code, Codex CLI, Copilot CLI, Qwen Code and Kimi Code | Gemini CLI | What it does | API timeout |
 |---|---|---|---|---|
@@ -55,6 +55,13 @@ opencode has no hooks like these. `install` writes `~/.config/opencode/plugins/e
 `client/opencode.ts` from your copy of the repository. The plugin calls `client/hook.ts` with `--client opencode`: at the
 first prompt of a session for `session-start`, at every prompt for `prompt`, and when opencode has finished its answer
 for `stop`. It waits at most 5 seconds for an answer.
+
+## Pi
+
+Pi has extensions instead of hooks. `install` writes `~/.pi/agent/extensions/extra-memory.js`, which loads
+`client/pi-extension.ts` from your copy of the repository. It calls `client/hook.ts` with `--client pi`: before the first
+prompt for `session-start`, before every prompt for `prompt`, and when Pi has finished for `stop`. It waits at most 5 seconds
+for an answer. What it adds stays in the session file, but not on your screen.
 
 ## Which words a prompt searches for
 

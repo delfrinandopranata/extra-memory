@@ -10,8 +10,11 @@
 | `client/copilot.ts` | Reads the session files of Copilot CLI |
 | `client/qwen.ts` | Reads the session files of Qwen Code |
 | `client/kimi.ts` | Reads the session files of Kimi Code |
+| `client/pi.ts` | Reads the session files of Pi |
 | `client/zed.ts` | Reads the threads of Zed |
 | `client/opencode.ts` | Plugin of opencode |
+| `client/pi-extension.ts` | Extension of Pi |
+| `client/plugin.ts` | What both of them share: calling `hook.ts` |
 | `cli/backups.ts` | Finds the newest backup, for `doctor` |
 | `cli/restore.ts` | Replaces a damaged database with a backup |
 | `cli/doctor.ts` | Checks the connection, the hooks and what waits, and repairs it |

@@ -2,8 +2,7 @@
  * Plugin of opencode. opencode loads this file into itself, so it uses nothing but Node and leaves all work to hook.ts.
  * `cli/main.ts install` writes a file in opencode's plugin folder that loads it. Never blocks or fails a session: every error is dropped.
  */
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { HOOK, runHook, type PluginOptions } from "./plugin";
 
 interface Part { id: string; type: string; text?: string; synthetic?: boolean; [key: string]: unknown }
 interface Message { info: { id: string; [key: string]: unknown }; parts: Part[] }
@@ -15,22 +14,7 @@ interface Input {
 		messages(o: { path: { id: string } }): Promise<{ data?: Message[] }>;
 	} };
 }
-interface Options { bun?: string; hook?: string }
-
-const HOOK = fileURLToPath(new URL("./hook.ts", import.meta.url));
-const TIMEOUT_MS = 5000;
-
-/** What the hook prints, or "" when it fails or is slow. */
-const run = (bun: string, hook: string, mode: string, input: object) => new Promise<string>((resolve) => {
-	const child = spawn(bun, [hook, mode, "--client", "opencode"], { stdio: ["pipe", "pipe", "ignore"], timeout: TIMEOUT_MS });
-	let out = "";
-	child.stdout.setEncoding("utf8").on("data", (part: string) => { out += part; });
-	child.stdin.on("error", () => {});
-	child.on("error", () => resolve("")).on("close", (code) => resolve(code === 0 ? out.trim() : ""));
-	child.stdin.end(JSON.stringify(input));
-});
-
-export const ExtraMemory = async ({ client, directory }: Input, { bun = "bun", hook = HOOK }: Options = {}) => {
+export const ExtraMemory = async ({ client, directory }: Input, { bun = "bun", hook = HOOK }: PluginOptions = {}) => {
 	const started = new Set<string>();
 	/** Per session, how many messages are stored. A new process sends a session once from its start: the memory drops what it has. */
 	const stored = new Map<string, number>();
@@ -44,7 +28,7 @@ export const ExtraMemory = async ({ client, directory }: Input, { bun = "bun", h
 				// Undoing a prompt makes the list shorter.
 				const from = Math.min(stored.get(id) ?? 0, messages.length);
 				if (from === messages.length) return;
-				const done = await run(bun, hook, "stop", { session_id: id, parent_id: session?.parentID, cwd: session?.directory ?? directory, messages: messages.slice(from) });
+				const done = await runHook(bun, hook, "opencode", "stop", { session_id: id, parent_id: session?.parentID, cwd: session?.directory ?? directory, messages: messages.slice(from) });
 				if (done) stored.set(id, messages.length);
 			} catch { /* memory must never break a session */ }
 		},
@@ -52,7 +36,7 @@ export const ExtraMemory = async ({ client, directory }: Input, { bun = "bun", h
 			try {
 				const prompt = parts.filter((p) => p.type === "text" && !p.synthetic).map((p) => p.text).join("\n");
 				const input = { session_id: sessionID, cwd: directory, prompt };
-				const found = await Promise.all([started.delete(sessionID) ? run(bun, hook, "session-start", input) : "", run(bun, hook, "prompt", input)]);
+				const found = await Promise.all([started.delete(sessionID) ? runHook(bun, hook, "opencode", "session-start", input) : "", runHook(bun, hook, "opencode", "prompt", input)]);
 				const text = found.filter(Boolean).join("\n\n");
 				// Ids of opencode sort by time. One made from the prompt's own id comes right after it.
 				const last = parts.at(-1);

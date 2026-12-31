@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.55.0
+
+### Added
+
+- [Pi](docs/reference/supported-tools.md) is supported: `extra-memory install pi` adds an extension and the MCP server. Its
+  sessions, with their tool calls, are stored, its prompts get past work, and `extra-memory resume` opens a session again.
+
 ## 2.54.0
 
 ### Added
