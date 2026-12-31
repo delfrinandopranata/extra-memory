@@ -38,6 +38,9 @@ match. `"a phrase"` and `OR` work too, and `'deploy*'` finds every word that beg
 matches, the answer names a wider search that does, with longer or fewer words, if there is one. To leave a word
 out, put `--` first: `search -- tunnel -docker`.
 
+`search --exact 'retry(3, {'` finds the text as it stands, with its punctuation and capitals: for code, error messages and ids. It
+reads the texts themselves, so it is slower in a large memory.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Search this project, or every project with `'*'` |
@@ -46,6 +49,7 @@ out, put `--` first: `search -- tunnel -docker`.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
 | `--since <time>`, `--until <time>` | `today` or `yesterday`, from midnight on this machine, a time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
+| `--exact` | Find the words as one text, with its punctuation and capitals |
 | `--relevance` | Best match first, not newest first |
 | `-n`, `--limit <n>` | 1 to 50 results, default 20 |
 

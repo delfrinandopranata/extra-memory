@@ -343,6 +343,31 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 	return rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) }));
 }
 
+interface Filter { limit: number; session: string | null; project: string | null; machine: string | null; client: string | null; kind: string | null; since: string | null; until: string | null }
+
+/** Finds a text as it stands, with its punctuation and capitals, which the index does not hold. The input of a tool is JSON, so there the text is also looked for as JSON writes it. */
+async function searchExact(sql: Db, wanted: string, f: Filter) {
+	const forms = [...new Set([wanted, JSON.stringify(wanted).slice(1, -1)])], [plain, escaped = plain] = forms;
+	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, text, project, machine, account, client FROM (
+			SELECT * FROM xm.events
+			WHERE (${f.session}::text IS NULL OR session_id = ${f.session})
+			  AND (${f.project}::text IS NULL OR project = ${f.project})
+			  AND (${f.since}::timestamptz IS NULL OR ts >= ${f.since}::timestamptz)
+			  AND (${f.until}::timestamptz IS NULL OR ts < ${f.until}::timestamptz)
+			ORDER BY ts DESC LIMIT ${newest}::bigint) e
+		WHERE (strpos(text, ${plain}) > 0 OR (kind = 'tool' AND ${escaped}::text <> ${plain}::text AND strpos(text, ${escaped}) > 0))
+		  AND (${f.machine}::text IS NULL OR machine = ${f.machine})
+		  AND (${f.client}::text IS NULL OR lower(client) = lower(${f.client}))
+		  AND (${f.kind}::text IS NULL OR kind = ${f.kind})
+		ORDER BY ts DESC LIMIT ${f.limit}`;
+	const newest = await match(5000);
+	const rows = newest.length === f.limit ? newest : await match(null);
+	return rows.map((r: { text: string }) => {
+		const at = Math.max(0, ...forms.map((form) => r.text.indexOf(form))), start = r.text.length <= SNIPPET || at < SNIPPET / 2 ? 0 : at - 80;
+		return { ...r, text: `${start > 0 ? "…" : ""}${r.text.slice(start, start + SNIPPET).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "")}` };
+	});
+}
+
 async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	// The database fails on a query of many thousand words, such as a pasted file.
 	const query = optional(body.query, "query")?.slice(0, MAX_QUERY).trimEnd();
@@ -360,6 +385,11 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const until = parseTime(body.until, "until");
 	const sort = optional(body.sort, "sort") ?? "recent";
 	if (sort !== "recent" && sort !== "relevance") throw new BadRequest("sort must be recent or relevance");
+	if (body.exact !== undefined && typeof body.exact !== "boolean") throw new BadRequest("exact must be true or false");
+	if (body.exact === true) {
+		if (sort === "relevance") throw new BadRequest("an exact search is always newest first");
+		return json(200, { project, session, exact: true, results: await searchExact(sql, query, { limit, session, project, machine, client, kind, since, until }) });
+	}
 	const web = toWebQuery(query);
 	const unspaced = unspacedQuery(query);
 	if (unspaced) return json(200, { project, session, results: await searchUnspaced(sql, query, unspaced, { limit, session, project, machine, client, kind, since, until, relevance: sort === "relevance" }) });

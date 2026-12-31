@@ -53,6 +53,7 @@ const OPTIONS = {
 	until: { type: "string" },
 	before: { type: "string" },
 	relevance: { type: "boolean" },
+	exact: { type: "boolean" },
 	changed: { type: "boolean" },
 	markdown: { type: "boolean" },
 	offset: { type: "string" },
@@ -145,17 +146,20 @@ export const COMMANDS: Record<string, Command> = {
 	search: {
 		summary: "Search past prompts, replies and tool calls, newest first",
 		usage: "search <words...>",
-		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search 'deploy*' --kind prompt --client codex", "search timeout --session 0b9c2f6e", "search -- tunnel -docker   (leaves out docker)"],
-		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", ...RANGE_FLAGS, relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
+		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search 'deploy*' --kind prompt --client codex", "search timeout --session 0b9c2f6e", "search --exact 'retry(3, {'", "search -- tunnel -docker   (leaves out docker)"],
+		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", ...RANGE_FLAGS, exact: "Find the words as one text, with its punctuation and capitals", relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
 		args: [1, Infinity],
 		async run(config, args, values) {
 			const limit = limitOf(values, 20, 50), { session } = values;
 			if (session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
-			const data = await api<{ project?: string | null; session?: string | null; results: Hit[]; try?: string }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
+			if (values.exact && values.relevance) throw new UsageError("an exact search is always newest first, so --relevance does not apply");
+			const data = await api<{ project?: string | null; session?: string | null; exact?: boolean; results: Hit[]; try?: string }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
 				body: { query: args.join(" "), session, ...(session === undefined ? projectFilter(values) : {}), kind: kindOf(values), limit,
-					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined } });
+					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined, exact: values.exact } });
 			// A memory from before 2.40.0 passes over the session, and searches every project.
 			if (session !== undefined && !data.session) throw new OldMemoryError();
+			// One from before 2.60.0 looks for the words apart.
+			if (values.exact && !data.exact) throw new OldMemoryError();
 			const text = data.results.length === 0
 				? session !== undefined ? `No matches in session ${data.session}.` : `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
 				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");

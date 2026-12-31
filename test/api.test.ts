@@ -199,6 +199,23 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call(`/x/files?session=files-one-${run}&project=${mine}`)).status).toBe(400);
 	});
 
+	test("an exact search finds a text with its punctuation and capitals, also in the input of a tool", async () => {
+		const mine = `${project}-exact`;
+		const texts: [string, object][] = [["call retry(3, { wait: 1 }) here", {}], ["call Retry 3 wait 1", {}], [JSON.stringify({ new_string: 'say("hi");\nretry(3, {' }), { kind: "tool", tool: "Edit" }], [`${"long ".repeat(200)}retry(3, { end`, { kind: "reply" }]];
+		await call("/x/ingest", { events: texts.map(([text, more], n) => event(8700 + n, { project: mine, text, ...more })) });
+		const search = async (query: string, more = {}) => (await call("/x/search", { query, project: mine, exact: true, ...more })).body;
+		const all = await search("retry(3, {");
+		expect(all).toMatchObject({ exact: true, project: mine });
+		expect(all.results.map((r: any) => r.uuid)).toEqual([3, 2, 0].map((n) => `${run}-${8700 + n}`));
+		expect(all.results[0].text).toMatch(/^…long .*retry\(3, \{ end$/);
+		expect((await search('say("hi");\nretry')).results).toHaveLength(1);
+		expect((await search("retry(3, {", { kind: "reply" })).results).toHaveLength(1);
+		expect((await search("RETRY(3")).results).toEqual([]);
+		expect((await search("100%_")).results).toEqual([]);
+		expect((await call("/x/search", { query: "a", exact: true, sort: "relevance" })).status).toBe(400);
+		expect((await call("/x/search", { query: "a", exact: "yes" })).status).toBe(400);
+	});
+
 	test("related finds the sessions that changed the same files, a rare one first", async () => {
 		const mine = `${project}-related`, of = (session: string) => `rel-${session}-${run}`;
 		const calls: [string, string, string?][] = [["a", "main.ts"], ["a", "rare.ts"], ["a", "own.ts"], ["b", "rare.ts"], ["c", "main.ts"], ["d", "main.ts"], ["d", "main.ts"], ["e", "other.ts"], ["f", "main.ts", "elsewhere"], ["g", "lonely.ts"]];
