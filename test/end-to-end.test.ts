@@ -40,6 +40,8 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		delete env.CLINE_SESSION_DATA_DIR;
 		delete env.CODEBUDDY_CONFIG_DIR;
 		delete env.FACTORY_HOME_OVERRIDE;
+		delete env.CRUSH_GLOBAL_CONFIG;
+		delete env.CRUSH_GLOBAL_DATA;
 		delete env.QWEN_HOME;
 		delete env.KIMI_CODE_HOME;
 		delete env.VIBE_HOME;

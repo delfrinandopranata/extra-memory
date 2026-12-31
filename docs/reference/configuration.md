@@ -47,6 +47,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `COPILOT_HOME` | Where Copilot CLI keeps its hooks and sessions. Default `~/.copilot` |
 | `CLINE_DIR`, `CLINE_DATA_DIR`, `CLINE_SESSION_DATA_DIR`, `CLINE_MCP_SETTINGS_PATH` | Where Cline keeps its plugins, and its data, sessions and MCP servers when those are elsewhere. Default `~/.cline` |
 | `CODEBUDDY_CONFIG_DIR` | Where CodeBuddy Code keeps its settings and sessions. Default `~/.codebuddy` |
+| `CRUSH_GLOBAL_CONFIG`, `CRUSH_GLOBAL_DATA` | Where Crush keeps its settings, and its list of projects. Default `~/.config/crush` and `~/.local/share/crush` |
 | `FACTORY_HOME_OVERRIDE` | The folder that holds the `.factory` folder of Factory's droid, with its settings and sessions. Default: your home folder |
 | `QWEN_HOME`, `QWEN_RUNTIME_DIR` | Where Qwen Code keeps its settings, and its sessions when that is another folder. Default `~/.qwen` |
 | `KIMI_CODE_HOME` | Where Kimi Code keeps its settings and sessions. Default `~/.kimi-code` |

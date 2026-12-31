@@ -121,7 +121,7 @@ const TOOLS = [
 ];
 
 /** Tools whose sessions are stored by hooks or from their session files. Others store with `remember`. */
-const CAPTURED = /^(claude-code|codex|gemini|github-copilot|copilot|zed)/i;
+const CAPTURED = /^(claude-code|codex|crush|gemini|github-copilot|copilot|zed)/i;
 const isCaptured = (client: string) => CAPTURED.test(client) || (/^opencode/i.test(client) && callsUs(opencodePlugin())) || (/^cursor/i.test(client) && callsUs(cursorHooks()));
 /** Set by `initialize`: a stdio server has one client for its whole life. */
 let clientName: string | null = null;
