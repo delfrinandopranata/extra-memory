@@ -1,7 +1,7 @@
 /** Which past sessions changed a file, or named it in a tool call. */
 
 /** Tool calls that write a file, by the names that the supported AI tools give them. */
-export const EDIT_TOOLS = ["apply_patch", "create", "create_file", "delete_file", "edit", "edit_file", "multiedit", "notebookedit", "patch", "replace",
+export const EDIT_TOOLS = ["apply_patch", "create", "create_file", "delete_file", "edit", "edit_file", "editor", "multiedit", "notebookedit", "patch", "replace",
 	"search_replace", "str_replace", "str_replace_editor", "strreplace", "write", "write_file"];
 
 /** A path as it is compared: forward slashes, no "./" in front, no slash at the end. */

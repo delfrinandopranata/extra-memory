@@ -1,6 +1,6 @@
 /**
  * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions), Copilot CLI
- * (~/.copilot/session-state), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * (~/.copilot/session-state), Cline (~/.cline/data/sessions), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
  * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
  *
  * Usage: bun client/ingest.ts --help
@@ -10,6 +10,7 @@ import { readdir, rename, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
+import { clineEvents, clineFiles, isClineFile, isClineSubagent } from "./cline";
 import { codexEvents, codexMeta, codexSessions, isCodexFile } from "./codex";
 import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./common";
 import { copilotEvents, copilotMeta, copilotSessions, isCopilotFile } from "./copilot";
@@ -178,6 +179,20 @@ export async function ingestVibe(config: ClientConfig, dir: string, state: State
 	return sent;
 }
 
+/** Cline saves the end of an answer only after its plugins ran. */
+const CLINE_SAVES_MS = 1500;
+
+/** Sends what is new in one messages file of Cline. The state keeps the newest message that is stored and the time of the file. */
+export async function ingestCline(config: ClientConfig, path: string, state: State, own = false, wait = own && !isClineSubagent(path) ? CLINE_SAVES_MS : 0): Promise<number> {
+	await Bun.sleep(wait);
+	const { mtimeMs } = await stat(path);
+	if (state[path]?.size === mtimeMs) return 0;
+	const { events, newest } = await clineEvents(path, (state[path]?.offset ?? 0) - OVERLAP_MS);
+	const sent = await sendEvents(config, events, own);
+	state[path] = { offset: Math.max(newest, state[path]?.offset ?? 0), size: mtimeMs };
+	return sent;
+}
+
 /** Sends what is new in the sessions of one agent of OpenClaw. The state keeps the newest message that is stored. */
 export async function ingestOpenclaw(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
 	const before = state[file]?.offset ?? 0;
@@ -226,7 +241,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Qwen Code, Kimi Code, Pi, Mistral Vibe, OpenClaw and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, Qwen Code, Kimi Code, Pi, Mistral Vibe, OpenClaw and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -253,7 +268,7 @@ export function parseIngestArgs(argv: string[]): IngestArgs {
 		help: { type: "boolean", short: "h", default: false } } });
 	const days = values["since-days"] === undefined ? null : Number(values["since-days"]);
 	if (days !== null && !(days > 0)) throw new Error("--since-days needs a number of days above 0");
-	const wrong = files.find((f) => !f.endsWith(".jsonl") && !isVibeSession(f) && !isOpenclawFile(f));
+	const wrong = files.find((f) => !f.endsWith(".jsonl") && !isVibeSession(f) && !isOpenclawFile(f) && !isClineFile(f));
 	if (wrong !== undefined) throw new Error(`not a transcript (.jsonl): ${wrong}`);
 	if (!values.help && files.length === 0 && !values.all && !values.recent && !values.outbox && days === null) throw new Error("nothing to ingest: give files, --since-days, --recent, --outbox or --all");
 	return { files, own: values.own, all: values.all, recent: values.recent, days, account: values.account ?? null, outbox: values.outbox, help: values.help };
@@ -275,6 +290,7 @@ async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): A
 	for (const path of files) yield { path, own };
 	if (sinceMs === null) return;
 	for (const path of openclawFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
+	for await (const path of clineFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for await (const path of vibeSessions(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for (const dir of [PROJECTS, codexSessions(), copilotSessions(), qwenSessions(), kimiSessions(), piSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
 }
@@ -306,7 +322,7 @@ if (import.meta.main) {
 	}
 	for await (const { path, own } of targetsOf(args, sinceMs)) {
 		try {
-			total += isVibeSession(path) ? await ingestVibe(config, path, state, own) : isOpenclawFile(path) ? await ingestOpenclaw(config, path, state, own) : await ingestFile(config, path, state, own, own ? account : null);
+			total += isVibeSession(path) ? await ingestVibe(config, path, state, own) : isClineFile(path) ? await ingestCline(config, path, state, own) : isOpenclawFile(path) ? await ingestOpenclaw(config, path, state, own) : await ingestFile(config, path, state, own, own ? account : null);
 			count++;
 			if (count % 200 === 0) { await saveState(state); console.log(`${count} files, ${total} events`); }
 		} catch (error) {

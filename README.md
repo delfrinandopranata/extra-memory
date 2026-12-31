@@ -32,6 +32,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | opencode | Yes | Yes | Yes, with tool calls |
 | Kilo Code | Yes | Yes | Yes, with tool calls |
 | Gemini CLI | Yes | Yes | Yes, with tool calls |
+| Cline | Yes | Yes | Yes, with tool calls |
 | Qwen Code | Yes | Yes | Yes, with tool calls |
 | Kimi Code | Yes | Yes | Yes, with tool calls |
 | Mistral Vibe | Yes | Yes | Yes, with tool calls |

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { clineDir, clineMcp, clinePlugin } from "../client/cline";
 import { callsUs, cursorHooks, kiloDir, kiloPlugin, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
@@ -243,6 +244,12 @@ import { ExtraMemory as plugin } from ${JSON.stringify(join(REPO, "client", "ope
 export const ExtraMemory = (input) => plugin(input, { bun: ${JSON.stringify(BUN)}${name === "opencode" ? "" : `, name: ${JSON.stringify(name)}`} });
 `;
 
+/** So does Cline. */
+const clineLoader = () => `// Written by ${NAME} install. It loads the plugin from your copy of the repository.
+import { clinePlugin } from ${JSON.stringify(join(REPO, "client", "cline-plugin.ts"))};
+export default clinePlugin({ bun: ${JSON.stringify(BUN)}, hook: ${JSON.stringify(join(REPO, "client", "hook.ts"))} });
+`;
+
 /** Pi loads every file in that folder too. */
 const piLoader = () => `// Written by ${NAME} install. It loads the extension from your copy of the repository.
 import { extraMemory } from ${JSON.stringify(join(REPO, "client", "pi-extension.ts"))};
@@ -364,6 +371,13 @@ export const CLIENTS: Record<string, Client> = {
 		plugin: () => callsUs(piExtension()),
 		install: async (dryRun) => [...await editFile(piExtension(), dryRun, async (file) => ({ text: await readText(file), next: piLoader() })),
 			...await editJson(join(piDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
+	},
+	cline: {
+		label: "Cline",
+		found: () => has("cline") || existsSync(clineDir()),
+		plugin: () => callsUs(clinePlugin()),
+		install: async (dryRun) => [...await editFile(clinePlugin(), dryRun, async (file) => ({ text: await readText(file), next: clineLoader() })),
+			...await editJson(clineMcp(), dryRun, (s) => withServer(s, "mcpServers", { transport: { type: "stdio", ...STDIO } }))],
 	},
 	openclaw: {
 		label: "OpenClaw",
