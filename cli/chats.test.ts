@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
-import { readChats } from "./chats";
+import { isChatExport, readChats } from "./chats";
 import { importFrom } from "./files";
 
 let dir: string;
@@ -61,6 +61,52 @@ test("a Claude chat gives prompts, replies and tool calls, without thinking", as
 		["claude-ai:talk-1:a", "prompt", "Name a tea", "ideas"], ["claude-ai:talk-1:b:0", "tool", '{"q":"tea"}', "ideas"],
 		["claude-ai:talk-1:b", "reply", "Assam", "ideas"], ["claude-ai:talk-1:c", "prompt", "Another", "ideas"]]);
 });
+test("a DeepSeek chat gives its newest version, without thinking and searches", async () => {
+	const file = join(dir, "deepseek.json"), at = (n: number) => `2026-03-01T10:0${n}:00.000000+08:00`;
+	const node = (id: string, parent: string, n: number, ...fragments: [string, unknown][]) => ({ id, parent, children: [], message: { inserted_at: at(n), fragments: fragments.map(([type, content]) => ({ type, content })) } });
+	await Bun.write(file, JSON.stringify([{ id: "d-1", title: "Tea", inserted_at: at(0), updated_at: at(9), mapping: {
+		root: { id: "root", parent: null, children: ["1", "3"], message: null },
+		1: node("1", "root", 1, ["REQUEST", "old question"]), 2: node("2", "1", 2, ["RESPONSE", "old answer"]),
+		3: node("3", "root", 3, ["REQUEST", "Which tea?"]), 4: node("4", "3", 4, ["THINK", "hm"], ["SEARCH", null], ["RESPONSE", "Assam."]) } }]));
+	expect(await read(file)).toMatchObject([
+		{ uuid: "deepseek:d-1:3:0", session_id: "d-1", ts: "2026-03-01T02:03:00.000Z", kind: "prompt", text: "Which tea?", project: "deepseek", client: "deepseek" },
+		{ uuid: "deepseek:d-1:4", kind: "reply", text: "Assam." }]);
+});
+test("a Grok chat gives its newest version, and all of it where nothing is linked", async () => {
+	const folder = join(dir, "grok"), file = join(folder, "ttl/30d/export_data/u/prod-grok-backend.json");
+	const said = (_id: string, parent_response_id: string | undefined, sender: string, message: string, ms: number) => ({ response: { _id, parent_response_id, sender, message, create_time: { $date: { $numberLong: String(1_767_225_600_000 + ms) } } } });
+	const chat = (id: string, responses: object[]) => ({ conversation: { id, title: "t", create_time: "2026-01-01T00:00:00Z" }, responses });
+	await Bun.write(file, JSON.stringify({ conversations: [
+		chat("g-1", [said("a", undefined, "human", "How far is Mars?", 1), said("b", "a", "ASSISTANT", "old", 2), said("c", "a", "grok-3", 'Far.<grok:render card_id="1"><argument>x</argument></grok:render>', 3)]),
+		chat("g-2", [said("d", undefined, "human", "one", 1), said("e", undefined, "assistant", "two", 2)])], projects: [] }));
+	const events = await read(folder);
+	expect(events.map((e) => [e.uuid, e.kind, e.text])).toEqual([["grok:g-1:a", "prompt", "How far is Mars?"], ["grok:g-1:c", "reply", "Far."], ["grok:g-2:d", "prompt", "one"], ["grok:g-2:e", "reply", "two"]]);
+	expect(events[1]).toMatchObject({ ts: "2026-01-01T00:00:00.003Z", client: "grok" });
+	expect(await isChatExport(file)).toBe(true);
+	await Bun.write(join(dir, "memory.jsonl"), '{"format":"extra-memory"}\n');
+	expect(await isChatExport(join(dir, "memory.jsonl"))).toBe(false);
+});
+test("Google Takeout gives the prompts of the Gemini app with their answers, by chat where it links to one", async () => {
+	const record = (title: string, time: string, html?: string, more = {}) => ({ header: "Gemini Apps", title, time, products: ["Gemini Apps"], ...(html ? { safeHtmlItem: [{ html }] } : {}), ...more });
+	const link = { details: [{ name: "Chat", url: "https://gemini.google.com/app/abc123" }] };
+	const gemini = [
+		record("Prompted And in winter?", "2026-04-01T10:05:00.000Z", "<p>Less.</p>", link),
+		record("Prompted Water a cactus?", "2026-04-01T10:00:00.000Z", "<p>Yes, <b>rarely</b>:</p><ul><li>5 &lt; 10&nbsp;ml</li><li>it&#39;s &amp;lt;</li></ul>", link),
+		record("Eingegebener Prompt: Wie spät ist es?", "2026-03-01T10:00:00.000Z"),
+		record("Cleared a chat", "2026-03-01T09:00:00.000Z")];
+	const file = join(dir, "takeout.zip"), path = "Takeout/My Activity";
+	const pack = (records: object[]) => zip([[`${path}/YouTube/MyActivity.html`, "<p>", true], [`${path}/Search/MyActivity.json`, JSON.stringify([{ header: "Search", title: "Searched for tea", time: "2026-04-01T10:00:00Z", products: ["Search"] }]), true], [`${path}/Gemini Apps/MyActivity.json`, JSON.stringify(records), true]]);
+	await Bun.write(file, pack(gemini));
+	const events = await read(file);
+	expect(events.map((e) => [e.session_id, e.kind, e.text])).toEqual([
+		["abc123", "prompt", "Water a cactus?"], ["abc123", "reply", "Yes, rarely:\n- 5 < 10 ml\n- it's &lt;"], ["abc123", "prompt", "And in winter?"], ["abc123", "reply", "Less."],
+		[`gemini-${Date.parse("2026-03-01T10:00:00Z")}`, "prompt", "Wie spät ist es?"]]);
+	expect(events[0]).toMatchObject({ ts: "2026-04-01T10:00:00.000Z", project: "gemini-app", client: "gemini-app" });
+	expect(events[1].ts).toBe("2026-04-01T10:00:00.001Z"); // after its prompt
+	// An export from before Takeout linked to the chats gives the same ids.
+	await Bun.write(file, pack(gemini.map(({ details, ...r }: any) => r)));
+	expect((await read(file)).map((e) => e.uuid).sort()).toEqual(events.map((e) => e.uuid).sort());
+});
 test("a zip file and an unpacked folder give the same, also when the chats are in several files", async () => {
 	const [a, b] = [JSON.stringify(CHATGPT), JSON.stringify([{ ...CHATGPT[0], conversation_id: "chat-2" }])], folder = join(dir, "unpacked");
 	await mkdir(folder);
@@ -73,7 +119,7 @@ test("a zip file and an unpacked folder give the same, also when the chats are i
 });
 test("a file that is not such an export says what is wrong", async () => {
 	const file = join(dir, "wrong");
-	for (const [content, message] of [["[{}]", "not from ChatGPT or Claude"], ["[1", "not valid JSON"], [zip([["user.json", "{}", true]]), "holds no conversations.json"], ["PK\x03\x04 cut", "not complete"]] as const) {
+	for (const [content, message] of [["[{}]", "not from ChatGPT, Claude"], ["[1", "not valid JSON"], [zip([["user.json", "{}", true]]), "holds no chats of ChatGPT"], [zip([["Takeout/My Activity/Gemini Apps/MyActivity.html", "<p>", true]]), "choose JSON"], ["PK\x03\x04 cut", "not complete"]] as const) {
 		await Bun.write(file, content);
 		await expect(read(file)).rejects.toThrow(message);
 	}

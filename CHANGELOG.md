@@ -6,6 +6,17 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.53.0
+
+### Added
+
+- `extra-memory import` also reads your [chats of the Gemini app, Grok and DeepSeek](docs/how-to/add-chatgpt-and-claude-chats.md),
+  from the zip file that Google Takeout, xAI or DeepSeek gives you.
+
+### Fixed
+
+- `import` took an export of DeepSeek for one of ChatGPT, and found nothing in it.
+
 ## 2.52.0
 
 ### Added

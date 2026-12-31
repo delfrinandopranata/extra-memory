@@ -17,7 +17,7 @@ Lessons to follow from start to end.
 Steps for one job, for someone who already runs extra-memory.
 
 - [Connect an AI tool](how-to/connect-an-ai-tool.md)
-- [Add your ChatGPT and Claude chats](how-to/add-chatgpt-and-claude-chats.md)
+- [Add your chats of ChatGPT, Claude, Gemini, Grok and DeepSeek](how-to/add-chatgpt-and-claude-chats.md)
 - [Connect a Linux box](how-to/connect-a-box.md)
 - [Say which folders hold your projects](how-to/name-project-folders.md)
 - [Add another Claude account](how-to/add-an-account.md)
