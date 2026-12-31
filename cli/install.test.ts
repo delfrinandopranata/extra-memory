@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmod, lstat, mkdtemp, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addToCommented, shellPath, withHooks, withTomlHooks, withYamlServer } from "./install";
+import { type Settings, addToCommented, shellPath, withHooks, withTomlHooks, withYamlServer } from "./install";
 
 const SET = { hooks: { SessionStart: "session-start", UserPromptSubmit: "prompt", Stop: "stop" }, timeout: 5 } as const;
 const command = (event: string, s: any) => s.hooks[event].flatMap((g: any) => g.hooks.map((h: any) => h.command));
@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const run = async (args: string[], env: Record<string, string> = {}) => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -77,6 +77,8 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".codebuddy/settings.json"), '{"model":"m"}');
 	await Bun.write(file(".factory/settings.json"), '{"model":"m"}');
 	await Bun.write(file(".config/crush/crush.json"), '{"options":{"debug":true},"hooks":{"PreToolUse":[{"command":"./x.sh"}]}}');
+	await Bun.write(file(".openhands/hooks.json"), '{"pre_tool_use":[{"matcher":"terminal","hooks":[{"command":"./x.sh"}]}]}');
+	await Bun.write(file(".openhands/mcp.json"), '{"mcpServers":{"extra-memory":{"command":"old","env":{"XM_URL":"u"}}}}');
 	await Bun.write(file(".config/goose/config.yaml"), "GOOSE_MODEL: m # mine\nextensions:\n  developer:\n    enabled: true\n");
 	await Bun.write(file(".cursor/keep"), "");
 	await Bun.write(file(".config/opencode/keep"), "");
@@ -135,6 +137,8 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((await file(".factory/mcp.json").json()).mcpServers["extra-memory"]).toMatchObject({ type: "stdio", command: process.execPath });
 	expect(await file(".config/crush/crush.json").json()).toMatchObject({ options: { debug: true }, mcp: { "extra-memory": { type: "stdio", command: process.execPath } },
 		hooks: { PreToolUse: [{ command: "./x.sh" }], TurnEnd: [{ timeout: 5, command: expect.stringContaining("stop --client crush") }] } });
+	expect(await file(".openhands/hooks.json").json()).toMatchObject({ pre_tool_use: [{ matcher: "terminal" }], UserPromptSubmit: [{ hooks: [{ timeout: 5, command: expect.stringContaining("prompt --client openhands") }] }], Stop: [{}] });
+	expect((await file(".openhands/mcp.json").json()).mcpServers["extra-memory"]).toMatchObject({ command: process.execPath, env: { XM_URL: "u", XM_CLIENT: "openhands" } });
 	const goose = await file(".config/goose/config.yaml").text();
 	expect(goose).toStartWith("GOOSE_MODEL: m # mine\nextensions:\n");
 	expect((Bun.YAML.parse(goose) as any).extensions).toMatchObject({ developer: { enabled: true }, "extra-memory": { enabled: true, type: "stdio", cmd: process.execPath } });
@@ -194,6 +198,17 @@ test("Cursor's hooks have no groups, are added once, and leave others alone", ()
 	first.hooks!.beforeSubmitPrompt.push({ ...first.hooks!.beforeSubmitPrompt[1] });
 	const moved = withHooks(first, set, "/b/bun", "/moved/extra-memory", "/home/u").settings;
 	expect(moved.hooks!.beforeSubmitPrompt).toEqual([{ command: "./mine.sh" }, { command: '"/b/bun" "/moved/extra-memory/client/hook.ts" stop --client cursor', timeout: 5 }]);
+});
+test("OpenHands' hooks keep the form that the file has", () => {
+	const set = { hooks: { UserPromptSubmit: "prompt" as const, Stop: "stop" as const }, client: "openhands" as const, timeout: 5, bare: true };
+	const put = (settings: Settings) => withHooks(settings, set, "/b/bun", "/r/extra-memory", "/home/u");
+	const mine = { hooks: [{ command: "./mine.sh" }] };
+	expect(Object.keys(put({}).settings)).toEqual(["hooks"]);
+	expect(put({ hooks: { Stop: [mine] } }).settings).toMatchObject({ hooks: { Stop: [mine, {}], UserPromptSubmit: [{}] } });
+	const bare = put({ stop: [mine] }).settings;
+	expect(bare).toMatchObject({ stop: [mine, {}], UserPromptSubmit: [{}] });
+	expect(Object.keys(bare)).toEqual(["stop", "UserPromptSubmit"]);
+	expect(put(bare)).toEqual({ settings: bare, changed: [] });
 });
 test("Codex without its command is connected through config.toml", async () => {
 	const home = join(dir, "codex-app");

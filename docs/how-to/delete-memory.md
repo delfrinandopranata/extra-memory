@@ -29,7 +29,8 @@ Use this when a session holds something that should not be kept, such as a paste
    sessions in a database for each agent: delete the session in its Control UI. Crush keeps its sessions in `.crush/crush.db` in
    each project: delete the session with `crush session delete <session-id>`. goose keeps its sessions in
    one database too: delete the session with `goose session remove --session-id <session-id>`, without the last 9 characters
-   of the id, such as `20261231_1`.
+   of the id, such as `20261231_1`. The OpenHands CLI keeps each session in a folder of `~/.openhands/conversations`, named by
+   the id without its dashes: delete that folder.
 
 4. A folder that you made with `export --markdown` still holds the session as a file. Delete that file too.
 5. Backups still hold the session until 7 newer ones exist, or the number in `XM_BACKUP_KEEP`. Delete the older files, and files you exported yourself, in

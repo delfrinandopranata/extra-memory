@@ -5,6 +5,7 @@ import { codebuddyDir } from "../client/codebuddy";
 import { callsUs, cursorHooks, kiloPlugin, opencodePlugin } from "../client/common";
 import { gooseHooks } from "../client/goose";
 import { openclawLinked } from "../client/openclaw";
+import { openhandsHooks } from "../client/openhands";
 import { piExtension } from "../client/pi";
 
 const always = () => true;
@@ -23,6 +24,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "kimi", says: /^kimi/i, stored: always },
 	{ name: "openclaw", says: /^openclaw/i, stored: openclawLinked },
 	{ name: "opencode", says: /^opencode/i, stored: () => callsUs(opencodePlugin()) },
+	{ name: "openhands", says: /^openhands/i, stored: () => callsUs(openhandsHooks()) },
 	{ name: "pi", says: /^pi$/i, stored: () => callsUs(piExtension()) },
 	{ name: "qwen", says: /^qwen/i, stored: always },
 	{ name: "vibe", says: /^mistral(ai)?-vibe/i, stored: always },
@@ -32,6 +34,8 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 export function toolOf(client: string): { name: string; stored: boolean } {
 	// CodeBuddy Code gives the name under which the server is registered, so ours, instead of its own.
 	if (client === "extra-memory" && callsUs(join(codebuddyDir(), "settings.json"))) return { name: "codebuddy", stored: true };
+	// OpenHands gives the name of the library that it uses, so its settings name it to us.
+	if (/^(fastmcp|mcp)$/i.test(client) && process.env.XM_CLIENT) client = process.env.XM_CLIENT;
 	const tool = TOOLS.find(({ says }) => says.test(client));
 	return tool ? { name: tool.name, stored: tool.stored() } : { name: client, stored: false };
 }

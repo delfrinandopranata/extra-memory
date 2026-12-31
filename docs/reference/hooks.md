@@ -78,6 +78,13 @@ Crush calls `stop` in its `TurnEnd` hook, with `--client crush`. No hook of Crus
 goose calls `stop` in its `Stop` and `SessionEnd` hooks, with `--client goose`. No hook of goose can add text to a prompt, so
 `session-start` and `prompt` are not used. The hooks are in a plugin of our own, `~/.agents/plugins/extra-memory/`.
 
+## OpenHands CLI
+
+The OpenHands CLI calls `prompt` in its `UserPromptSubmit` hook and `stop` in its `Stop` hook, with `--client openhands`. What a
+`SessionStart` hook says does not reach its model, so `prompt` also gives the project's recent work at the first prompt of a
+conversation. The hooks are in `~/.openhands/hooks.json`. OpenHands reads its events there with or without `"hooks"` around them,
+and `install` keeps the form that the file has.
+
 ## opencode and Kilo Code
 
 opencode has no hooks like these. `install` writes `~/.config/opencode/plugins/extra-memory.js`, which loads the plugin

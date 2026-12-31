@@ -49,6 +49,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `CODEBUDDY_CONFIG_DIR` | Where CodeBuddy Code keeps its settings and sessions. Default `~/.codebuddy` |
 | `CRUSH_GLOBAL_CONFIG`, `CRUSH_GLOBAL_DATA` | Where Crush keeps its settings, and its list of projects. Default `~/.config/crush` and `~/.local/share/crush` |
 | `GOOSE_PATH_ROOT` | The folder that holds the `config` and `data` folders of goose. Default: `~/.config/goose` and `~/.local/share/goose` |
+| `OPENHANDS_PERSISTENCE_DIR`, `OPENHANDS_CONVERSATIONS_DIR` | Where the OpenHands CLI keeps its MCP servers and conversations, and its conversations when that is another folder. Default `~/.openhands`. Its hooks are always in `~/.openhands/hooks.json` |
 | `FACTORY_HOME_OVERRIDE` | The folder that holds the `.factory` folder of Factory's droid, with its settings and sessions. Default: your home folder |
 | `QWEN_HOME`, `QWEN_RUNTIME_DIR` | Where Qwen Code keeps its settings, and its sessions when that is another folder. Default `~/.qwen` |
 | `KIMI_CODE_HOME` | Where Kimi Code keeps its settings and sessions. Default `~/.kimi-code` |

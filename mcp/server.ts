@@ -17,6 +17,8 @@ const MACHINE_ARG = { ...str, description: "Only this machine" };
 const CLIENT_ARG = { ...str, description: "Only this AI tool, such as claude-code, codex, copilot, cursor, gemini, opencode or zed" };
 const SINCE = { ...str, description: "From this time: today or yesterday (from midnight on this machine), 30m, 12h, 7d, 2w ago, or an ISO date/time (UTC)" };
 const UNTIL = { ...str, description: "Before this time, same formats as since" };
+/** The API calls it `kind`. OpenHands makes a class of each tool that has a `kind` of its own, and stops when an argument has that name. */
+const ONLY = { type: "string", enum: ["prompt", "reply", "tool"] };
 const TOOLS = [
 	{
 		name: "search",
@@ -25,7 +27,7 @@ const TOOLS = [
 			query: { ...str, description: "Words or a phrase; supports \"quotes\", OR, -exclude, and begin* for every word that begins so" },
 			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			session: { ...str, description: "Only this session: its session_id, or its first characters. Not together with project" },
-			kind: { type: "string", enum: ["prompt", "reply", "tool"] },
+			only: { ...ONLY, description: "Only prompts, replies or tool calls" },
 			tool: { ...str, description: "Only calls of this tool, by its name, such as Bash or WebFetch" },
 			exact: { type: "boolean", description: "Find the query as one text, with its punctuation and capitals: for code, error messages and ids" },
 			sort: { type: "string", enum: ["recent", "relevance"], description: "default recent. Not together with exact" },
@@ -37,10 +39,10 @@ const TOOLS = [
 		description: "One past session in order: its prompts, replies and tool calls, each cut to 600 characters (`length` is the full length). Pass `around` for one event in full, with the events before and after it, or `id` for the session from its start. A long session comes in pages: pass id and next_offset as offset.",
 		inputSchema: { type: "object", properties: {
 			id: { ...str, description: "session_id, or its first characters. Not needed with around" },
-			around: { ...str, description: "uuid of an event, from `search` or `session`. Not together with offset or kind" },
+			around: { ...str, description: "uuid of an event, from `search` or `session`. Not together with offset or only" },
 			limit: { type: "number", description: "max events, 1-1000, default 200, or 21 with around" },
 			offset: { type: "number", description: "skip this many events, default 0" },
-			kind: { type: "string", enum: ["prompt", "reply", "tool"], description: "only these events" },
+			only: { ...ONLY, description: "only these events" },
 		} },
 	},
 	{
@@ -146,7 +148,7 @@ const queryOf = (args: Args) => new URLSearchParams(Object.entries(args)
 const accountOf = async () => (clientName !== null && !/^claude/i.test(clientName) ? null : currentAccount());
 
 async function callTool(config: ClientConfig, name: string, given: Args): Promise<unknown> {
-	const args = { ...given, since: dayStart(given.since), until: dayStart(given.until) } as Args;
+	const args = { ...given, kind: given.only ?? given.kind, since: dayStart(given.since), until: dayStart(given.until) } as Args;
 	switch (name) {
 		case "search": {
 			const { query, session, kind, tool, limit, machine, client, since, until, sort, exact } = args;
