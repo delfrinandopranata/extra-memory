@@ -126,6 +126,13 @@ for an answer. What it adds stays in the session file, but not on your screen.
 Oh My Pi loads the same extension from `~/.omp/agent/extensions/extra-memory.js`, with `--client omp`. It calls `stop` when an answer is
 finished and again when Oh My Pi closes. A subagent gets no past work, but what it does is stored with the session that started it.
 
+## Letta Code
+
+Letta Code has mods. `install` writes `~/.letta/mods/extra-memory.js`, which loads `client/letta-mod.ts` from your copy of the
+repository. It calls `client/hook.ts` with `--client letta`: at the first turn of a conversation for `session-start`, at every turn for
+`prompt`, and at the end of a turn for `stop`. What it adds stays in the conversation, as a reminder from the system. The mod also starts
+the MCP server for each use of a search tool.
+
 ## Which words a prompt searches for
 
 - Words of 4 characters or more that are not common words or plain numbers.

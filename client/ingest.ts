@@ -21,6 +21,7 @@ import { droidEvents, droidMeta, droidSessions, isDroidFile } from "./droid";
 import { gooseFiles, gooseMessages, isGooseFile } from "./goose";
 import { isKimiFile, kimiEvents, kimiMeta, kimiSessions } from "./kimi";
 import { isOpenclawFile, openclawFiles, openclawSessions } from "./openclaw";
+import { isLettaFile, lettaEvents, lettaMeta, lettaSessions } from "./letta";
 import { isOpenhandsDir, openhandsNew, openhandsSessions } from "./openhands";
 import { sendOutbox } from "./outbox";
 import { isPiFile, ompSessions, piEvents, piMeta, piSessions } from "./pi";
@@ -125,6 +126,7 @@ async function readerOf(path: string): Promise<((raw: string) => XmEvent[]) | nu
 	if (isDroidFile(path)) { const meta = await droidMeta(path); return meta && ((raw) => droidEvents(raw, meta)); }
 	if (isQwenFile(path)) return qwenEvents;
 	if (isKimiFile(path)) { const meta = await kimiMeta(path); return meta && ((raw) => kimiEvents(raw, meta)); }
+	if (isLettaFile(path)) { const meta = await lettaMeta(path); return meta && ((raw) => lettaEvents(raw, meta)); }
 	if (isPiFile(path)) { const meta = await piMeta(path); return meta && ((raw) => piEvents(raw, meta)); }
 	return (raw) => eventsOf(JSON.parse(raw) as Line);
 }
@@ -272,7 +274,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, droid, Crush, goose, OpenHands CLI, Qwen Code, Kimi Code, Pi, Oh My Pi, Open Interpreter, Mistral Vibe, OpenClaw and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, droid, Crush, goose, OpenHands CLI, Qwen Code, Kimi Code, Letta Code, Pi, Oh My Pi, Open Interpreter, Mistral Vibe, OpenClaw and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -326,7 +328,7 @@ async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): A
 	for await (const path of clineFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for await (const path of openhandsSessions(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for await (const path of vibeSessions(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for (const dir of [PROJECTS, codexSessions(), interpreterSessions(), copilotSessions(), codebuddySessions(), droidSessions(), qwenSessions(), kimiSessions(), piSessions(), ompSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
+	for (const dir of [PROJECTS, codexSessions(), interpreterSessions(), copilotSessions(), codebuddySessions(), droidSessions(), qwenSessions(), kimiSessions(), lettaSessions(), piSessions(), ompSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
 }
 
 if (import.meta.main) {

@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.83.0
+
+### Added
+
+- [Letta Code](docs/reference/supported-tools.md) is supported: `extra-memory install letta` adds a mod. Its conversations are stored, past
+  work comes with your prompts, its agents can search the memory, and `resume` opens a conversation again.
+
 ## 2.82.0
 
 ### Added

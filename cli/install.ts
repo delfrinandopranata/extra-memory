@@ -13,6 +13,7 @@ import { copilotDir } from "../client/copilot";
 import { kimiDir } from "../client/kimi";
 import { openclawDir, openclawLinked, openclawPluginDir } from "../client/openclaw";
 import { interpreterDir } from "../client/codex";
+import { lettaDir, lettaMod } from "../client/letta";
 import { openhandsDir, openhandsHooks } from "../client/openhands";
 import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
@@ -297,6 +298,12 @@ import { extraMemory } from ${JSON.stringify(join(REPO, "client", "pi-extension.
 export default (pi) => extraMemory(pi, { bun: ${JSON.stringify(BUN)}${name === "pi" ? "" : `, name: ${JSON.stringify(name)}`} });
 `;
 
+/** Letta Code keeps MCP servers for each agent apart, so its mod offers the search tools too. */
+const lettaLoader = () => `// Written by ${NAME} install. It loads the mod from your copy of the repository.
+import { lettaCode } from ${JSON.stringify(join(REPO, "client", "letta-mod.ts"))};
+export default (letta) => lettaCode(letta, { bun: ${JSON.stringify(BUN)} });
+`;
+
 /** The folder of OpenClaw's plugin. The request for access to conversations is what the person approves. */
 const openclawFolder = (): Record<string, string> => ({
 	"package.json": `${JSON.stringify({ name: NAME, version: "1.0.0", type: "module", openclaw: { extensions: ["./index.js"] } }, null, 2)}\n`,
@@ -430,6 +437,12 @@ export const CLIENTS: Record<string, Client> = {
 		plugin: () => callsUs(piExtension()),
 		install: async (dryRun) => [...await editFile(piExtension(), dryRun, async (file) => ({ text: await readText(file), next: piLoader() })),
 			...await editJson(join(piDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
+	},
+	letta: {
+		label: "Letta Code",
+		found: () => has("letta") || existsSync(lettaDir()),
+		plugin: () => callsUs(lettaMod()),
+		install: (dryRun) => editFile(lettaMod(), dryRun, async (file) => ({ text: await readText(file), next: lettaLoader() })),
 	},
 	omp: {
 		label: "Oh My Pi",

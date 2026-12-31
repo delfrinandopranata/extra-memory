@@ -24,6 +24,8 @@
 | `client/zed.ts` | Reads the threads of Zed |
 | `client/opencode.ts` | Plugin of opencode and Kilo Code |
 | `client/pi-extension.ts` | Extension of Pi and Oh My Pi |
+| `client/letta.ts` | Reads the conversations of Letta Code |
+| `client/letta-mod.ts` | Mod of Letta Code |
 | `client/plugin.ts` | What both of them share: calling `hook.ts` |
 | `cli/backups.ts` | Finds the newest backup, for `doctor` |
 | `cli/restore.ts` | Replaces a damaged database with a backup |
