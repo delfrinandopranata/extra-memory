@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.62.0
+
+### Added
+
+- [`extra-memory search --tool WebFetch`](docs/reference/cli.md#search) looks only at the calls of one tool. The MCP tool
+  `search` has `tool` too.
+- [`extra-memory stats`](docs/reference/cli.md#stats) ends with the size of the database.
+
 ## 2.61.0
 
 ### Added

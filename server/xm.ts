@@ -314,7 +314,7 @@ const MAX_QUERY = 2000;
  * it reads in steps and stops as soon as there are enough matches.
  */
 async function searchUnspaced(sql: Db, query: string, groups: { web: string; has: string[]; not: string[] }[], f: { limit: number; session: string | null; project: string | null; machine: string | null;
-	client: string | null; kind: string | null; since: string | null; until: string | null; relevance: boolean }) {
+	client: string | null; kind: string | null; tool: string | null; since: string | null; until: string | null; relevance: boolean }) {
 	const wants = JSON.stringify(groups);
 	const words = JSON.stringify([...new Set(groups.flatMap((g) => g.has))]);
 	// Most texts hold none of the words. One plain comparison leaves those out, far faster than the exact check below. These scripts have no upper case.
@@ -331,6 +331,7 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 		  AND (${f.machine}::text IS NULL OR machine = ${f.machine})
 		  AND (${f.client}::text IS NULL OR lower(client) = lower(${f.client}))
 		  AND (${f.kind}::text IS NULL OR kind = ${f.kind})
+		  AND (${f.tool}::text IS NULL OR lower(tool) = lower(${f.tool}))
 		  AND EXISTS (SELECT 1 FROM jsonb_to_recordset(${wants}::text::jsonb) AS g(web text, has jsonb, "not" jsonb)
 			WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.has) w WHERE strpos(lower(e.text), w) = 0)
 			  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g."not") w WHERE strpos(lower(e.text), w) > 0)
@@ -343,7 +344,7 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 	return rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) }));
 }
 
-interface Filter { limit: number; session: string | null; project: string | null; machine: string | null; client: string | null; kind: string | null; since: string | null; until: string | null }
+interface Filter { limit: number; session: string | null; project: string | null; machine: string | null; client: string | null; kind: string | null; tool: string | null; since: string | null; until: string | null }
 
 /** Finds a text as it stands, with its punctuation and capitals, which the index does not hold. The input of a tool is JSON, so there the text is also looked for as JSON writes it. */
 async function searchExact(sql: Db, wanted: string, f: Filter) {
@@ -359,6 +360,7 @@ async function searchExact(sql: Db, wanted: string, f: Filter) {
 		  AND (${f.machine}::text IS NULL OR machine = ${f.machine})
 		  AND (${f.client}::text IS NULL OR lower(client) = lower(${f.client}))
 		  AND (${f.kind}::text IS NULL OR kind = ${f.kind})
+		  AND (${f.tool}::text IS NULL OR lower(tool) = lower(${f.tool}))
 		ORDER BY ts DESC LIMIT ${f.limit}`;
 	const newest = await match(5000);
 	const rows = newest.length === f.limit ? newest : await match(null);
@@ -380,7 +382,8 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const session: string | null = found?.session_id ?? null;
 	const project = session === null ? await projectParam(sql, body.project, body.cwd) : null;
 	const machine = optional(body.machine, "machine"), client = optional(body.client, "client");
-	const kind = kindOf(body.kind);
+	const kind = kindOf(body.kind), tool = optional(body.tool, "tool");
+	const about = { project, session, ...(tool === null ? {} : { tool }) };
 	const since = parseTime(body.since, "since");
 	const until = parseTime(body.until, "until");
 	const sort = optional(body.sort, "sort") ?? "recent";
@@ -388,18 +391,18 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	if (body.exact !== undefined && typeof body.exact !== "boolean") throw new BadRequest("exact must be true or false");
 	if (body.exact === true) {
 		if (sort === "relevance") throw new BadRequest("an exact search is always newest first");
-		return json(200, { project, session, exact: true, results: await searchExact(sql, query, { limit, session, project, machine, client, kind, since, until }) });
+		return json(200, { ...about, exact: true, results: await searchExact(sql, query, { limit, session, project, machine, client, kind, tool, since, until }) });
 	}
 	const web = toWebQuery(query);
 	const unspaced = unspacedQuery(query);
-	if (unspaced) return json(200, { project, session, results: await searchUnspaced(sql, query, unspaced, { limit, session, project, machine, client, kind, since, until, relevance: sort === "relevance" }) });
+	if (unspaced) return json(200, { ...about, results: await searchUnspaced(sql, query, unspaced, { limit, session, project, machine, client, kind, tool, since, until, relevance: sort === "relevance" }) });
 	const [{ terms }] = await sql`SELECT regexp_replace(websearch_to_tsquery('simple', ${web})::text, ${STAR_END}, ${BEGINS}, 'g') AS terms`;
 	const relevance = sort === "relevance";
 	const wanted = relevance ? RANK_POOL : limit;
 	// A common word is in most events, so the newest ones hold enough matches. For a rare word they do not, and the
 	// full-text index finds its few matches fast. Asking that index for a common word would read most of the table.
 	const newest = await sql`SELECT uuid FROM (
-			SELECT uuid, ts, fts, machine, client, kind FROM xm.events
+			SELECT uuid, ts, fts, machine, client, kind, tool FROM xm.events
 			WHERE (${session}::text IS NULL OR session_id = ${session})
 			  AND (${project}::text IS NULL OR project = ${project})
 			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
@@ -409,6 +412,7 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 		  AND (${machine}::text IS NULL OR machine = ${machine})
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
 		  AND (${kind}::text IS NULL OR kind = ${kind})
+		  AND (${tool}::text IS NULL OR lower(tool) = lower(${tool}))
 		ORDER BY ts DESC LIMIT ${wanted}`;
 	// "+ interval '0'" keeps the planner from walking through all events by time, which is slow when nothing matches.
 	const pool = newest.length === wanted ? newest : await sql`SELECT uuid FROM xm.events
@@ -418,6 +422,7 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 		  AND (${machine}::text IS NULL OR machine = ${machine})
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
 		  AND (${kind}::text IS NULL OR kind = ${kind})
+		  AND (${tool}::text IS NULL OR lower(tool) = lower(${tool}))
 		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 		  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 		ORDER BY ts + interval '0' DESC LIMIT ${wanted}`;
@@ -428,7 +433,7 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 			ORDER BY score DESC, ts DESC LIMIT ${limit})
 		SELECT e.uuid, e.session_id, e.ts, e.kind, e.tool, e.text, e.project, e.machine, e.account, e.client
 		FROM top JOIN xm.events e USING (uuid) ORDER BY top.score DESC, e.ts DESC`;
-	return json(200, { project, session, results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
+	return json(200, { ...about, results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
 }
 
 /** The query with as few words left out as it takes to match, or else any of its words. Null when none of them matches. */
@@ -842,7 +847,8 @@ async function stats(sql: Db, url: URL): Promise<Response> {
 				FROM e WHERE day IS NOT NULL GROUP BY 1 ORDER BY 1 DESC LIMIT ${STATS_DAYS}) d) AS days,
 			(SELECT count(DISTINCT day)::int FROM e) AS day_count`;
 	const { days, day_count, ...counts } = row;
-	return json(200, { since, until, project, ...counts, ...(zone === null ? {} : { timezone: zone, days, day_count }) });
+	const [{ bytes }] = await sql`SELECT pg_database_size(current_database())::float8 AS bytes`;
+	return json(200, { since, until, project, ...counts, database_bytes: bytes, ...(zone === null ? {} : { timezone: zone, days, day_count }) });
 }
 
 const RECAP_LIMIT = 1000;
