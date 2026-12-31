@@ -31,7 +31,7 @@ import { recallCommand } from "./recall";
 import { remove } from "./remove";
 import { redactStored } from "./redact";
 import { recap } from "./recap";
-import { removeSetup, serve, setup, whyStopped } from "./service";
+import { newToken, removeSetup, serve, setup, whyStopped } from "./service";
 import { update } from "./update";
 
 const DOCS = "https://github.com/delfrinandopranata/extra-memory/blob/main/docs/reference/cli.md";
@@ -61,6 +61,7 @@ const OPTIONS = {
 	"dry-run": { type: "boolean" },
 	force: { type: "boolean", short: "f" },
 	remove: { type: "boolean" },
+	"new-token": { type: "boolean" },
 	pin: { type: "boolean" },
 	on: { type: "boolean" },
 	off: { type: "boolean" },
@@ -471,11 +472,14 @@ export const COMMANDS: Record<string, Command> = {
 	setup: {
 		summary: "Start a memory on this machine, without Docker, and connect its AI tools",
 		usage: "setup",
-		examples: ["setup --dry-run", "setup", "setup --remove"],
-		flags: { "dry-run": "Say what would change, and change nothing", remove: "Stop the memory and do not start it at login. Keeps the data" },
+		examples: ["setup --dry-run", "setup", "setup --remove", "setup --new-token"],
+		flags: { "dry-run": "Say what would change, and change nothing", remove: "Stop the memory and do not start it at login. Keeps the data", "new-token": "Replace the token of the memory. Every other machine must be connected again" },
 		args: [0, 0],
 		local: true,
-		run: (_config, _args, values) => (values.remove ? removeSetup : setup)(values["dry-run"] === true),
+		run(_config, _args, values) {
+			if (values.remove && values["new-token"]) throw new UsageError("give --remove or --new-token, not both");
+			return (values.remove ? removeSetup : values["new-token"] ? newToken : setup)(values["dry-run"] === true);
+		},
 	},
 	serve: {
 		summary: "Run the memory in this terminal, instead of in the background",

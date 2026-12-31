@@ -57,6 +57,17 @@ exit 0
 		expect((await cli("setup")).code).toBe(0);
 		expect((await Bun.file(config).json()).token).toBe(token);
 		expect((await cli("doctor")).code).toBe(0);
+		expect(await cli("setup", "--new-token", "--remove")).toMatchObject({ code: 2 });
+		expect((await cli("setup", "--new-token", "--dry-run")).out).toContain("would put a new token");
+		expect((await Bun.file(config).json()).token).toBe(token);
+		expect(await cli("setup", "--new-token")).toMatchObject({ code: 0, out: expect.stringContaining("The old one no longer works") });
+		const changed = await Bun.file(config).json();
+		expect(changed).toEqual({ url: `http://127.0.0.1:${port}`, token: expect.stringMatching(/^[0-9a-f]{64}$/) });
+		expect(changed.token).not.toBe(token);
+		expect((await stat(config)).mode & 0o777).toBe(0o600);
+		const status = async (key: string) => (await fetch(`${changed.url}/x/projects`, { headers: { Authorization: `Bearer ${key}` } })).status;
+		expect([await status(token), await status(changed.token)]).toEqual([401, 200]);
+		expect((await cli("doctor")).code).toBe(0);
 		expect((await cli("export", join(home, "x.gz"))).out).toContain("Saved 0 events");
 		expect(await cli("export", join(home, "x.gz"))).toMatchObject({ code: 1, err: expect.stringContaining("--force") });
 		expect((await cli("import", join(home, "x.gz"))).code).toBe(0);
@@ -74,6 +85,7 @@ exit 0
 		expect((await cli("setup")).out).toContain("An encrypted backup is made every day");
 		expect((await cli("setup", "--remove")).out).toContain("Its data stays");
 		expect(await Bun.file(join(home, "pid")).exists()).toBe(false);
+		expect(await cli("setup", "--new-token")).toMatchObject({ code: 2, err: expect.stringContaining("does not run in the background") });
 		await rm(join(home, ".extra-memory/db"), { recursive: true });
 		expect(await cli("setup")).toMatchObject({ code: 1, err: expect.stringContaining("does not answer") });
 	} finally {

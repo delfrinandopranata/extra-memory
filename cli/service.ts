@@ -1,6 +1,6 @@
 /** Runs the memory with the built-in database: in the foreground, or in the background from login on. */
 import { existsSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { api, loadConfig, STATE_DIR, type ClientConfig } from "../client/common";
@@ -8,6 +8,7 @@ import { passwordFrom } from "../server/encrypt";
 import { InUseError } from "../server/db";
 import { backupsToKeep } from "../server/transfer";
 import { CLIENTS, install, run } from "./install";
+import { UsageError } from "./usage";
 
 const REPO = resolve(import.meta.dir, "..");
 /** Where a new memory listens. An existing one keeps the address in client.json. */
@@ -133,6 +134,8 @@ async function serveHere(): Promise<void> {
 	await serveBuiltIn({ dir: DATABASE, backups: BACKUPS, keep, passwordFile: process.env.XM_BACKUP_PASSWORD_FILE || undefined, token: config.token, port: Number(port), started: () => rm(STOPPED, { force: true }) });
 }
 
+const createToken = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
+
 type Result = { data: { ok: boolean; [key: string]: unknown }; text: string };
 
 export async function setup(dryRun: boolean): Promise<Result> {
@@ -164,7 +167,7 @@ export async function setup(dryRun: boolean): Promise<Result> {
 			background ? `would write ${background.file} and start the memory, now and at every login` : "would not start the memory: this machine has neither launchd nor systemd for users"]);
 	}
 	await installPackages();
-	const config = before ?? { url: URL_DEFAULT, token: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex") };
+	const config = before ?? { url: URL_DEFAULT, token: createToken() };
 	if (!before) {
 		await mkdir(STATE_DIR, { recursive: true, mode: 0o700 });
 		await writeFile(file, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, flag: "wx" });
@@ -178,12 +181,42 @@ export async function setup(dryRun: boolean): Promise<Result> {
 	await writeFile(background.file, background.content, { mode: 0o600 });
 	const started = await background.start();
 	if (started.code !== 0) throw new Error(`The memory could not be started: ${started.error}`);
-	for (let i = 0; !await answers(config); i++) {
-		if (i === 60) throw new Error(`The memory does not answer after a minute. ${await whyStopped() ?? ""}\nSee its log: ${background.log}`);
-		await Bun.sleep(1000);
-	}
+	if (!await answersSoon(config)) throw new Error(`The memory does not answer after a minute. ${await whyStopped() ?? ""}\nSee its log: ${background.log}`);
 	const used = settingsIn(background.content);
 	return connect([`The memory runs at ${config.url}, now and after every login. Its data is in ${DATABASE}`, `${used.XM_BACKUP_PASSWORD_FILE ? "An encrypted backup" : "A backup"} is made every day in ${used.XM_BACKUP_DIR ?? BACKUPS}`]);
+}
+
+async function answersSoon(config: ClientConfig): Promise<boolean> {
+	for (let i = 0; i < 60; i++) {
+		if (await answers(config)) return true;
+		await Bun.sleep(1000);
+	}
+	return false;
+}
+
+/** Gives the memory another token, for when the old one may be known to someone. The old one stops working at once. */
+export async function newToken(dryRun: boolean): Promise<Result> {
+	const file = join(STATE_DIR, "client.json");
+	if (process.env.XM_URL && process.env.XM_TOKEN) throw new UsageError("XM_TOKEN is set in this shell, so the token is not the one in client.json. Change it where it is set");
+	if (!existsSync(DATABASE) || !existsSync(file)) throw new UsageError("this machine does not run a memory that setup started. Run this on the host. With Docker, change XM_TOKEN in .secrets.env instead");
+	const before = await Bun.file(file).json() as ClientConfig, background = await service();
+	if (!background || !existsSync(background.file)) throw new UsageError("the memory does not run in the background here, so it can't be restarted. Stop it, change \"token\" in client.json, and start it again");
+	const after = ["Every other machine is refused until it has the new token: run ./box-connect.sh <ssh-host> again for each.", "Restart the AI tools that are open, because their MCP server still uses the old one."];
+	if (dryRun) return { data: { ok: true, dry_run: true }, text: [`would put a new token in ${file} and restart the memory`, ...after].join("\n") };
+	// Written beside it and moved: a full disk must not leave half a file.
+	const write = async (config: ClientConfig) => {
+		await writeFile(`${file}.new`, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+		await rename(`${file}.new`, file);
+	};
+	const config = { ...before, token: createToken() };
+	await write(config);
+	const started = await background.start();
+	if (started.code !== 0 || !await answersSoon(config)) {
+		await write(before);
+		await background.start();
+		throw new Error(`The memory did not start with the new token, so the old one is back. ${started.error || (await whyStopped() ?? "")}\nSee its log: ${background.log}`);
+	}
+	return { data: { ok: true, dry_run: false }, text: ["The memory has a new token. The old one no longer works.", ...after].join("\n") };
 }
 
 /** Stops the background memory for good. Its data stays. */
