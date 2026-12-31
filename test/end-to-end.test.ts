@@ -7,6 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { version } from "../package.json";
+import { connect } from "../server/db";
 import { freePort, url } from "./databases";
 
 const root = resolve(import.meta.dir, "..");
@@ -24,6 +25,11 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 
 	beforeAll(async () => {
 		home = await mkdtemp(join(tmpdir(), "xm-e2e-"));
+		if (kind === "Postgres") { // test files run in any order, and others leave rows in this database
+			const sql = connect(url!);
+			await sql`DROP SCHEMA IF EXISTS xm CASCADE`;
+			await sql.close();
+		}
 		const port = await freePort();
 		env = { ...process.env as Record<string, string>, HOME: home, XM_URL: `http://127.0.0.1:${port}`, XM_TOKEN: TOKEN };
 		delete env.CLAUDE_CONFIG_DIR;
