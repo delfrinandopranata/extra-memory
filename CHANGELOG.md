@@ -6,6 +6,16 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.54.0
+
+### Added
+
+- [`extra-memory compact`](docs/reference/cli.md#compact) gives the disk space of deleted sessions back.
+
+### Fixed
+
+- The built-in database never used the space of deleted and replaced rows again, so it only grew. New work now takes that space.
+
 ## 2.53.0
 
 ### Added

@@ -13,6 +13,7 @@ import { completion } from "./completion";
 import { demo } from "./demo";
 import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
+import { compact } from "./compact";
 import { machines } from "./machines";
 import { changedFiles, fileHistory } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
@@ -299,6 +300,13 @@ export const COMMANDS: Record<string, Command> = {
 		flags: { "dry-run": "With rename: say what would change, and change nothing", force: "With rename: do not ask when the new name has work already" },
 		args: [0, 3],
 		run: (config, args, values) => projects(config, args, { dryRun: values["dry-run"] === true, force: values.force === true }),
+	},
+	compact: {
+		summary: "Give the disk space of deleted sessions back",
+		usage: "compact",
+		examples: ["compact"],
+		flags: {}, args: [0, 0],
+		run: (config) => compact(config),
 	},
 	machines: {
 		summary: "List the machines, and rename one",

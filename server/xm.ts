@@ -999,6 +999,14 @@ async function renameProject(sql: Db, body: Record<string, unknown>): Promise<Re
 	});
 }
 
+/** Writes the tables again without the room that deleted rows left, so that the disk gets it back. Other requests wait meanwhile. */
+async function compact(sql: Db): Promise<Response> {
+	const bytes = async (): Promise<number> => (await sql`SELECT pg_database_size(current_database())::float8 AS bytes`)[0].bytes;
+	const before = await bytes();
+	for (const table of ["events", "sessions", "work_state", "deleted_sessions", "settings"]) await sql.unsafe(`VACUUM (FULL, ANALYZE) xm.${table}`);
+	return json(200, { bytes_before: before, bytes_after: await bytes() });
+}
+
 /** The machines whose work is stored, the latest first. */
 async function machines(sql: Db): Promise<Response> {
 	return json(200, { machines: await sql`SELECT machine, count(*)::int AS sessions, max(last_ts) AS last_ts FROM xm.sessions GROUP BY machine ORDER BY max(last_ts) DESC, machine` });
@@ -1068,6 +1076,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/projects/rename" && request.method === "POST") return renameProject(sql, await objectBody(request));
 	if (pathname === "/x/machines" && request.method === "GET") return machines(sql);
 	if (pathname === "/x/machines/rename" && request.method === "POST") return renameMachine(sql, await objectBody(request));
+	if (pathname === "/x/compact" && request.method === "POST") return compact(sql);
 	if (pathname === "/x/export" && request.method === "GET") return transfer(sql, request, url);
 	if (pathname === "/x/import" && request.method === "POST") return transfer(sql, request, url);
 	return json(404, { error: "not found" });
