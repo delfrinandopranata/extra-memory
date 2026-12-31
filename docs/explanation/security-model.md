@@ -34,7 +34,7 @@ A password in plain words, such as "the password is ...", is not recognized and 
 ## What is not protected
 
 - **Whoever has the token has everything.** There is no access control per account, machine or project. This is by
-  design: the memory has one owner.
+  design: the memory has one owner. If someone may know the token, [replace it](../how-to/replace-the-token.md).
 - **Every connected AI tool can read everything.** What it reads goes to the company that runs its model.
 - **Every user of a connected machine can reach the port**, although not without the token.
 - **Memory is not checked.** Text from a past session enters new sessions as context. If a past session contained

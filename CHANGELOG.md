@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.66.0
+
+### Added
+
+- [`extra-memory setup --new-token`](docs/how-to/replace-the-token.md) replaces the token of the memory, for when someone may
+  know the old one or a machine was lost. The old one stops working at once.
+
 ## 2.65.0
 
 ### Added

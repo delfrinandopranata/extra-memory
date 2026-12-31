@@ -393,6 +393,7 @@ machine already uses a memory that answers, it only connects the AI tools.
 |---|---|
 | `--dry-run` | Say what would change, and change nothing |
 | `--remove` | Stop the memory and do not start it at login. The data stays |
+| `--new-token` | [Replace the token](../how-to/replace-the-token.md) of the memory, and restart it |
 
 On Linux it uses systemd. To keep the memory running while you are logged out, run `loginctl enable-linger` once.
 

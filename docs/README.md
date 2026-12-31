@@ -26,6 +26,7 @@ Steps for one job, for someone who already runs extra-memory.
 - [Keep a folder out of memory](how-to/keep-a-folder-private.md)
 - [Keep something in view](how-to/keep-something-in-view.md)
 - [Delete stored memory](how-to/delete-memory.md)
+- [Replace the token](how-to/replace-the-token.md)
 - [Fix common problems](how-to/fix-problems.md)
 - [Run the memory with Docker](how-to/run-with-docker.md)
 - [Upgrade from claude-extra-mem](how-to/upgrade-from-claude-extra-mem.md)
