@@ -5,6 +5,7 @@
  *
  * Usage: bun client/ingest.ts --help
  */
+import { existsSync } from "node:fs";
 import { readdir, rename, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -281,6 +282,9 @@ if (import.meta.main) {
 	}
 	await saveState(state);
 	if (recentPassStart !== null && failed === 0) await Bun.write(RECENT_OK, String(recentPassStart));
+	if (recentPassStart !== null && existsSync(join(STATE_DIR, "copies.json"))) {
+		try { await (await import("../cli/copies")).copyIfDue(config); } catch (error) { console.error(`FAIL copy of the memory: ${error instanceof Error ? error.message : error}`); }
+	}
 	console.log(`ingested ${total} events from ${count} files in ${Math.round((Date.now() - started) / 1000)}s, ${failed} failed`);
 	process.exit(failed === 0 ? 0 : 1);
 }

@@ -304,6 +304,19 @@ It also reads the data export of ChatGPT and of Claude: the zip file, the unpack
 | `--dry-run` | Check the file, and import nothing |
 | `--password-file <file>` | The file with the password, for an encrypted file. Default: the file in `XM_BACKUP_PASSWORD_FILE` |
 
+## copies
+
+`extra-memory copies on` keeps a copy of the whole memory on this machine, for when the host is lost. It is for a machine that
+uses the memory of another one, and refuses on the host, which has [backups](../how-to/back-up-and-restore.md). It saves a copy
+at once. After that, the first AI turn that ends here a day after the newest copy makes the next one, in the background. The
+newest 3 stay. An older one that is more than twice as large as the new one stays too, because the host may have lost a part.
+
+`copies` says if this is on, and names the newest copy. `copies off` makes no more copies, and deletes none.
+
+| Flag | Meaning |
+|---|---|
+| `--password-file <file>` | With `on`: encrypt the copies with the password in this file. Later runs of `on` keep it |
+
 ## restore
 
 `extra-memory restore [file]` replaces a built-in database that no longer opens with the newest daily backup, or with the
