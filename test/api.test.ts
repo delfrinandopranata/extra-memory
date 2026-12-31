@@ -199,6 +199,22 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call(`/x/files?session=files-one-${run}&project=${mine}`)).status).toBe(400);
 	});
 
+	test("related finds the sessions that changed the same files, a rare one first", async () => {
+		const mine = `${project}-related`, of = (session: string) => `rel-${session}-${run}`;
+		const calls: [string, string, string?][] = [["a", "main.ts"], ["a", "rare.ts"], ["a", "own.ts"], ["b", "rare.ts"], ["c", "main.ts"], ["d", "main.ts"], ["d", "main.ts"], ["e", "other.ts"], ["f", "main.ts", "elsewhere"], ["g", "lonely.ts"]];
+		await call("/x/ingest", { events: [...calls.map(([session, path, where = mine], n) => event(8600 + n, { project: where, session_id: of(session), kind: "tool", tool: "Edit", cwd: `/h/${where}`, text: JSON.stringify({ file_path: `/h/${where}/${path}` }) })),
+			event(8620, { project: mine, session_id: of("talk") })] });
+		const { status, body } = await call(`/x/related?id=${of("a")}`);
+		expect(status).toBe(200);
+		expect(body.sessions.map((s: any) => [s.session_id, s.files_shared, s.files])).toEqual([[of("b"), 1, ["rare.ts"]], [of("d"), 1, ["main.ts"]], [of("c"), 1, ["main.ts"]]]);
+		expect(body).toMatchObject({ session: of("a"), project: mine, files_changed: 3, total: 3, truncated: false });
+		expect((await call(`/x/related?id=${of("a")}&limit=1`)).body).toMatchObject({ total: 3, sessions: [{ session_id: of("b"), machine: expect.any(String) }] });
+		expect((await call(`/x/related?id=${of("g")}`)).body).toMatchObject({ files_changed: 1, total: 0, sessions: [] });
+		expect((await call(`/x/related?id=${of("talk")}`)).body).toMatchObject({ files_changed: 0, sessions: [] });
+		expect((await call("/x/related?id=none-such")).status).toBe(404);
+		expect((await call("/x/related")).status).toBe(400);
+	});
+
 	test("commands lists what shell tools ran, each command once", async () => {
 		const mine = `${project}-commands`;
 		const calls: [string, string, object][] = [["one", "Bash", { command: "bun test" }], ["two", "shell", { command: ["bash", "-lc", "bun test"] }], ["two", "run_shell_command", { command: "docker build -t Shop ." }],

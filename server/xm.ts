@@ -500,6 +500,38 @@ async function files(sql: Db, url: URL): Promise<Response> {
 		files: [...changed.values()].slice(0, limit).map((f) => ({ ...f, sessions: f.sessions.size })) });
 }
 
+const RELATED_FILES = 10;
+
+/** The sessions of the same project that changed the same files. A file that few sessions changed says more than one that all of them did. */
+async function related(sql: Db, url: URL): Promise<Response> {
+	const id = optional(url.searchParams.get("id"), "id");
+	if (id === null) throw new BadRequest("id is required");
+	const session = await findSession(sql, id);
+	if (!session) return json(404, { error: "session not found" });
+	const limit = clampLimit(optional(url.searchParams.get("limit"), "limit"), 10, 50);
+	const edits = (only: string | null): Promise<{ session_id: string; text: string; cwd: string | null; project: string }[]> => sql`SELECT session_id, text, cwd, project FROM xm.events
+		WHERE kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${JSON.stringify(EDIT_TOOLS)}::text::jsonb)) AND project = ${session.project}
+		  AND (${only}::text IS NULL OR session_id = ${only})
+		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CHANGE_POOL}`;
+	const paths = (e: { text: string; cwd: string | null; project: string }) => editedPaths(e.text).map((p) => pathInProject(p, e.cwd, e.project));
+	const mine = new Set((await edits(session.session_id)).flatMap(paths));
+	const pool = mine.size > 0 ? await edits(null) : [];
+	const others = new Map<string, Set<string>>();
+	for (const e of pool) {
+		if (e.session_id === session.session_id) continue;
+		for (const path of paths(e)) if (mine.has(path)) others.set(e.session_id, (others.get(e.session_id) ?? new Set()).add(path));
+	}
+	const changedBy = new Map<string, number>();
+	for (const shared of others.values()) for (const path of shared) changedBy.set(path, (changedBy.get(path) ?? 0) + 1);
+	const weight = (path: string) => 1 / (changedBy.get(path) ?? 1);
+	const best = [...others].map(([session_id, shared]) => ({ session_id, files: [...shared].sort((a, b) => weight(b) - weight(a)), score: [...shared].reduce((sum, path) => sum + weight(path), 0) }))
+		.sort((a, b) => b.score - a.score).slice(0, limit); // sort keeps the order of equals: the latest first
+	const about = new Map((await sql`SELECT session_id, machine, client, first_ts, last_ts, left(first_prompt, 240) AS first_prompt FROM xm.sessions
+		WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(best.map((b) => b.session_id))}::text::jsonb))`).map((s) => [s.session_id, s]));
+	return json(200, { session: session.session_id, project: session.project, files_changed: mine.size, total: others.size, truncated: pool.length === CHANGE_POOL,
+		sessions: best.map(({ session_id, files }) => ({ ...about.get(session_id), session_id, files_shared: files.length, files: files.slice(0, RELATED_FILES) })) });
+}
+
 const MAX_COMMAND = 2000;
 
 /** The shell commands that an AI ran, each one once, the latest first. */
@@ -1098,6 +1130,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/sessions" && request.method === "DELETE") return deleteOld(sql, url);
 	if (pathname === "/x/file" && request.method === "GET") return file(sql, url);
 	if (pathname === "/x/files" && request.method === "GET") return files(sql, url);
+	if (pathname === "/x/related" && request.method === "GET") return related(sql, url);
 	if (pathname === "/x/commands" && request.method === "GET") return commands(sql, url);
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);

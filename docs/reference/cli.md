@@ -81,6 +81,17 @@ Copilot CLI, Gemini CLI, Kimi Code, Mistral Vibe, opencode, Pi and Qwen Code hav
 stored as `copilot`, so its line can name a session that Copilot CLI does not have. With `--json` the command is in `resume`,
 or null. `--markdown` leaves it out.
 
+## related
+
+`extra-memory related <id>` shows the other sessions of the project that changed the same files as this one. A shared file that few
+sessions changed counts more than one that many did. Without an id it takes the newest session of the project. Files count as in
+[`files`](#files), and the newest 5,000 changes of the project are compared.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Without an id: the newest session of this project, or of any with `'*'` |
+| `-n`, `--limit <n>` | 1 to 50 sessions, default 10 |
+
 ## resume
 
 `extra-memory resume` goes on with the newest session of the project on this machine: it starts the AI tool where that session
