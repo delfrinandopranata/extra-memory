@@ -18,6 +18,8 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 	}
 	if (pathname === "/x/session" && req.method === "DELETE") return Response.json({ deleted: "s1", events: 3 });
 	if (pathname === "/x/project") return Response.json({ project: "p", sessions: 2, events: 5, list_entries: 1, other_sessions: ["s9"], dry_run: search.includes("dry_run") });
+	if (pathname === "/x/stats") return Response.json({ since: "2026-01-01T00:00:00Z", totals: { sessions: 2, prompts: 3, events: 9 }, projects: [], machines: [], tools: [{ tool: "Bash", calls: 4 }],
+		...(search.includes("machine=older") ? {} : { days: [{ day: "2026-01-02", sessions: 2, prompts: 3, events: 9 }], day_count: 3 }) });
 	if (pathname === "/x/work-state") return Response.json({ error: "list not found" }, { status: 404 });
 	if (pathname === "/x/redact") {
 		const { after, text } = await requests.at(-1)!.body;
@@ -55,6 +57,11 @@ test("session without an id shows the newest of the project", async () => {
 	expect(await cli(["session", "-p", "p"])).toMatchObject({ code: 1, err: expect.stringContaining("No session has that id") }); // this server knows none
 	expect(requests.slice(-2).map((r) => r.path)).toEqual(["/x/sessions?project=p&limit=1", "/x/session?id=s1&limit=200&offset=0"]);
 	expect((await cli(["session", "s1", "-p", "p"])).code).toBe(2);
+});
+test("stats shows days, and does not take an older memory's count for a filtered one", async () => {
+	expect((await cli(["stats", "--machine", "mac"])).out).toBe("Since 2026-01-01 00:00 UTC: 2 sessions, 3 prompts, 9 events\n\nDays\n  Fri 2026-01-02: 2 sessions, 3 prompts, 9 events\n  2 earlier days are not shown. See them with --until\n\nMost used tools\n  Bash: 4\n");
+	expect(requests.at(-1)!.path).toContain("machine=mac&timezone=");
+	expect((await cli(["stats", "--machine", "older"])).code).toBe(1);
 });
 test("stored text cannot control the terminal", async () => {
 	expect((await cli(["show", "codes"])).out).toContain("\n␛]0;title␇ok\n");

@@ -63,6 +63,20 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call(`/x/stats?project=${mine}`)).body.clients).toEqual([{ client: "codex", sessions: 1, events: 1 }, { client: "cursor", sessions: 1, events: 1 }]);
 	});
 
+	test("stats counts each day of a time zone, for one machine or AI tool, up to a time", async () => {
+		const mine = `${project}-days`, at = (n: number, ts: string, over = {}) => event(8000 + n, { project: mine, session_id: `days-${run}`, ts, ...over });
+		await call("/x/ingest", { events: [at(1, "2026-03-01T16:00:00Z"), at(2, "2026-03-01T18:00:00Z", { kind: "reply" }), at(3, "2026-03-02T01:00:00Z", { session_id: `days-2-${run}`, machine: "other", client: "codex" }),
+			...Array.from({ length: 32 }, (_, n) => at(10 + n, new Date(Date.UTC(2026, 0, 1 + n)).toISOString(), { session_id: `days-3-${run}`, client: "old" }))] });
+		const stats = async (query: string) => (await call(`/x/stats?project=${mine}&${query}`));
+		expect((await stats("since=2026-03-01&timezone=Asia/Jakarta")).body).toMatchObject({ timezone: "Asia/Jakarta", day_count: 2, totals: { events: 3, sessions: 2 },
+			days: [{ day: "2026-03-02", sessions: 2, prompts: 1, events: 2 }, { day: "2026-03-01", sessions: 1, prompts: 1, events: 1 }] });
+		expect((await stats("since=2026-03-01")).body.days).toBeUndefined();
+		for (const filter of ["machine=other", "client=CODEX"]) expect((await stats(`since=2026-03-01&${filter}`)).body.totals).toMatchObject({ events: 1, sessions: 1 });
+		const old = (await stats("since=2026-01-01&until=2026-02-10&timezone=UTC")).body;
+		expect([old.day_count, old.days.length, old.days[0].day, old.totals.events]).toEqual([32, 31, "2026-02-01", 32]);
+		expect((await stats("timezone=%2B08")).status).toBe(400);
+	});
+
 	test("around gives one event in full, in the middle of its session", async () => {
 		const long = `start ${"x".repeat(5000)} end`, ts = "2026-04-01T10:00:00Z", id = `around-${run}`;
 		// Blocks of one time: block 10 comes after block 9, not after block 1.

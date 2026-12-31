@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.46.0
+
+### Added
+
+- `extra-memory stats` counts [the work of each day](docs/reference/cli.md#stats), and takes `--machine`, `--client` and `--until`.
+
 ## 2.45.0
 
 ### Added

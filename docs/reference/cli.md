@@ -183,12 +183,15 @@ It is put together without AI. At most 1,000 sessions are shown.
 
 ## stats
 
-`extra-memory stats` counts sessions and events per project, machine and AI tool, and the most used tool calls.
+`extra-memory stats` counts sessions and events per day, project, machine and AI tool, and the most used tool calls.
+Days start at midnight of this machine. The newest 31 days with work are shown.
 
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project |
-| `--since <time>` | As for `sessions`, default `7d` |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
 
 ## private
 

@@ -677,15 +677,34 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 	return json(200, { sessions: rows });
 }
 
+/** A time zone by its name. Only names: Postgres and JavaScript read the sign of an offset such as +08 in opposite ways. */
+function timeZone(name: string | null): string | null {
+	if (name === null) return null;
+	let known = /^[A-Za-z][\w+/-]*$/.test(name);
+	try { new Intl.DateTimeFormat("en", { timeZone: name }); } catch { known = false; }
+	if (!known) throw new BadRequest("timezone must be a name such as Asia/Jakarta or UTC");
+	return name;
+}
+
+/** So many days, the newest first. `day_count` counts them all. */
+const STATS_DAYS = 31;
+
 /** Counts per project, machine, AI tool and tool call since a time (default 7 days), for one project or all. */
 async function stats(sql: Db, url: URL): Promise<Response> {
-	const project = optional(url.searchParams.get("project"), "project");
-	const since = parseTime(url.searchParams.get("since") ?? "7d", "since");
+	const param = (name: string) => optional(url.searchParams.get(name), name);
+	const project = param("project"), machine = param("machine"), client = param("client");
+	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until");
+	// Days are counted only for who says where they start.
+	const zone = timeZone(param("timezone"));
 	// Counted once per session and tool first: far fewer rows than events, so a long time stays fast.
 	const [row] = await sql`WITH e AS MATERIALIZED (
-			SELECT session_id, kind, tool, project, machine, client, count(*) AS n, max(ts) AS ts FROM xm.events
-			WHERE ts >= ${since}::timestamptz AND (${project}::text IS NULL OR project = ${project})
-			GROUP BY 1, 2, 3, 4, 5, 6)
+			SELECT session_id, kind, tool, project, machine, client,
+				CASE WHEN ${zone}::text IS NOT NULL THEN to_char(ts AT TIME ZONE coalesce(${zone}::text, 'UTC'), 'YYYY-MM-DD') END AS day, count(*) AS n, max(ts) AS ts FROM xm.events
+			WHERE ts >= ${since}::timestamptz AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
+			  AND (${project}::text IS NULL OR project = ${project})
+			  AND (${machine}::text IS NULL OR machine = ${machine})
+			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+			GROUP BY 1, 2, 3, 4, 5, 6, 7)
 		SELECT
 			(SELECT json_build_object('events', coalesce(sum(n), 0), 'sessions', count(DISTINCT session_id),
 				'prompts', coalesce(sum(n) FILTER (WHERE kind = 'prompt'), 0), 'newest', max(ts)) FROM e) AS totals,
@@ -696,8 +715,12 @@ async function stats(sql: Db, url: URL): Promise<Response> {
 			(SELECT coalesce(json_agg(c), '[]') FROM (SELECT lower(client) AS client, count(DISTINCT session_id) AS sessions, sum(n) AS events
 				FROM e WHERE client IS NOT NULL GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 20) c) AS clients,
 			(SELECT coalesce(json_agg(t), '[]') FROM (SELECT tool, sum(n) AS calls
-				FROM e WHERE tool IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20) t) AS tools`;
-	return json(200, { since, project, ...row });
+				FROM e WHERE tool IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20) t) AS tools,
+			(SELECT coalesce(json_agg(d), '[]') FROM (SELECT day, count(DISTINCT session_id) AS sessions, coalesce(sum(n) FILTER (WHERE kind = 'prompt'), 0) AS prompts, sum(n) AS events
+				FROM e WHERE day IS NOT NULL GROUP BY 1 ORDER BY 1 DESC LIMIT ${STATS_DAYS}) d) AS days,
+			(SELECT count(DISTINCT day)::int FROM e) AS day_count`;
+	const { days, day_count, ...counts } = row;
+	return json(200, { since, until, project, ...counts, ...(zone === null ? {} : { timezone: zone, days, day_count }) });
 }
 
 const RECAP_LIMIT = 1000;
@@ -709,11 +732,7 @@ async function recap(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
 	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
 	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until");
-	const zone = param("timezone") ?? "UTC";
-	// Only names: Postgres and JavaScript read the sign of an offset such as +08 in opposite ways.
-	let known = /^[A-Za-z][\w+/-]*$/.test(zone);
-	try { new Intl.DateTimeFormat("en", { timeZone: zone }); } catch { known = false; }
-	if (!known) throw new BadRequest("timezone must be a name such as Asia/Jakarta or UTC");
+	const zone = timeZone(param("timezone")) ?? "UTC";
 	// The sessions narrow it down first: events have no index on time alone.
 	const rows = await sql`SELECT to_char(e.ts AT TIME ZONE ${zone}, 'YYYY-MM-DD') AS day, e.project, e.session_id, s.machine, s.client,
 			min(e.ts) AS first_ts, max(e.ts) AS last_ts, count(*)::int AS events, (count(*) FILTER (WHERE e.kind = 'prompt'))::int AS prompts,
