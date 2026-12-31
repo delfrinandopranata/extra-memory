@@ -19,7 +19,15 @@ To add what a file holds to a memory, import it. It adds what is missing and cha
 bun cli/main.ts import ~/.extra-memory/backups/<file>.jsonl.gz
 ```
 
-These backups are on the same disk as the memory. To have a copy on another machine, see
+To give someone one project, or to move it to another memory, export only that. Read it first if others will get it: it holds
+your prompts, the replies and tool calls, with folder paths and the name of your machine.
+
+```bash
+bun cli/main.ts export --project <name> project.jsonl.gz
+gunzip -c project.jsonl.gz | less
+```
+
+The daily backups are on the same disk as the memory. To have a copy on another machine, see
 [Survive the loss of the host](survive-the-loss-of-the-host.md).
 
 ### Restore a damaged database

@@ -61,6 +61,7 @@ exit 0
 		expect(await cli("export", join(home, "x.gz"))).toMatchObject({ code: 1, err: expect.stringContaining("--force") });
 		expect((await cli("import", join(home, "x.gz"))).code).toBe(0);
 		await Bun.write(join(home, "password"), "correct horse battery\n");
+		expect(await cli("export", join(home, "x.gz"), "--project", "none", "--force")).toMatchObject({ code: 1, err: expect.stringContaining("Nothing is stored for project none") });
 		expect((await cli("export", join(home, "x.enc"), "--password-file", join(home, "password"))).out).toContain("It is encrypted");
 		expect(await cli("import", join(home, "x.enc"))).toMatchObject({ code: 1, err: expect.stringContaining("--password-file") });
 		expect((await cli("import", join(home, "x.enc"), "--password-file", join(home, "password"))).code).toBe(0);

@@ -19,10 +19,11 @@ const UNTIL = { ...str, description: "Before this time, same formats as since" }
 const TOOLS = [
 	{
 		name: "search",
-		description: "Full-text search over past AI sessions on every machine and in every AI tool (prompts, replies, tool calls). Newest first unless sort is relevance. Any part of a file path matches. A hit shows at most 400 characters: open it with `session`, passing its uuid as `around`.",
+		description: "Full-text search over past AI sessions on every machine and in every AI tool (prompts, replies, tool calls). Newest first unless sort is relevance. Any part of a file path matches. Without results, `try` is a wider query that has some. A hit shows at most 400 characters: open it with `session`, passing its uuid as `around`.",
 		inputSchema: { type: "object", required: ["query"], properties: {
-			query: { ...str, description: "Words or a phrase; supports \"quotes\", OR, -exclude" },
+			query: { ...str, description: "Words or a phrase; supports \"quotes\", OR, -exclude, and begin* for every word that begins so" },
 			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
+			session: { ...str, description: "Only this session: its session_id, or its first characters. Not together with project" },
 			kind: { type: "string", enum: ["prompt", "reply", "tool"] },
 			sort: { type: "string", enum: ["recent", "relevance"], description: "default recent" },
 			limit: { type: "number", description: "1-50, default 20" },
@@ -54,6 +55,14 @@ const TOOLS = [
 			path: { ...str, description: "Path from the root of the repository, such as src/main.ts. Folders differ per machine, so leave out the home folder" },
 			changed: { type: "boolean", description: "Only sessions that changed it, default false" },
 			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
+			limit: { type: "number", description: "1-100, default 20" },
+		} },
+	},
+	{
+		name: "files",
+		description: "Which files edit tools changed, latest first, with the number of changes and sessions. Use it to see what a session or a day touched. Pass a `path` to `file` for its history.",
+		inputSchema: { type: "object", properties: {
+			project: PROJECT, session: { ...str, description: "Only this session, in any project. The start of its id is enough" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			limit: { type: "number", description: "1-100, default 20" },
 		} },
 	},
@@ -131,8 +140,11 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 	const args = { ...given, since: dayStart(given.since), until: dayStart(given.until) } as Args;
 	switch (name) {
 		case "search": {
-			const { query, kind, limit, machine, client, since, until, sort } = args;
-			return api(config, "/x/search", { body: { query, ...projectFilter(args), kind, limit, machine, client, since, until, sort } });
+			const { query, session, kind, limit, machine, client, since, until, sort } = args;
+			const found = await api<{ session?: string | null }>(config, "/x/search", { body: { query, session, ...(session ? { project: args.project } : projectFilter(args)), kind, limit, machine, client, since, until, sort } });
+			// A memory from before 2.40.0 passes over the session, and searches every project.
+			if (session && !found.session) throw new Error("The memory is too old to search one session. On the host, run: extra-memory update");
+			return found;
 		}
 		case "session": {
 			const { id, around, limit, offset, kind } = args;
@@ -145,6 +157,10 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 		case "file": {
 			const { path, changed, machine, client, since, until, limit } = args;
 			return api(config, `/x/file?${queryOf({ path, changed, ...projectFilter(args), machine, client, since, until, limit })}`);
+		}
+		case "files": {
+			const { session, machine, client, since, until, limit } = args;
+			return api(config, `/x/files?${queryOf({ session, ...(session ? {} : projectFilter(args)), machine, client, since, until, limit })}`);
 		}
 		case "stats":
 			return api(config, `/x/stats?${queryOf({ project: args.project === "*" ? undefined : args.project, since: args.since })}`);

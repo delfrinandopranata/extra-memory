@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileHistory, pathInRepository } from "./history";
+import { changedFiles, fileHistory, pathInRepository } from "./history";
 
 let home: string;
 beforeAll(async () => {
@@ -37,5 +37,21 @@ test("says what each session did, and where to look when there is none", async (
 		expect(text).toBe("2026-01-01 10:20  mac (codex)  shop  changed it 1 time\n  fix it\n  session s1\n  event e1\n2026-01-01 10:20  mac  shop  named it in 3 calls\n  fix it\n  session s1\n  event e1");
 		sessions = [];
 		expect((await fileHistory(config, "/etc/hosts", { changed: "true" })).text).toBe("No session changed /etc/hosts in project shop. Look in every project with --project '*'.");
+	} finally { server.stop(true); }
+});
+
+test("lists the changed files, with their project only when there can be several", async () => {
+	const file = { path: "src/a.ts", project: "shop", changes: 2, sessions: 1, last_ts: "2026-01-01T10:20:00Z", session_id: "s1", event: "e1" };
+	let answer: object = { project: "shop", session: null, total: 30, truncated: true, files: [file] };
+	const server = Bun.serve({ port: 0, fetch: () => Response.json(answer) });
+	const text = async () => (await changedFiles({ url: `http://127.0.0.1:${server.port}`, token: "x" }, {})).text;
+	try {
+		expect(await text()).toBe("2026-01-01 10:20  src/a.ts  2 changes in 1 session\n1 of 30 files. Show more with --limit, up to 100.\nOnly the newest 5,000 changes were counted. Use --until to see older ones.");
+		answer = { project: null, session: null, total: 1, truncated: false, files: [file] };
+		expect(await text()).toBe("2026-01-01 10:20  shop  src/a.ts  2 changes in 1 session");
+		answer = { project: null, session: "s1", total: 1, truncated: false, files: [file] };
+		expect(await text()).toBe("2026-01-01 10:20  src/a.ts  2 changes");
+		answer = { project: null, session: "s1", total: 0, truncated: false, files: [] };
+		expect(await text()).toBe("No file was changed in session s1.");
 	} finally { server.stop(true); }
 });

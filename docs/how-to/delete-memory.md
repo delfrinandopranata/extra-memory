@@ -43,6 +43,17 @@ bun cli/main.ts delete --project <name> --list <list>
 The first two are about all sessions and lists of the project, the last one about a single list. Steps 3 and 4 above
 apply here too. New sessions in the project are stored again.
 
+## Delete a text, and keep the sessions
+
+See how often a name or a password is stored, then remove it. **This cannot be undone.** `[removed]` takes its place:
+
+```bash
+bun cli/main.ts redact - --dry-run < <file>
+bun cli/main.ts redact - --force < <file>
+```
+
+`<file>` holds only that text, exactly as it is stored. Steps 3 and 4 above apply here too.
+
 ## Passwords and tokens
 
 If the session held a password or a token, change that password or token too.

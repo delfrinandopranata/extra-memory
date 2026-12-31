@@ -23,13 +23,15 @@ export type Part = (typeof PARTS)[number];
 export interface Page { rows: Record<string, unknown>[]; next: string | null }
 export type Counts = Record<Part, number>;
 
-export async function exportPage(sql: Db, part: Part, after: string | null): Promise<Page> {
+/** With a project: only its lists and events. Ids of deleted sessions say nothing about their project, so there are none. */
+export async function exportPage(sql: Db, part: Part, after: string | null, project: string | null = null): Promise<Page> {
 	const rows = part === "deleted"
-		? await sql`SELECT session_id, deleted_at FROM xm.deleted_sessions WHERE ${after}::text IS NULL OR session_id > ${after} ORDER BY session_id LIMIT ${PAGE}`
+		? project !== null ? [] : await sql`SELECT session_id, deleted_at FROM xm.deleted_sessions WHERE ${after}::text IS NULL OR session_id > ${after} ORDER BY session_id LIMIT ${PAGE}`
 		: part === "lists"
-			? await sql`SELECT id::text, project, list_name, fields, machine, account, created_at FROM xm.work_state WHERE id > ${after ?? "0"}::text::bigint ORDER BY id LIMIT ${PAGE}`
+			? await sql`SELECT id::text, project, list_name, fields, machine, account, created_at FROM xm.work_state WHERE id > ${after ?? "0"}::text::bigint
+				AND (${project}::text IS NULL OR project = ${project}) ORDER BY id LIMIT ${PAGE}`
 			: await sql`SELECT uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client FROM xm.events
-				WHERE ${after}::text IS NULL OR uuid > ${after} ORDER BY uuid LIMIT ${PAGE}`;
+				WHERE (${after}::text IS NULL OR uuid > ${after}) AND (${project}::text IS NULL OR project = ${project}) ORDER BY uuid LIMIT ${PAGE}`;
 	const key = { deleted: "session_id", lists: "id", events: "uuid" }[part];
 	return { rows, next: rows.length === PAGE ? rows[PAGE - 1][key] : null };
 }
