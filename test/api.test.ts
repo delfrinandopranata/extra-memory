@@ -348,6 +348,16 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect(sessions[1].files.slice(0, 2)).toEqual(["f3.ts", "f11.ts"]);
 	});
 
+	test("compact gives the space of deleted sessions back, and keeps the rest", async () => {
+		const mine = `${project}-compact`, of = (n: number, session: string, text: string) => event(8400 + n, { project: mine, session_id: `${session}-${run}`, text });
+		await call("/x/ingest", { events: [of(0, "kept", "still here"), ...Array.from({ length: 60 }, (_, n) => of(1 + n, "gone", Array.from({ length: 1500 }, () => Math.random().toString(36).slice(2)).join(" ")))] });
+		await handleXm(sql, new Request(`http://test/x/session?id=gone-${run}`, { method: "DELETE" }), "/x/session");
+		const { status, body } = await call("/x/compact", {});
+		expect(status).toBe(200);
+		expect(body.bytes_after).toBeLessThan(body.bytes_before);
+		expect((await call(`/x/sessions?project=${mine}`)).body.sessions.map((s: any) => s.session_id)).toEqual([`kept-${run}`]);
+	});
+
 	test("a machine can be renamed, also to one that has work", async () => {
 		const [old, now, other] = [`old-${run}`, `now-${run}`, `other-${run}`], mine = `${project}-machines`;
 		await call("/x/ingest", { events: [event(8201, { project: mine, session_id: `m1-${run}`, machine: old }), event(8202, { project: mine, session_id: `m2-${run}`, machine: other })] });

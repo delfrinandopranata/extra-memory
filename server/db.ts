@@ -23,6 +23,17 @@ export async function trimLog(sql: Query): Promise<void> {
 	if (log.files > 8 || log.unsaved > 32 * MB) await sql.unsafe("CHECKPOINT");
 }
 
+/**
+ * Frees the room of deleted and replaced rows for new ones, in the tables where they are many. A Postgres server does so by
+ * itself; the built-in database never does, so its tables would only grow.
+ */
+export async function reuseSpace(sql: Query): Promise<string[]> {
+	const tables = await sql`SELECT format('%I.%I', schemaname, relname) AS name FROM pg_stat_user_tables
+		WHERE n_dead_tup > 1000 + 0.1 * n_live_tup OR n_mod_since_analyze > 1000 + 0.1 * n_live_tup ORDER BY 1`;
+	for (const { name } of tables) await sql.unsafe(`VACUUM (ANALYZE) ${name}`);
+	return tables.map((t) => t.name);
+}
+
 /** Another process has the database open. */
 export class InUseError extends Error {}
 
@@ -64,9 +75,10 @@ export async function openLocked(dir: string): Promise<Db> {
 		{ unsafe: (text: string) => runner.exec(text) });
 	const sql = query(pg);
 	const trimming = setInterval(() => trimLog(sql).catch((error) => console.error("trimming the database log failed:", error)), 60_000);
-	trimming.unref();
+	const reusing = setInterval(() => reuseSpace(sql).catch((error) => console.error("freeing room in the database failed:", error)), 600_000);
+	for (const timer of [trimming, reusing]) timer.unref();
 	return Object.assign(sql, {
 		begin: <T>(run: (tx: Query) => Promise<T>) => pg.transaction((tx) => run(query(tx))) as Promise<T>,
-		close: async () => { clearInterval(trimming); await pg.close(); },
+		close: async () => { clearInterval(trimming); clearInterval(reusing); await pg.close(); },
 	});
 }

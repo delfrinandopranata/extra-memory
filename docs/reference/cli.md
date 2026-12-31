@@ -218,6 +218,11 @@ folder.
 | `--dry-run` | With `rename`: say what would change, and change nothing |
 | `-f`, `--force` | With `rename`: do not ask when the new name has work already. Needed then when there is no terminal |
 
+## compact
+
+`extra-memory compact` gives the disk space of [deleted](#delete) sessions back. New work takes that space by itself, so this only
+helps when the disk is short of room. Other commands wait while it runs, and it needs free space for a copy of the largest table.
+
 ## machines
 
 `extra-memory machines` lists the machines whose work is stored, the latest work first.

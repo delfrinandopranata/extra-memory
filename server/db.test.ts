@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openBuiltIn, trimLog } from "./db";
+import { openBuiltIn, reuseSpace, trimLog } from "./db";
 
 test("the log of the built-in database shrinks again after many writes, and the data stays", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "xm-log-"));
@@ -17,6 +17,24 @@ test("the log of the built-in database shrinks again after many writes, and the 
 		await db.close();
 		db = await openBuiltIn(dir);
 		expect(await db`SELECT count(*)::int AS n FROM t`).toEqual([{ n: 200000 }]);
+	} finally {
+		await db.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+}, 60_000);
+
+test("new rows of the built-in database take the room of deleted ones", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "xm-room-")), db = await openBuiltIn(dir);
+	const fill = () => db.unsafe("INSERT INTO t SELECT repeat(md5(g::text), 20) FROM generate_series(1, 20000) g");
+	const size = async (): Promise<number> => (await db`SELECT pg_relation_size('t')::float8 AS bytes`)[0].bytes;
+	try {
+		await db.unsafe("CREATE TABLE t (b text)");
+		await fill();
+		const full = await size();
+		await db.unsafe("DELETE FROM t");
+		for (let i = 0; i < 50 && !(await reuseSpace(db)).includes("public.t"); i++) await Bun.sleep(100); // Postgres counts the rows a moment later
+		await fill();
+		expect(await size()).toBeLessThan(full * 1.1);
 	} finally {
 		await db.close();
 		await rm(dir, { recursive: true, force: true });
