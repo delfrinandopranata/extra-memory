@@ -6,6 +6,22 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.75.0
+
+### Added
+
+- The [MCP server](docs/reference/mcp-tools.md) supports MCP 2026-07-28, the version without a handshake. AI tools with the
+  older versions connect as before.
+
+### Changed
+
+- A tool that asks for an MCP version that the server does not know gets 2025-11-25 as the answer, instead of its own question
+  back.
+
+### Fixed
+
+- `setup` waits up to 3 minutes for the first start of the memory, instead of one, so that it does not fail on a slow machine.
+
 ## 2.74.0
 
 ### Added

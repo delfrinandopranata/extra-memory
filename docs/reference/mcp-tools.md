@@ -5,6 +5,9 @@
 The MCP server `mcp/server.ts` gives an AI tool these tools. `project` defaults to the project of the folder
 that the server was started in. Tools with a window, such as Cursor, may start it elsewhere: then the AI must name it.
 
+The server speaks MCP 2026-07-28, in which every request names its version, and the versions with a handshake: 2025-11-25,
+2025-06-18, 2025-03-26 and 2024-11-05.
+
 | Tool | Arguments | Result |
 |---|---|---|
 | `search` | `query`, `project` or `session`, `machine`, `client`, `kind`, `tool`, `since`, `until`, `sort`, `exact`, `limit` (1 to 50) | Matching prompts, replies and tool calls. `sort` is `recent` (default) or `relevance`. Without a match, `try` can name a wider query that has some |
