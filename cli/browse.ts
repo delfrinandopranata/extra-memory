@@ -5,14 +5,15 @@
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { api, dayStart, type ClientConfig } from "../client/common";
+import type { List } from "./lists";
 import { plain, warn } from "./print";
+import type { Entry } from "./recap";
 
 interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
 interface Event { uuid: string; ts: string; kind: string; tool: string | null; text: string; length?: number }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
 interface Changed { path: string; project: string; changes: number; sessions: number; last_ts: string; event: string }
 interface Found { session_id: string; project: string; machine: string; client: string | null; last_ts: string; calls: number; changes: number; event: string; first_prompt: string | null }
-interface List { list: string; items: Record<string, unknown>[] }
 
 /** Stored text as one short line. */
 const short = (text: string, max: number) => {
@@ -47,10 +48,12 @@ const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "
 
 const page = (title: string, body: Part, status = 200) => new Response(html`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} - extra-memory</title><style>${new Safe(STYLE)}</style></head>
-<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/files">Changed files</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
+<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/days">Days</a> <a href="/lists">To-do lists</a> <a href="/files">Changed files</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
 
 const clock = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
 const when = (ts: string) => html`<time datetime="${new Date(ts).toISOString()}">${clock.format(new Date(ts))}</time>`;
+/** The time only, below a heading that says the day. */
+const hour = (ts: string) => clock.format(new Date(ts)).slice(-5);
 const place = (s: { machine: string; client?: string | null; project: string }) => `${s.project}, on ${s.machine}${s.client ? ` (${s.client})` : ""}`;
 const link = (path: string, args: Record<string, string | number | undefined>) =>
 	`${path}?${new URLSearchParams(Object.entries(args).filter(([, v]) => v !== undefined && v !== "").map(([k, v]): [string, string] => [k, String(v)]))}`;
@@ -77,6 +80,8 @@ ${since}
 <button type="submit">Search</button></form>`;
 }
 
+const openLists = (lists: List[]) => html`<ul>${lists.map((l) => html`<li><p>${l.list}</p>${l.items.map((i) => html`<p dir="auto">${String(i.status ?? "todo")}: ${short(String(i.task), 300)}</p>`)}</li>`)}</ul>`;
+
 async function home(get: Get, q: URLSearchParams): Promise<Response> {
 	const words = q.get("q")?.trim(), project = q.get("project") || undefined, kind = q.get("kind") || undefined;
 	const since = q.get("since") ? dayStart(q.get("since")!) : undefined;
@@ -88,11 +93,38 @@ async function home(get: Get, q: URLSearchParams): Promise<Response> {
 	}
 	const lists = project ? (await get<{ work_state: List[] }>(link("/x/context", { project, limit: 1 }))).work_state : [];
 	const { sessions } = await get<{ sessions: Session[] }>(link("/x/sessions", { project, since, limit: 50 }));
-	return page(project ?? "Your memory", [form, lists.length > 0 && html`<h2>Open to-do lists</h2><ul>${lists.map((l) => html`<li><p>${l.list}</p>${l.items.map((i) => html`<p dir="auto">${String(i.status ?? "todo")}: ${short(String(i.task), 300)}</p>`)}</li>`)}</ul>`,
+	return page(project ?? "Your memory", [form, lists.length > 0 && [html`<h2>Open to-do lists</h2>`, openLists(lists)],
 		html`<h2>${sessions.length === 0 ? "No sessions" : "Newest sessions"}</h2>`, sessionList(sessions)]);
 }
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The open to-do lists of every project. */
+async function lists(get: Get): Promise<Response> {
+	const all = (await get<{ lists: List[] }>("/x/work-state?project=*")).lists;
+	return page("Open to-do lists", all.length === 0 ? html`<p>No list is open.</p>` : [...Map.groupBy(all, (l) => l.project ?? "")].map(([project, own]) =>
+		html`<h2><a href="${link("/", { project })}">${label(project, "Unnamed project")}</a></h2>${openLists(own)}`));
+}
+
+const DAYS = 7;
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Midnight here, some days away. A day can have 23 or 25 hours. */
+const shift = (d: Date, days: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
+
+/** What was done on each day: a week that ends with the day `to`, or with today. */
+async function days(get: Get, q: URLSearchParams): Promise<Response> {
+	const today = shift(new Date(), 0), given = q.get("to")?.match(/^(\d{4})-(\d\d)-(\d\d)$/);
+	const asked = given ? new Date(Number(given[1]), Number(given[2]) - 1, Number(given[3])) : today, to = asked < today ? asked : today;
+	const project = q.get("project") || undefined, from = shift(to, 1 - DAYS), next = shift(to, DAYS);
+	const data = await get<{ entries: Entry[]; truncated: boolean }>(link("/x/recap", { project, since: from.toISOString(), until: shift(to, 1).toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
+	const parts = html`<nav aria-label="Other days"><p><a href="${link("/days", { project, to: isoDay(shift(to, -DAYS)) })}">Earlier</a>${to < today && html`<a href="${link("/days", { project, to: next < today ? isoDay(next) : undefined })}">Later</a>`}</p></nav>`;
+	const name = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "long" });
+	return page(`Days from ${isoDay(from)} to ${isoDay(to)}`, [html`<form action="/days">${to < today && html`<input type="hidden" name="to" value="${isoDay(to)}">`}${(await choices(get, q)).project}<button type="submit">Show</button></form>`, parts,
+		data.entries.length === 0 && html`<p>No session in these days.</p>`,
+		[...Map.groupBy(data.entries, (e) => e.day)].map(([day, own]) => html`<h2>${name.format(new Date(`${day}T00:00:00Z`))} ${day}</h2><ul>${own.map((e) => html`<li><p dir="auto"><a href="${link("/session", { id: e.session_id })}">${label(e.first_prompt, e.session_id)}</a></p>
+<p class="soft">${hour(e.first_ts)}${hour(e.last_ts) !== hour(e.first_ts) && ` to ${hour(e.last_ts)}`}, ${place(e)}, ${count(e.prompts, "prompt")}</p>${e.last_reply && html`<p dir="auto">${short(e.last_reply, 240)}</p>`}${e.files_changed ? html`<p class="soft">Changed <a href="${link("/files", { session: e.session_id })}">${count(e.files_changed, "file")}</a></p>` : null}</li>`)}</ul>`),
+		data.truncated && html`<p>There is more. Choose one project to see less at once.</p>`, data.entries.length > 0 && parts]);
+}
 
 /** The files that were changed: in one session, in a project or anywhere. */
 async function files(get: Get, q: URLSearchParams): Promise<Response> {
@@ -149,6 +181,8 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 		try {
 			if (url.pathname === "/") return await home(get, url.searchParams);
 			if (url.pathname === "/session") return await session(get, url.searchParams);
+			if (url.pathname === "/days") return await days(get, url.searchParams);
+			if (url.pathname === "/lists") return await lists(get);
 			if (url.pathname === "/files") return await files(get, url.searchParams);
 			if (url.pathname === "/file") return await file(get, url.searchParams);
 			return page("Not found", "There is no such page.", 404);

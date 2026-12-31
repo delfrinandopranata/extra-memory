@@ -18,6 +18,8 @@ beforeAll(() => {
 		if (pathname === "/x/search") return Response.json({ results: [{ ...event, ...session, uuid: "e:1", text: EVIL }] });
 		if (pathname === "/x/sessions") return Response.json({ sessions: [session, { ...session, session_id: "s2", first_prompt: " " }] });
 		if (pathname === "/x/context") return Response.json({ work_state: [{ list: "todo", items: [{ task: EVIL }] }] });
+		if (pathname === "/x/work-state") return Response.json({ lists: [{ project: EVIL, list: EVIL, state: {}, items: [{ task: EVIL }] }, { project: "shop", list: "release", state: {}, items: [{ task: "tag it", status: "doing" }] }] });
+		if (pathname === "/x/recap") return Response.json({ truncated: false, entries: [{ ...session, day: "2026-01-01", prompts: 1, files_changed: 2, files: ["a", "b"] }, { ...session, session_id: "s2", day: "2025-12-31", prompts: 2 }] });
 		if (pathname === "/x/files") return Response.json({ total: 140, truncated: true, files: [{ path: "src/a.ts", project: "shop", changes: 1, sessions: 2, last_ts: session.last_ts, event: "e:1" }, { path: EVIL, project: EVIL, changes: 3, sessions: 1, last_ts: session.last_ts, event: "e:2" }] });
 		if (pathname === "/x/file") return Response.json({ truncated: false, sessions: [{ ...session, calls: 4, changes: 2, event: "e:1" }, { ...session, calls: 1, changes: 0, event: "e:2" }] });
 		if (search.includes("id=none")) return Response.json({ error: "session not found" }, { status: 404 });
@@ -44,7 +46,7 @@ test("only the browser that opened the address gets in, and only once", async ()
 	expect((await read("/")).status).toBe(200);
 });
 test("stored text never becomes markup, and no page holds a script or the token", async () => {
-	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/files", "/files?session=s1", `/file?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
+	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/days", "/lists", "/files", "/files?session=s1", `/file?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
 		const page = await read(path), text = await page.text();
 		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
 		expect(text).not.toContain("<script");
@@ -65,6 +67,24 @@ test("a long session has parts, and every link says something", async () => {
 	expect(text).toContain('<a href="/session?id=s1">Earlier</a>');
 	expect(text).toContain('<a href="/session?id=s1&#38;offset=100">Later</a>');
 	expect(await (await read("/")).text()).toContain('<a href="/session?id=s2">s2</a>');
+});
+test("days come in weeks of this machine's time, and lead to sessions and files", async () => {
+	const text = await (await read("/days?project=shop&to=2026-01-02")).text();
+	const sent = new URLSearchParams(asked.find((a) => a.path.startsWith("/x/recap"))!.path.split("?")[1]);
+	expect([sent.get("since"), sent.get("until"), sent.get("project")]).toEqual([new Date(2025, 11, 27).toISOString(), new Date(2026, 0, 3).toISOString(), "shop"]);
+	expect(text).toContain("<h1>Days from 2025-12-27 to 2026-01-02</h1>");
+	expect(text).toContain("<h2>Thursday 2026-01-01</h2>");
+	expect(text).toContain('<a href="/days?project=shop&#38;to=2025-12-26">Earlier</a><a href="/days?project=shop&#38;to=2026-01-09">Later</a>');
+	const hour = (minute: string) => `${String(new Date(session.first_ts).getHours()).padStart(2, "0")}:${minute}`;
+	expect(text).toContain(`${hour("00")} to ${hour("20")}, shop, on mac (codex), 1 prompt`);
+	expect(text).toContain('Changed <a href="/files?session=s1">2 files</a>');
+	for (const to of ["", "?to=x", "?to=9999-01-01"]) expect(await (await read(`/days${to}`)).text()).not.toContain(">Later<");
+});
+test("the lists of every project are on one page", async () => {
+	const text = await (await read("/lists")).text();
+	expect(asked.map((a) => a.path)).toEqual(["/x/work-state?project=*"]);
+	expect(text).toContain('<h2><a href="/?project=shop">shop</a></h2>');
+	expect(text).toContain("doing: tag it");
 });
 test("changed files lead to the sessions that changed them, and those to the change", async () => {
 	const all = await (await read("/files?project=shop&since=7d")).text();
