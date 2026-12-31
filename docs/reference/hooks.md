@@ -73,6 +73,11 @@ The hooks are in `~/.cursor/hooks.json`.
 Crush calls `stop` in its `TurnEnd` hook, with `--client crush`. No hook of Crush can add text to a prompt, so `session-start` and
 `prompt` are not used. The hook is in `~/.config/crush/crush.json`.
 
+## goose
+
+goose calls `stop` in its `Stop` and `SessionEnd` hooks, with `--client goose`. No hook of goose can add text to a prompt, so
+`session-start` and `prompt` are not used. The hooks are in a plugin of our own, `~/.agents/plugins/extra-memory/`.
+
 ## opencode and Kilo Code
 
 opencode has no hooks like these. `install` writes `~/.config/opencode/plugins/extra-memory.js`, which loads the plugin

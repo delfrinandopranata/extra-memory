@@ -43,6 +43,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | Cursor | Yes | At the start of a session | Yes, prompts and replies |
 | VS Code, with its Copilot agent | Yes | Yes, not tried in VS Code yet | Yes, not tried in VS Code yet |
 | Crush | Yes | No: its hooks cannot add text to a prompt | Yes, with tool calls |
+| goose | Yes | No: the AI is told to search first | Yes, with tool calls |
 | Zed | Yes | No: the AI is told to search first | Yes, with tool calls |
 | Claude Desktop | Yes | No | No: the AI is asked to store results with the `remember` tool |
 | Any other tool that runs local MCP servers | Yes, [added by hand](docs/how-to/connect-an-ai-tool.md#connect-another-tool) | No | No: as above |
