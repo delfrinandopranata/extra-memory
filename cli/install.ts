@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { callsUs, cursorHooks, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
+import { kimiDir } from "../client/kimi";
 import { qwenDir } from "../client/qwen";
 
 const REPO = resolve(import.meta.dir, "..");
@@ -37,7 +38,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codex" | "copilot" | "cursor" | "gemini" | "qwen"; timeout: number; flat?: boolean }
+export interface HookSet { hooks: Hooks; client?: "codex" | "copilot" | "cursor" | "gemini" | "kimi" | "qwen"; timeout: number; flat?: boolean; /** Kept in a TOML file, with one [[hooks]] table each. */ toml?: boolean }
 
 const hookCommand = (repo: string, mode: Mode, client: HookSet["client"], home?: string) =>
 	`${shellPath(join(repo, "client", "hook.ts"), home)} ${mode}${client ? ` --client ${client}` : ""}`;
@@ -188,6 +189,46 @@ const codexConfig = (dryRun: boolean) => editFile(join(codexDir(), "config.toml"
 	return { text: existsSync(file) ? text : null, next };
 });
 
+interface TomlHook { event?: unknown; command?: unknown }
+
+function tomlHooks(text: string, file: string): TomlHook[] {
+	let hooks: unknown;
+	try { ({ hooks = [] } = Bun.TOML.parse(text) as { hooks?: unknown }); } catch { throw new Error(`${file} is not valid TOML. Nothing in it was changed`); }
+	if (!Array.isArray(hooks) || !hooks.every(isObject)) throw new Error(`"hooks" in ${file} does not have the expected form. Nothing in it was changed`);
+	return hooks;
+}
+
+/** A TOML file with each hook registered once. Only our lines are added or changed, so that comments stay. */
+export function withTomlHooks(text: string, file: string, set: HookSet, bun: string, repo: string, home = homedir()): string {
+	const before = tomlHooks(text, file);
+	const wanted: TomlHook[] = structuredClone(before);
+	const unsafe = () => new Error(`The hooks in ${file} could not be changed safely. Remove those of ${NAME} by hand, then run this again. Nothing was changed`);
+	let next = text;
+	for (const [event, mode] of Object.entries(set.hooks)) {
+		const command = `${shellPath(bun, home)} ${hookCommand(repo, mode, set.client, home)}`;
+		const ours = wanted.filter((h) => h.event === event && typeof h.command === "string" && (h.command === command || hookPattern(mode).test(h.command)));
+		if (ours.length === 0) {
+			// A new table can always go at the end of a TOML file. A JSON string is valid TOML.
+			next = `${next}${next && !next.endsWith("\n") ? "\n" : ""}${next ? "\n" : ""}[[hooks]]\nevent = ${JSON.stringify(event)}\ncommand = ${JSON.stringify(command)}\ntimeout = ${set.timeout}\n`;
+			wanted.push({ event, command, timeout: set.timeout } as TomlHook);
+		} else {
+			if (ours.length > 1) throw unsafe(); // two copies would store and recall everything twice
+			next = next.replace(JSON.stringify(ours[0].command), () => JSON.stringify(command));
+			ours[0].command = command;
+		}
+	}
+	// Reading it back proves that nothing else changed.
+	let same = false;
+	try { same = Bun.deepEquals(Bun.TOML.parse(next), { ...Bun.TOML.parse(text) as object, hooks: wanted }); } catch { /* not a file that a table can be added to */ }
+	if (!same) throw unsafe();
+	return next;
+}
+
+const installTomlHooks = (set: HookSet & { file: () => string }, dryRun: boolean) => editFile(set.file(), dryRun, async (file) => {
+	const text = await readText(file);
+	return { text, next: withTomlHooks(text ?? "", file, set, BUN, REPO) };
+});
+
 /** A file of our own: opencode loads every file in that folder. */
 const opencodeLoader = () => `// Written by ${NAME} install. It loads the plugin from your copy of the repository.
 import { ExtraMemory as plugin } from ${JSON.stringify(join(REPO, "client", "opencode.ts"))};
@@ -219,6 +260,8 @@ const codexHooks = { hooks: CLAUDE_HOOKS, client: "codex" as const, timeout: 5, 
 const geminiHooks = { hooks: GEMINI_HOOKS, client: "gemini" as const, timeout: 5000, file: () => inHome(".gemini", "settings.json") }; // milliseconds
 /** Newer versions count in seconds, but read 1000 and more as the milliseconds of older ones. */
 const qwenHooks = { hooks: CLAUDE_HOOKS, client: "qwen" as const, timeout: 5000, file: () => join(qwenDir(), "settings.json") };
+/** Not ~/.kimi, which belongs to the older kimi-cli. */
+const kimiHooks = { hooks: CLAUDE_HOOKS, client: "kimi" as const, timeout: 5, toml: true, file: () => join(kimiDir(), "config.toml") };
 
 const cursorHookSet = { hooks: CURSOR_HOOKS, client: "cursor" as const, timeout: 5, flat: true, file: cursorHooks };
 const copilotHooks = { hooks: CLAUDE_HOOKS, client: "copilot" as const, timeout: 5, file: () => join(copilotDir(), "hooks", `${NAME}.json`) };
@@ -259,6 +302,14 @@ export const CLIENTS: Record<string, Client> = {
 		found: () => has("qwen") || existsSync(qwenDir()),
 		hooks: qwenHooks,
 		install: (dryRun) => editJson(qwenHooks.file(), dryRun, (s) => withServer(withHooks(s, qwenHooks, BUN, REPO).settings, "mcpServers", STDIO)),
+	},
+	kimi: {
+		label: "Kimi Code",
+		// The older kimi-cli has a command with the same name.
+		found: () => existsSync(kimiDir()),
+		hooks: kimiHooks,
+		install: async (dryRun) => [...await installTomlHooks(kimiHooks, dryRun),
+			...await editJson(join(kimiDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
 	},
 	cursor: {
 		label: "Cursor",
@@ -309,6 +360,17 @@ export const CLIENTS: Record<string, Client> = {
 	},
 };
 
+/** The commands registered per hook event. */
+async function commandsOf(hooks: HookSet & { file: () => string }): Promise<(event: string) => unknown[]> {
+	const file = hooks.file();
+	if (hooks.toml) {
+		const all = tomlHooks(await readText(file) ?? "", file);
+		return (event) => all.filter((h) => h.event === event).map((h) => h.command);
+	}
+	const { settings } = await readJson(file);
+	return (event) => { const groups = settings.hooks?.[event]; return (Array.isArray(groups) ? groups : []).flatMap(hooksOf).map((h) => h.command); };
+}
+
 /** For each tool found on this machine that has hooks: the hook events that are not registered. */
 export async function missingHooks(): Promise<{ found: string[]; problems: string[]; /** The tools that `install` can repair. */ fixes: string[] }> {
 	const found = Object.entries(CLIENTS).filter(([, c]) => c.found());
@@ -320,12 +382,9 @@ export async function missingHooks(): Promise<{ found: string[]; problems: strin
 		}
 		if (!hooks) continue;
 		try {
-			const { settings } = await readJson(hooks.file());
-			const missing = Object.entries(hooks.hooks).filter(([event, mode]) => {
-				const groups = settings.hooks?.[event];
-				return !(Array.isArray(groups) ? groups : []).some((g) => hooksOf(g).some((h) =>
-					typeof h.command === "string" && (h.command.endsWith(hookCommand(REPO, mode, hooks.client)) || hookPattern(mode).test(h.command))));
-			}).map(([event]) => event);
+			const commands = await commandsOf(hooks);
+			const missing = Object.entries(hooks.hooks).filter(([event, mode]) => !commands(event).some((command) =>
+				typeof command === "string" && (command.endsWith(hookCommand(REPO, mode, hooks.client)) || hookPattern(mode).test(command)))).map(([event]) => event);
 			if (missing.length > 0) {
 				problems.push(`${label} does not run these hooks: ${missing.join(", ")}. Add them with: ${NAME} install ${name}`);
 				fixes.push(name);

@@ -46,6 +46,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `CODEX_HOME` | Where Codex CLI keeps its hooks and sessions. Default `~/.codex` |
 | `COPILOT_HOME` | Where Copilot CLI keeps its hooks and sessions. Default `~/.copilot` |
 | `QWEN_HOME`, `QWEN_RUNTIME_DIR` | Where Qwen Code keeps its settings, and its sessions when that is another folder. Default `~/.qwen` |
+| `KIMI_CODE_HOME` | Where Kimi Code keeps its settings and sessions. Default `~/.kimi-code` |
 | `XDG_DATA_HOME` | Where Zed keeps its threads on Linux. Default `~/.local/share` |
 
 ## Ports

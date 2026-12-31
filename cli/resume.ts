@@ -8,6 +8,7 @@ import { InputError, UsageError } from "./usage";
 const TOOLS: Record<string, (id: string) => string[]> = {
 	"claude-code": (id) => ["claude", "--resume", id], codex: (id) => ["codex", "resume", id], copilot: (id) => ["copilot", `--resume=${id}`],
 	gemini: (id) => ["gemini", "--resume", id], opencode: (id) => ["opencode", "--session", id], qwen: (id) => ["qwen", "--resume", id],
+	kimi: (id) => ["kimi", "--session", id],
 };
 /** An id comes from the memory and ends up in a command: anything else than these characters gets none. */
 const PLAIN_ID = /^[A-Za-z0-9][\w-]*$/;

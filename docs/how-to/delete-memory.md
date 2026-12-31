@@ -21,7 +21,7 @@ Use this when a session holds something that should not be kept, such as a paste
 3. The AI tool's own files still hold the text. On every machine that has a copy, list them:
 
    ```bash
-   find ~/.claude/projects ~/.codex/sessions ~/.copilot/session-state ~/.gemini/tmp ~/.qwen/projects -name '*<session-id>*'
+   find ~/.claude/projects ~/.codex/sessions ~/.copilot/session-state ~/.gemini/tmp ~/.qwen/projects ~/.kimi-code/sessions -name '*<session-id>*'
    ```
 
    Check the list, then delete those files and folders. Gemini CLI shortens the id in its file names, so search there
