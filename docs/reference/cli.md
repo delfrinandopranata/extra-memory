@@ -412,6 +412,17 @@ has at most 20,000 characters. Known [secrets](../explanation/security-model.md)
 |---|---|
 | `-p`, `--project <name>` | Another project |
 | `--pin` | Also [pin](#pin) it |
+| `--edit <id>` | Put the text in this note instead. The note keeps its id, time and pin. The old text is gone, except from backups |
+
+## notes
+
+`extra-memory notes` lists the notes of a project, the newest first, each with its id and the first 600 characters.
+`extra-memory notes port` lists those that [`search`](#search) finds with that word. What an AI tool stored with `remember` is not a note of yours: `search` finds it.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `-n`, `--limit <n>` | 1 to 50 notes, default 20 |
 
 ## pin
 
