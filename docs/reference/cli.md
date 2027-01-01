@@ -352,12 +352,13 @@ itself, such as `localhost`, and of `example.com` are left out. The newest 5,000
 `extra-memory browse` opens the memory in your browser, to search it and to read sessions and open to-do lists. It runs until
 you press Ctrl-C. Nothing can be changed there. Times are in the time zone of this machine.
 
-"Days" shows what was done, as [`recap`](#recap) does, one week at a time. "To-do lists" shows the open lists of every project.
+"Days" shows what was done, as [`recap`](#recap) does, one week at a time, and how long, as [`hours`](#hours) does. "To-do lists" shows the open lists of every project.
 "Changed files" lists what [`files`](#files) lists, the latest 100. A file opens its history, as [`file`](#file) shows it.
 From a session, or from the history of a file, you can open what changed in the files, as [`changes`](#changes) shows it.
 The history of a file also leads to its text as the AI tools left it, as [`recover`](#recover) prints it,
 and finds the session that wrote a line of it, as [`why`](#why) does.
 "Commands" lists what [`commands`](#commands) lists, the latest or the most often run 100, each in full up to 2,000 characters.
+"Code" shows the code that the AI tools gave in their replies, the latest 50 blocks, as [`code`](#code) does.
 A session shows the command that goes on with it in its AI tool, as [`resume`](#resume) does, and leads to its [`related`](#related) sessions.
 
 The address works once, and then only in the browser that opened it. Only this machine can reach it.
