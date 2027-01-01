@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { amount, comparedHours, hours, length, pauseOf, periodOf, rateOf, timeBefore } from "./hours";
+import { amount, budgetOf, comparedHours, hours, length, pauseOf, periodOf, rateOf, timeBefore, withBudget } from "./hours";
 
 let dir: string, sql: Db;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
@@ -117,4 +117,13 @@ test("compares the hours with those of the time before", async () => {
 	expect(data.compared).toMatchObject({ seconds: 2400, days: 1, projects: [{ seconds: 0, before: 1200 }, { seconds: 600, before: 1800 }] });
 	expect((await comparedHours(config, { since: "2026-01-05", until: "2026-01-06", project: "shop" })).text).toEndWith("Compared with 2026-01-04 00:00 to 2026-01-05 00:00 UTC: 0h 30m more, it was 0h 00m on 0 days");
 	expect((await comparedHours(config, { since: "2026-01-06T12:00:00Z", until: "2026-01-07T12:00:00Z", project: "none" })).text).toContain("the same, it was");
+});
+test("says how much of an agreed time is used", async () => {
+	expect([budgetOf("40"), budgetOf("7.5")]).toEqual([40, 7.5]);
+	for (const wrong of ["0", "-4", "4h", "", "1e3"]) expect(() => budgetOf(wrong)).toThrow("--budget must be");
+	const result = await hours(config, { since: "2026-01-05", until: "2026-01-06" }, false), first = (n: number) => withBudget(result, n).text.split("\n")[0];
+	expect(first(1)).toBe("0h 40m of 1h 00m used (66%), 0h 20m left");
+	expect(first(0.5)).toBe("0h 40m of 0h 30m used (133%), 0h 10m over");
+	expect(withBudget(result, 1)).toMatchObject({ data: { seconds: 2400, budget: { hours: 1, seconds_left: 1200 } }, text: expect.stringContaining(`left\n\n${result.text}`) });
+	expect(first(0.01)).toBe("0h 40m of 0h 01m used (4000%), 0h 39m over");
 });

@@ -5,7 +5,7 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathInRepository } from "../cli/history";
-import { comparedHours, hours, pauseOf, PERIODS, rateOf } from "../cli/hours";
+import { budgetOf, comparedHours, hours, pauseOf, PERIODS, rateOf, withBudget } from "../cli/hours";
 import { recover } from "../cli/recover";
 import { report } from "../cli/report";
 import { standup } from "../cli/standup";
@@ -127,6 +127,7 @@ const TOOLS = [
 			rate: { type: "number", description: "Also say what the time costs, at this amount for an hour" },
 			compare: { type: "boolean", description: "Also say how much more or less it is than in the time just before, as long as this one, default false" },
 			pause: { type: "integer", minimum: 1, maximum: 240, description: "The longest pause that still counts as work, in minutes. Default 15" },
+			budget: { type: "number", description: "Also say how much of this many agreed hours is used, and what is left" },
 		} },
 	},
 	{
@@ -366,7 +367,9 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			if (text(args.per) !== undefined && per === undefined) throw new Error(`per must be ${PERIODS.join(" or ")}`);
 			const filter = { project: args.project === "*" ? undefined : text(args.project), tag: text(args.tag), machine: text(args.machine), client: text(args.client), since: text(args.since), until: text(args.until), pause: text(args.pause) === undefined ? undefined : pauseOf(text(args.pause)!) };
 			const rate = text(args.rate) === undefined ? undefined : rateOf(text(args.rate)!);
-			return { hours: (args.compare === true ? await comparedHours(config, filter, per, rate) : await hours(config, filter, false, per, rate)).text };
+			const budget = text(args.budget) === undefined ? undefined : budgetOf(text(args.budget)!);
+			const result = args.compare === true ? await comparedHours(config, filter, per, rate) : await hours(config, filter, false, per, rate);
+			return { hours: (budget === undefined ? result : withBudget(result, budget)).text };
 		}
 		case "context":
 			return api(config, `/x/context?${queryOf({ ...projectArg(args), limit: Number(args.limit ?? 8) })}`);

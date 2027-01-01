@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.188.0
+
+### Added
+
+- `extra-memory hours --tag acme --during this-month --budget 40` shows [how much of an agreed time is used](docs/reference/cli.md#hours), and how much is left or over. AI tools give `budget` to `hours`.
+
 ## 2.187.0
 
 ### Added

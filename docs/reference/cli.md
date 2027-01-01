@@ -548,6 +548,8 @@ it compares December with the whole of November: whole months are compared with 
 
 `extra-memory hours --pause 30` also counts the pauses of up to 30 minutes, for example when you read long answers. `--pause 5` counts less.
 
+`extra-memory hours --tag acme --during this-month --budget 40` begins with how much of 40 agreed hours is used, and how much is left or over.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project |
@@ -560,6 +562,7 @@ it compares December with the whole of November: whole months are compared with 
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour |
 | `--compare` | Also show how much more or less it is than in the time just before, which is as long |
 | `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
+| `--budget <hours>` | Also show how much of this many agreed hours is used, and what is left |
 | `--csv` | Print comma-separated values |
 
 ## tokens

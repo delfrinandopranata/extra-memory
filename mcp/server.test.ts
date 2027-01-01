@@ -80,8 +80,9 @@ test("hours gives the time as text, also per week and with what it costs", async
 	expect((await callTool("hours", { compare: true })).hours).toContain("UTC: the same, it was 1h 30m on 1 day");
 	expect((await callTool("hours", { during: "2025-12" })).hours).toContain("1h 30m");
 	for (const args of [{ during: "soon" }, { during: "2025", since: "7d" }]) expect((await rpc("tools/call", { name: "hours", arguments: args })).content[0].text).toContain("during");
+	expect((await callTool("hours", { budget: 2, compare: true })).hours).toStartWith("1h 30m of 2h 00m used (75%), 0h 30m left\n\n1h 30m on 1 day.");
 	expect((await callTool("hours", { pause: 30 })).hours).toContain("Pauses of more than 30 minutes");
-	for (const [args, message] of [[{ per: "year" }, "week or month"], [{ rate: -1 }, "rate must be"], [{ pause: 0 }, "from 1 to 240"]] as const) expect((await rpc("tools/call", { name: "hours", arguments: args })).content[0].text).toContain(message);
+	for (const [args, message] of [[{ per: "year" }, "week or month"], [{ rate: -1 }, "rate must be"], [{ pause: 0 }, "from 1 to 240"], [{ budget: -1 }, "number of hours"]] as const) expect((await rpc("tools/call", { name: "hours", arguments: args })).content[0].text).toContain(message);
 });
 test("file, files, commands and stats take a tag, and say so when the memory is too old for it", async () => {
 	for (const [name, args] of [["file", { path: "a.ts" }], ["files", {}], ["commands", {}], ["stats", {}]] as const) {
