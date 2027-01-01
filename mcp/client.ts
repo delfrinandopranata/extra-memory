@@ -26,6 +26,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "kilo", says: /^kilo/i, stored: () => callsUs(kiloPlugin()) },
 	{ name: "kimi", says: /^kimi/i, stored: always },
 	{ name: "letta", says: /^letta/i, stored: () => callsUs(lettaMod()) },
+	{ name: "nanocoder", says: /^nanocoder/i, stored: always },
 	{ name: "omp", says: /^omp\b/i, stored: () => callsUs(ompExtension()) },
 	{ name: "openclaw", says: /^openclaw/i, stored: openclawLinked },
 	{ name: "opencode", says: /^opencode/i, stored: () => callsUs(opencodePlugin()) },

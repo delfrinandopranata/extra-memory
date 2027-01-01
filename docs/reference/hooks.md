@@ -133,6 +133,12 @@ Grok Build calls `session-start` in its `SessionStart` hook, `prompt` in `UserPr
 `~/.extra-memory/grok/`. The argument `tool`, in the `PreToolUse` hook, gives it to the model with the next tool call, once.
 What a prompt brought up is removed at the end of its turn when no tool call came, and the rest after a day.
 
+## Nanocoder
+
+Nanocoder calls `session-start` in its `session-start` hook, `prompt` in `user-prompt-submit`, and `stop` in `pre-compact` and
+`session-end`, with `--client nanocoder`. It tells a hook everything in its environment, so nothing is read from stdin, and the
+answer is plain text. Between those, the MCP server looks once a minute for sessions that were saved.
+
 ## Letta Code
 
 Letta Code has mods. `install` writes `~/.letta/mods/extra-memory.js`, which loads `client/letta-mod.ts` from your copy of the

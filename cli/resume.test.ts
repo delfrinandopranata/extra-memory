@@ -22,6 +22,7 @@ test("each tool has its own command, in the folder of the session", () => {
 	expect(resumeCommand({ ...s, session_id: "local-conv-3-764b7c29", client: "letta" })).toBe("cd /home/me/app && letta --conv local-conv-3");
 	expect(resumeCommand({ ...s, client: "omp" })).toBe("cd /home/me/app && omp --resume 0b9c-1");
 	expect(resumeCommand({ ...s, client: "openhands" })).toBe("cd /home/me/app && openhands --resume 0b9c-1");
+	expect(resumeCommand({ ...s, client: "nanocoder" })).toBe("cd /home/me/app && nanocoder --resume 0b9c-1");
 	expect(resumeCommand({ ...s, client: "vibe" })).toBe("cd /home/me/app && vibe --resume 0b9c-1");
 	expect(resumeCommand({ session_id: "ses_1", client: "opencode" })).toBe("opencode --session ses_1");
 	expect(resumeCommand({ session_id: "ses_1", client: "kilo" })).toBe("kilo --session ses_1");
