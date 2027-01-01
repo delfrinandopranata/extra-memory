@@ -47,7 +47,7 @@ import { redactStored } from "./redact";
 import { recap } from "./recap";
 import { newToken, removeSetup, serve, setup, whyStopped } from "./service";
 import { update } from "./update";
-import { why } from "./why";
+import { why, whyCommit } from "./why";
 
 const DOCS = "https://github.com/delfrinandopranata/extra-memory/blob/main/docs/reference/cli.md";
 const TIMEOUT_MS = 10_000;
@@ -78,6 +78,7 @@ const OPTIONS = {
 	unfinished: { type: "boolean" },
 	diff: { type: "boolean" },
 	csv: { type: "boolean" },
+	commit: { type: "string" },
 	raw: { type: "boolean" },
 	tag: { type: "string" },
 	language: { type: "string" },
@@ -258,12 +259,19 @@ export const COMMANDS: Record<string, Command> = {
 		},
 	},
 	why: {
-		summary: "Show which session wrote a line of a file, and what was asked there",
-		usage: "why <file>:<line> | why <file> <text>",
-		examples: ["why src/main.ts:42", "why src/main.ts 'timeout: 30_000'   (the whole line, without the spaces around it)", "why src/main.ts:42 --project '*'"],
-		flags: { project: `${PROJECT_HELP}; '*' looks in every project` },
-		args: [1, Infinity],
-		run: (config, [file, ...text], values) => why(config, file, text.join(" "), projectFilter(values)),
+		summary: "Show which session wrote a line of a file, or made a commit",
+		usage: "why <file>:<line> | why <file> <text> | why --commit <commit>",
+		examples: ["why src/main.ts:42", "why src/main.ts 'timeout: 30_000'   (the whole line, without the spaces around it)", "why --commit HEAD", "why src/main.ts:42 --project '*'"],
+		flags: { commit: "Show the sessions that made this commit of the Git repository here", project: `${PROJECT_HELP}; '*' looks in every project` },
+		args: [0, Infinity],
+		run(config, [file, ...text], values) {
+			if (values.commit !== undefined) {
+				if (file !== undefined) throw new UsageError("give a file or --commit, not both");
+				return whyCommit(config, values.commit, projectFilter(values));
+			}
+			if (file === undefined) throw new UsageError("say which line or commit: extra-memory why src/main.ts:42, or extra-memory why --commit HEAD");
+			return why(config, file, text.join(" "), projectFilter(values));
+		},
 	},
 	related: {
 		summary: "Show the sessions that changed the same files as one",

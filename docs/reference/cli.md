@@ -122,8 +122,13 @@ the text of the line: `extra-memory why src/main.ts 'timeout: 30_000'`. It must 
 It knows what edit tools wrote, not what you typed yourself or what a shell command changed. Of each change the memory stores the
 first 20,000 characters, and before 2.119.0 the first 1,500, so a line further on in a new file is not found. The newest 50 tool calls with this line are compared.
 
+`extra-memory why --commit HEAD` shows the sessions that made a commit of the Git repository here, those with the most of its files
+first: who changed a file of it before the commit was written, but after the commit that changed this file before. The first 200 files
+count.
+
 | Flag | Meaning |
 |---|---|
+| `--commit <commit>` | Show the sessions that made this commit, such as `HEAD`, a hash or a tag |
 | `-p`, `--project <name>` | Look in this project, or in every one with `'*'`. Default: the project of the current folder |
 
 ## related

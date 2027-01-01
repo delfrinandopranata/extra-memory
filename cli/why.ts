@@ -1,4 +1,4 @@
-/** `extra-memory why`: which session wrote a line of a file, what was asked there and what the AI answered. */
+/** `extra-memory why`: which session wrote a line of a file, what was asked there and what the AI answered, and which sessions made a commit. */
 import { readFile } from "node:fs/promises";
 import { api, type ClientConfig } from "../client/common";
 import { clip } from "../client/events";
@@ -62,4 +62,46 @@ export async function why(config: ClientConfig, given: string, text: string, fil
 	return { data: { path, line: number, text: line, change: { ...changed, session_id: id, project: session.project, machine: session.machine, client: session.client ?? null }, prompt: asked && { event: asked.uuid, ts: asked.ts, text: asked.text }, reply: answer && { event: answer.uuid, ts: answer.ts, text: answer.text } },
 		text: [place, `  ${line}`, "", `Written ${change.ts.slice(0, 16).replace("T", " ")} on ${session.machine}${session.client ? ` (${session.client})` : ""}, project ${session.project}`, `  session ${id}`, `  event ${change.event}`,
 			...part("Asked", asked, 1000), ...part("Answered", answer, 1500)].join("\n") };
+}
+
+async function git(args: string[], cwd: string): Promise<string | null> {
+	const proc = Bun.spawn(["git", ...args], { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+	const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+	return code === 0 ? out : null;
+}
+
+interface Maker { session_id: string; project: string; machine: string; client: string | null; last_ts: string; first_prompt: string | null }
+/** How many files of a commit are looked up, and how many at once. */
+const MAX_FILES = 200, AT_ONCE = 8;
+
+/** The sessions whose work is in a commit: those that changed one of its files after the commit that changed the file before. */
+export async function whyCommit(config: ClientConfig, rev: string, filter: { project?: string; cwd?: string }, cwd = process.cwd()) {
+	const top = (await git(["rev-parse", "--show-toplevel"], cwd).catch(() => { throw new InputError("git is not installed"); }))?.trim();
+	if (!top) throw new InputError("This folder is in no Git repository.");
+	const sha = (await git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${rev}^{commit}`], top))?.trim();
+	if (!sha) throw new InputError(`This repository has no commit ${rev}.`);
+	const [ts = "", subject = ""] = (await git(["log", "-1", "--format=%aI%x00%s", sha], top) ?? "").trim().split("\0");
+	const all = (await git(["diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--no-renames", "-m", "--first-parent", "-z", sha], top) ?? "").split("\0").filter(Boolean);
+	const files = all.filter((f) => !f.includes('"')).slice(0, MAX_FILES), made = new Map<string, Maker & { files: string[] }>();
+	for (let i = 0; i < files.length; i += AT_ONCE) {
+		await Promise.all(files.slice(i, i + AT_ONCE).map(async (path) => {
+			// By the time of writing, which a rebase keeps. The last change of a file before this commit belongs to another one.
+			const before = (await git(["log", "-1", "--format=%aI", `${sha}^`, "--", path], top))?.trim() || undefined;
+			if (before && Date.parse(before) >= Date.parse(ts)) return;
+			const query = new URLSearchParams({ path, changed: "true", limit: "100", until: new Date(Date.parse(ts) + 1000).toISOString(), ...(before ? { since: new Date(before).toISOString() } : {}), ...filter });
+			for (const s of (await api<{ sessions: Maker[] }>(config, `/x/file?${query}`, { timeoutMs: TIMEOUT_MS })).sessions) {
+				const known = made.get(s.session_id) ?? { session_id: s.session_id, project: s.project, machine: s.machine, client: s.client, last_ts: s.last_ts, first_prompt: s.first_prompt, files: [] };
+				known.files.push(path);
+				if (s.last_ts > known.last_ts) known.last_ts = s.last_ts;
+				made.set(s.session_id, known);
+			}
+		}));
+	}
+	const sessions = [...made.values()].map((s) => ({ ...s, files: s.files.sort() })).sort((a, b) => b.files.length - a.files.length || b.last_ts.localeCompare(a.last_ts) || a.session_id.localeCompare(b.session_id));
+	const data = { commit: sha, ts, subject, files: all.length, truncated: all.length > MAX_FILES, sessions }, count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+	const head = [`${sha.slice(0, 10)}  ${clean(subject)}`, `Written ${new Date(ts).toISOString().slice(0, 16).replace("T", " ")}, ${count(all.length, "file")}`];
+	if (sessions.length === 0) return { data, text: [...head, "", "No stored session changed these files before the commit, since they were last committed."].join("\n") };
+	return { data, text: [...head, ...sessions.flatMap((s) => ["", `${s.last_ts.slice(0, 16).replace("T", " ")}  ${s.machine}${s.client ? ` (${s.client})` : ""}  ${s.project}  ${s.files.length} of ${count(all.length, "file")}`,
+		`  ${clip(clean(s.first_prompt ?? "").replace(/\s+/g, " "), 160)}`, `  session ${s.session_id}`, `  ${s.files.slice(0, 5).join(", ")}${s.files.length > 5 ? ` and ${s.files.length - 5} more` : ""}`]),
+		...(data.truncated ? ["", `Only the first ${MAX_FILES} files were looked up.`] : [])].join("\n") };
 }
