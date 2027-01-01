@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { comparedTokens, costs, pricesAt, readPrices, savePrices, short, tokenLine, tokens } from "./tokens";
+import { amountOf, comparedTokens, costs, pricesAt, readPrices, savePrices, short, tokenLine, tokens, withAmount } from "./tokens";
 
 test("shows the tokens per model, day and project", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "xm-tokens-")), sql = await openBuiltIn(join(dir, "db"));
@@ -78,6 +78,7 @@ test("saved prices count without being named, but not for a spreadsheet", async 
 		expect((await run()).out).not.toContain("cost");
 		expect(() => pricesAt("saved", saved)).toThrow("no prices are saved");
 		expect(await run("--save")).toMatchObject({ code: 2, err: expect.stringContaining("give both") });
+		expect(await run("--budget", "5")).toMatchObject({ code: 2, err: expect.stringContaining("needs the prices") });
 		await writeFile(file, "{");
 		expect(await run("--prices", file, "--save")).toMatchObject({ code: 2 });
 		expect(stat(saved)).rejects.toThrow(); // a wrong file is not kept
@@ -86,9 +87,20 @@ test("saved prices count without being named, but not for a spreadsheet", async 
 		expect((await stat(saved)).mode & 0o777).toBe(0o600);
 		await rm(file);
 		expect((await run()).out).toContain("2.00  gpt-x");
+		expect((await run("--budget", "5")).out).toStartWith("2.00 of 5.00 used (40%), 3.00 left\n\nSince ");
+		expect((await run("--budget", "5", "--csv")).code).toBe(2);
 		expect((await run("--csv")).out).toBe("day,input,output,cache_read,cache_write\n2026-01-02,1000000,0,0,0\n");
 		expect(pricesAt("saved", saved)).toBe(saved);
 		await savePrices(saved, saved);
 		expect(await readPrices(saved)).toEqual({ gpt: { input: 2 } });
 	} finally { await server.stop(true); await rm(home, { recursive: true }); }
 }, 30_000);
+test("a budget says what is used, left and to be expected", () => {
+	expect([amountOf("50"), amountOf("99.5")]).toEqual([50, 99.5]);
+	for (const wrong of ["0", "-5", "5€", "", "1e3"]) expect(() => amountOf(wrong)).toThrow("--budget must be");
+	const month = (total: number, without_price: string[] = []) => ({ data: { since: "2026-06-01T00:00:00Z", until: "2026-07-01T00:00:00Z", cost: { total, without_price } }, text: "rest" }), on = (day: string) => new Date(`2026-${day}T00:00:00Z`);
+	expect(withAmount(month(20), 50, on("06-11"))).toMatchObject({ data: { budget: { amount: 50, left: 30, expected: 60 } }, text: "20.00 of 50.00 used (40%), 30.00 left\nIf it goes on like this, 60.00 at the end of this time\n\nrest" });
+	expect(withAmount(month(50.014, ["x"]), 50, on("07-02")).text).toBe("50.01 of 50.00 used (100%), 0.01 over, without x, as a price is missing\n\nrest");
+	expect(withAmount(month(20), 50, new Date("2026-06-01T20:00:00Z")).text).not.toContain("like this");
+	expect(withAmount({ ...month(20), data: { ...month(20).data, until: null } }, 50, on("06-11")).text).not.toContain("like this");
+});

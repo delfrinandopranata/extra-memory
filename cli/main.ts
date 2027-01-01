@@ -29,7 +29,7 @@ import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
 import { space } from "./space";
-import { comparedTokens, pricesAt, SAVED_PRICES, savePrices, tokenLine, tokens } from "./tokens";
+import { comparedTokens, amountOf, pricesAt, SAVED_PRICES, savePrices, tokenLine, tokens, withAmount } from "./tokens";
 import { start } from "./start";
 import { renameTag, tag, tagAll, tagNew, tags } from "./tag";
 import { webPage } from "./page";
@@ -539,8 +539,8 @@ export const COMMANDS: Record<string, Command> = {
 	tokens: {
 		summary: "Show how many tokens the AI tools used, per model, day and project",
 		usage: "tokens",
-		examples: ["tokens", "tokens --since 30d", "tokens --project shop --since 2026-12-01 --until 2027-01-01", "tokens --since 30d --csv > tokens.csv", "tokens --since 30d --prices prices.json   (with what they cost)", "tokens --prices prices.json --save   (and from now on without --prices)", "tokens --during 2026 --per month", "tokens --during last-month --compare   (with the month before)"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Show weeks or months in place of days: week or month", compare: "Also show how much more or less it is than in the time just before, as long as this one", csv: "Print the days as comma-separated values", prices: "Also show the cost of each model and project, at the prices in this JSON file (default: the saved ones, if any)", save: "Keep the prices of --prices on this machine, for the next times" },
+		examples: ["tokens", "tokens --since 30d", "tokens --project shop --since 2026-12-01 --until 2027-01-01", "tokens --since 30d --csv > tokens.csv", "tokens --since 30d --prices prices.json   (with what they cost)", "tokens --prices prices.json --save   (and from now on without --prices)", "tokens --during 2026 --per month", "tokens --during last-month --compare   (with the month before)", "tokens --during this-month --budget 50   (how much of 50 is used, at the saved prices)"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Show weeks or months in place of days: week or month", compare: "Also show how much more or less it is than in the time just before, as long as this one", csv: "Print the days as comma-separated values", prices: "Also show the cost of each model and project, at the prices in this JSON file (default: the saved ones, if any)", save: "Keep the prices of --prices on this machine, for the next times", budget: "Also show how much of this amount is used, and what is left. Needs prices" },
 		args: [0, 0],
 		run: async (config, _args, values) => {
 			const per = perOf(values), filter = { project: values.project === "*" ? undefined : values.project, tag: values.tag, machine: values.machine, client: values.client, since: values.since, until: values.until };
@@ -548,8 +548,11 @@ export const COMMANDS: Record<string, Command> = {
 			if (values.save && values.prices === undefined) throw new UsageError("--save keeps the prices of --prices, so give both");
 			if (values.save && values.csv) throw new UsageError("--save and --csv can't be used together");
 			const prices = pricesAt(values.prices) ?? (!values.csv && existsSync(SAVED_PRICES) ? SAVED_PRICES : undefined);
+			if (values.budget !== undefined && values.csv) throw new UsageError("--csv prints the days as they are, so --budget does not apply");
+			const budget = values.budget === undefined ? undefined : amountOf(values.budget);
+			if (budget !== undefined && prices === undefined) throw new UsageError("--budget needs the prices of the models. Give them with --prices prices.json, and keep them with --save");
 			if (values.save) await savePrices(prices!);
-			const shown = await (values.compare ? comparedTokens(config, filter, prices, per) : tokens(config, filter, values.csv === true, prices, per));
+			const found = await (values.compare ? comparedTokens(config, filter, prices, per) : tokens(config, filter, values.csv === true, prices, per)), shown = budget === undefined ? found : withAmount(found, budget);
 			return values.save ? { ...shown, text: `${shown.text}\n\nThe prices are saved, and count from now on. To stop that, delete ${SAVED_PRICES}` } : shown;
 		},
 	},
