@@ -9,6 +9,7 @@ import { handoverOf } from "../client/handover";
 import { RECENT_OK } from "../client/ingest";
 import { nanocoderChanged } from "../client/nanocoder";
 import { xumChanged, xumProject } from "../client/xum";
+import { nanobotChanged } from "../client/nanobot";
 import { QUIET_MS, zedChanged } from "../client/zed";
 import { version } from "../package.json";
 import { toolOf } from "./client";
@@ -284,7 +285,7 @@ const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const META = "io.modelcontextprotocol/";
 
 /** The tools that have no hooks, or none that runs after a session is saved: when they last changed a session, and for how long a session is then still unfinished. */
-const WATCHED: Record<string, [changed: () => number | null, quietMs: number]> = { nanocoder: [nanocoderChanged, 0], xum: [xumChanged, 0], zed: [zedChanged, QUIET_MS] };
+const WATCHED: Record<string, [changed: () => number | null, quietMs: number]> = { nanobot: [nanobotChanged, 0], nanocoder: [nanocoderChanged, 0], xum: [xumChanged, 0], zed: [zedChanged, QUIET_MS] };
 let isWatched = false;
 function setClient(info: unknown): void {
 	const name = (info as { name?: unknown } | null | undefined)?.name;

@@ -54,6 +54,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | OpenHands CLI | Yes | Yes | Yes, with tool calls |
 | Aider | Yes | No: it has no hook for it | No: it cannot use MCP servers, but `/run extra-memory search` works |
 | Crush | Yes | No: its hooks cannot add text to a prompt | Yes, with tool calls |
+| nanobot | Yes | No: a skill tells the AI to search first | Yes, with tool calls |
 | goose | Yes | No: the AI is told to search first | Yes, with tool calls |
 | Xum (Mux before) | Yes | No: the AI is told to search | Yes, when it looks for the tools |
 | Zed | Yes | No: the AI is told to search first | Yes, with tool calls |

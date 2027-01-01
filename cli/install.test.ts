@@ -95,6 +95,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".openhands/mcp.json"), '{"mcpServers":{"extra-memory":{"command":"old","env":{"XM_URL":"u"}}}}');
 	await Bun.write(file(".config/goose/config.yaml"), "GOOSE_MODEL: m # mine\nextensions:\n  developer:\n    enabled: true\n");
 	await Bun.write(file(".config/gptme/config.toml"), "# mine\n[user]\nname = \"Me\"\n\n[plugins]\npaths = [\"/p\"] # my own\nenabled = [\"mine\"]\n\n[env]\nMODEL = \"m\"\n");
+	await Bun.write(file(".nanobot/config.json"), '{"agents":{"defaults":{"model":"m"}},"tools":{"exec":{"timeout":9}}}');
 	await Bun.write(file(".hermes/config.yaml"), "model: m # mine\nhooks:\n  on_session_end:\n  - command: ./x.sh\nmcp_servers: {}\n");
 	await Bun.write(file(".aider.conf.yml"), "# mine\ndark-mode: true\n");
 	await Bun.write(file(".mastracode/plugins/plugins.json"), '{"plugins":{"mine":{"enabled":true,"source":"local","specifier":"/p","path":"/p","entry":"a.ts"}},"disabledPlugins":[]}');
@@ -134,6 +135,8 @@ test("without names, every tool that is found is connected, and other settings s
 	expect(gptme).toStartWith(`# mine\n[user]\nname = "Me"\n\n[plugins]\npaths = ["${gptmePlugin}", "/p"] # my own\nenabled = ["extra_memory", "mine"]\n\n[env]\n`);
 	expect(Bun.TOML.parse(gptme)).toMatchObject({ env: { MODEL: "m" }, mcp: { enabled: true, servers: [{ name: "extra-memory", command: process.execPath, env: { XM_CLIENT: "gptme" } }] } });
 	expect(await Bun.file(join(gptmePlugin, "hooks", "__init__.py")).text()).toContain("client/gptme-plugin.py");
+	expect(await file(".nanobot/config.json").json()).toMatchObject({ agents: { defaults: { model: "m" } }, tools: { exec: { timeout: 9 }, mcpServers: { "extra-memory": { command: process.execPath, env: { XM_CLIENT: "nanobot" } } } } });
+	expect(await file(".nanobot/workspace/skills/extra-memory/SKILL.md").text()).toContain('metadata: {"nanobot":{"always":true}}');
 	const mastra = await file(".mastracode/plugins/plugins.json").json();
 	expect(mastra.plugins).toMatchObject({ mine: { path: "/p" }, "extra-memory": { enabled: true, source: "local", path: join(dir, ".mastracode/plugins/extra-memory"), entry: "index.ts" } });
 	expect((await import(file(".mastracode/plugins/extra-memory/index.ts").name!)).default).toMatchObject({ id: "extra-memory", processors: expect.any(Function) });
@@ -224,7 +227,7 @@ test("without names, every tool that is found is connected, and other settings s
 	expect(Object.keys(before).filter((path) => after[path] === undefined)).toEqual([]);
 	for (const path of [".config/zed/settings.json", ".config/kilo/kilo.jsonc", ".xum/mcp.jsonc"]) for (const note of before[path].match(/\/\/.*/g)!) expect(after[path]).toContain(note);
 	for (const path of [".kimi-code/config.toml", ".vibe/hooks.toml", ".grok/config.toml", ".config/goose/config.yaml", ".config/gptme/config.toml", ".hermes/config.yaml", ".aider.conf.yml"]) expect(after[path]).toBe(before[path]);
-	expect(Object.keys(after).filter((path) => path.includes("plugins/extra-memory") || path.includes("plugins/extra_memory") || path.includes("extensions/extra-memory") || path.includes("openclaw-plugin/"))).toEqual([]);
+	expect(Object.keys(after).filter((path) => path.includes("plugins/extra-memory") || path.includes("plugins/extra_memory") || path.includes("skills/extra-memory") || path.includes("extensions/extra-memory") || path.includes("openclaw-plugin/"))).toEqual([]);
 	const calls = await file("calls").text();
 	for (const call of ["claude mcp remove --scope user extra-memory", "vibe mcp remove extra-memory", "openclaw plugins uninstall --force --keep-files extra-memory", "openclaw mcp unset extra-memory"]) expect(calls.trimEnd().split("\n").slice(-8)).toContain(call);
 	expect((await run(["gemini"], {}, "uninstall")).out).toContain("nothing of extra-memory was found");
