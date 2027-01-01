@@ -107,7 +107,7 @@ takes the newest session of the project. `extra-memory changes <id> main.ts` sho
 session that changed a file, use [`file`](#file).
 
 The diff comes from what the AI gave to its edit tools, so it has no line numbers, and changes that a shell command made are not in it.
-Of each call the memory stores the first 1,500 characters: a longer change ends with "the rest was not stored".
+Of each call the memory stores the first 20,000 characters, and before 2.119.0 the first 1,500: a longer change ends with "the rest was not stored".
 
 | Flag | Meaning |
 |---|---|
@@ -120,7 +120,7 @@ It reads the line in the file here, and looks for the change that added it. For 
 the text of the line: `extra-memory why src/main.ts 'timeout: 30_000'`. It must be the whole line, without the spaces around it.
 
 It knows what edit tools wrote, not what you typed yourself or what a shell command changed. Of each change the memory stores the
-first 1,500 characters, so a line further on in a new file is not found. The newest 50 tool calls with this line are compared.
+first 20,000 characters, and before 2.119.0 the first 1,500, so a line further on in a new file is not found. The newest 50 tool calls with this line are compared.
 
 | Flag | Meaning |
 |---|---|
@@ -192,8 +192,8 @@ A path is taken from the root of its Git repository, so it also finds work on ma
 name without a folder, such as `Dockerfile`, finds that name in every folder of the project.
 
 "Changed" means that an edit tool of the AI wrote the file. A change made by a shell command counts as a call that names the
-file. Only the first 1,500 characters of a tool call are stored, so a later file of a long patch is missed. The newest 2,000
-calls that name the file are counted.
+file. Only the first 20,000 characters of an edit are stored, and before 2.119.0 the first 1,500, so a later file of a long
+patch is missed. The newest 2,000 calls that name the file are counted.
 
 | Flag | Meaning |
 |---|---|

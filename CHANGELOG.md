@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.119.0
+
+### Changed
+
+- What an AI writes into files is stored up to 20,000 characters for each change, instead of 1,500. So `changes`, `file --diff`, `why` and
+  `search` know the rest of a new file too. This is for new sessions: what is stored already stays as it is, and the
+  database grows faster.
+
 ## 2.118.0
 
 ### Added

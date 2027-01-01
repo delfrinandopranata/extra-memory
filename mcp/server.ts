@@ -235,7 +235,7 @@ async function wroteLine(config: ClientConfig, path: string, line: string, filte
 	if (!path.trim()) throw new Error("path is required");
 	if (!line.trim() || line.trim().includes("\n")) throw new Error("line must be the text of one line, such as: const TIMEOUT_MS = 10_000;");
 	const { data: { line: _, prompt, reply, ...found } } = await why(config, path, line, filter), short = (e: typeof prompt) => e && { ...e, text: clip(e.text, 2000) };
-	return { ...found, prompt: short(prompt), reply: short(reply), ...(found.change ? {} : { note: "No stored change added this line. It may be older than the memory, written by hand or by a shell command, or lie beyond the first 1,500 characters of a change." }) };
+	return { ...found, prompt: short(prompt), reply: short(reply), ...(found.change ? {} : { note: "No stored change added this line. It may be older than the memory, written by hand or by a shell command, or lie beyond the part of a long change that is stored." }) };
 }
 
 async function callTool(config: ClientConfig, name: string, given: Args): Promise<unknown> {

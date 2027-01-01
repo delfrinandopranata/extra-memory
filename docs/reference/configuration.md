@@ -89,5 +89,6 @@ All of them are open on `127.0.0.1` only.
 |---|---|
 | Prompt | 20,000 characters |
 | Reply | 8,000 characters |
-| Tool input | 1,500 characters |
+| Input of a tool that changes files | 20,000 characters |
+| Input of any other tool | 1,500 characters |
 | Subagent text | 8,000 characters |

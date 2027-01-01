@@ -49,7 +49,7 @@ export async function why(config: ClientConfig, given: string, text: string, fil
 	const change = writerOf(made, line);
 	if (!change) {
 		return { data: { path, line: number, text: line, change: null, prompt: null, reply: null },
-			text: [`No stored change added this line to ${path}:`, `  ${line}`, "", "It may be older than the memory, written by hand, or lie beyond the first 1,500 characters that the memory keeps of a change.",
+			text: [`No stored change added this line to ${path}:`, `  ${line}`, "", "It may be older than the memory, written by hand, or lie beyond the part of a long change that is stored.",
 				`The sessions that changed the file: extra-memory file ${path} --changed`].join("\n") };
 	}
 	const id = change.session.session_id, at = Date.parse(change.ts);

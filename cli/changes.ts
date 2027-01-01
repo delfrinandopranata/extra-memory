@@ -120,7 +120,7 @@ const shown = (changes: Made[]) => changes.flatMap((c) => ["", `${minute(c.ts)} 
 /** Said once, at the end. */
 const howMuchIsCut = (changes: Made[]) => {
 	const cut = changes.filter((c) => c.cut).length;
-	return cut > 0 ? ["", `The memory stores the first 1,500 characters of each tool call: ${cut} of these changes ${cut === 1 ? "is" : "are"} longer.`] : [];
+	return cut > 0 ? ["", `The memory stores the first 20,000 characters of a change, and before 2.119.0 the first 1,500: ${cut} of these changes ${cut === 1 ? "is" : "are"} longer.`] : [];
 };
 
 export async function sessionChanges(config: ClientConfig, id: string, words: string[]) {
