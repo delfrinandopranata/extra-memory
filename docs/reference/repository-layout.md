@@ -100,6 +100,7 @@
 | `server/code.ts` | Blocks of code in a reply, and one name for each language |
 | `server/link.ts` | How a web address in a text is recognized |
 | `server/redact.ts` | Removes known secrets before text is stored |
+| `server/repeat.ts` | To-do items that come back |
 | `compose.yml` | Postgres and memory API containers, for the Docker setup |
 | `box-connect.sh`, `backup.sh`, `status.sh` | Scripts for the host |
 | `scripts/` | Checks that run on every pull request, the release, and the upgrade from claude-extra-mem |

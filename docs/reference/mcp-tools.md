@@ -25,7 +25,7 @@ The server speaks MCP 2026-07-28, in which every request names its version, and 
 | `remember` | `text`, `request`, `project`, `tags` | Stores a note as a session of its own, labelled with the AI tool, with these [tags](cli.md#tag). For tools without hooks |
 | `tag` | `sessions` (1 to 100 ids), `add`, `remove` | Gives these sessions [tags](cli.md#tag), or takes them off. `sessions` has all tags of each one now, and `failed` the ids that could not be changed |
 | `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
-| `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open. An item can have a day in `due`, such as `2027-01-31` |
+| `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open. An item can have a day in `due`, such as `2027-01-31`, and come back after it is done with `every`, such as `1w` or `1m` (a month) |
 
 In `search`, `sessions`, `file`, `files`, `commands`, `recap`, `hours`, `tokens`, `stats` and `work_state_read`, `project: "*"` means every project.
 

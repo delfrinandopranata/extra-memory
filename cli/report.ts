@@ -1,6 +1,6 @@
 /** `extra-memory report`: the work of a week or a month as one short Markdown text or web page, to send to someone. Without AI, and without replies, paths, machines or ids. */
 import { api, type ClientConfig } from "../client/common";
-import { byDue, dayOf, dueNote } from "../client/due";
+import { byDue, dayOf, dueNote, finishedAt } from "../client/due";
 import { amount, length, rounded } from "./hours";
 import type { List } from "./lists";
 import { escape, page } from "./page";
@@ -75,8 +75,7 @@ export async function report(config: ClientConfig, filter: { project?: string; t
 	}
 	for (const p of hours.projects) of(p.project).seconds = p.seconds;
 	for (const l of work.lists) for (const i of l.items) {
-		const at = Date.parse(String(i.updated)), project = l.project ?? filter.project ?? "";
-		if (String(i.status).toLowerCase() === "done" && at >= from && at < to) of(project).finished.push({ task: String(i.task), day: dayOf(new Date(at)) });
+		for (const at of finishedAt(i)) if (at.getTime() >= from && at.getTime() < to) of(l.project ?? filter.project ?? "").finished.push({ task: String(i.task), day: dayOf(at) });
 	}
 	// What is open now says nothing about the end of an earlier time.
 	if (to > now.getTime()) for (const l of work.lists) {

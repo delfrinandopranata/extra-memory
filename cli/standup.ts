@@ -1,6 +1,6 @@
 /** `extra-memory standup`: the last day with work, what is in progress and what is due, as short Markdown to say or paste. Without AI. */
 import { api, type ClientConfig } from "../client/common";
-import { byDue, dayOf, dueNote, dueOf } from "../client/due";
+import { byDue, dayOf, dueNote, dueOf, finishedAt } from "../client/due";
 import type { List } from "./lists";
 import { checkTag } from "./history";
 import { line, type Entry } from "./recap";
@@ -22,12 +22,12 @@ export async function standup(config: ClientConfig, project: string | undefined,
 	checkTag(tag, recap);
 	// A note is no work.
 	const sessions = recap.entries.filter((e) => e.client !== "note" && e.day <= today), last = sessions.map((e) => e.day).filter((d) => d < today).sort().at(-1) ?? null;
-	const items = work.lists.flatMap((l) => byDue(l.items).map((i) => ({ item: i, project: l.project ?? project ?? "", list: l.list, task: String(i.task), status: String(i.status ?? "todo").toLowerCase(), due: dueOf(i), on: i.updated ? dayOf(new Date(String(i.updated))) : "" })));
+	const items = work.lists.flatMap((l) => byDue(l.items).map((i) => ({ item: i, project: l.project ?? project ?? "", list: l.list, task: String(i.task), status: String(i.status ?? "todo").toLowerCase(), due: dueOf(i), on: finishedAt(i).map((at) => dayOf(at)) })));
 	const open = items.filter((i) => !["done", "dropped"].includes(i.status));
 	const next = [...open.filter((i) => i.due !== null && i.due <= today), ...open.filter((i) => i.status === "doing" && !(i.due !== null && i.due <= today))];
 	const shown = (i: (typeof items)[number]): Item => ({ project: i.project, list: i.list, task: i.task, status: i.status, due: i.due });
 	const name = (p: string) => (project === undefined ? `${line(p, 100)}: ` : "");
-	const days = [last, today].filter((d): d is string => d !== null).map((day) => ({ day, sessions: sessions.filter((e) => e.day === day), finished: items.filter((i) => i.status === "done" && i.on === day) }));
+	const days = [last, today].filter((d): d is string => d !== null).map((day) => ({ day, sessions: sessions.filter((e) => e.day === day), finished: items.filter((i) => i.on.includes(day)).map((i) => ({ ...i, status: "done" })) }));
 	const out = days.filter((d) => d.sessions.length + d.finished.length > 0).flatMap((d) => [`## ${d.day === today ? "Today" : weekday(d.day)} ${d.day}`, "",
 		...d.finished.map((i) => `- ${name(i.project)}Done: ${line(i.task, 160)}`),
 		...d.sessions.map((e) => `- ${name(e.project)}${line(e.first_prompt, 120)}${e.files_changed ? ` (${e.files_changed} ${e.files_changed === 1 ? "file" : "files"} changed)` : ""}`), ""]);

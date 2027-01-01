@@ -1,3 +1,5 @@
+import { stepOf, stepText } from "../server/repeat";
+
 /** The day by which an item of a to-do list is due: its field `due`, as 2027-01-31. */
 type Item = Record<string, unknown>;
 
@@ -10,8 +12,15 @@ export const dueOf = (item: Item): string | null => (typeof item.due === "string
 /** ` (due 2027-01-31)`, or nothing for an item without a day or one that is closed. */
 export function dueNote(item: Item, today = dayOf()): string {
 	const due = dueOf(item);
-	if (due === null || ["done", "dropped"].includes(String(item.status ?? "").toLowerCase())) return "";
-	return due < today ? ` (overdue since ${due})` : due === today ? " (due today)" : ` (due ${due})`;
+	const step = stepOf(item.every), often = step === null ? "" : `${due === null ? "" : ", "}${stepText(step)}`;
+	if ((due === null && often === "") || ["done", "dropped"].includes(String(item.status ?? "").toLowerCase())) return "";
+	return due === null ? ` (${often})` : due < today ? ` (overdue since ${due}${often})` : due === today ? ` (due today${often})` : ` (due ${due}${often})`;
+}
+
+/** When an item was finished. One that comes back can be open again, and finished more than once. */
+export function finishedAt(item: Item): Date[] {
+	if (Array.isArray(item.done_at)) return item.done_at.map((at) => new Date(String(at)));
+	return String(item.status ?? "").toLowerCase() === "done" && item.updated ? [new Date(String(item.updated))] : [];
 }
 
 /** What is due first comes first, and items without a day keep their order after them. */

@@ -812,8 +812,12 @@ sessions and notes with the tag go too. To-do lists have no tag, so they stay.
 `lists move <list> <task> --to <other list>` puts an item into another list of the project, which it makes if there is none, and
 `lists rename <list> --to <name>` gives a whole list another name.
 
+`extra-memory lists add ops Check the backups --every month` adds an item that comes back: `done` gives it its next day after today and leaves it open.
+It goes by its first day, which is today unless `--due` names another, so an item of the 31st is due on the last day of a shorter month. Done
+twice on one day counts once. `drop` ends it, and `lists start <list> <task> --every none` makes it an item for one time.
+
 `extra-memory lists --finished --during last-week --project '*'` shows what was finished in a time, by day, the newest first. An item counts on the day
-of its last change.
+of its last change, and one that comes back on each day that it was done.
 
 | Flag | Meaning |
 |---|---|
@@ -821,6 +825,7 @@ of its last change.
 | `--list <name>` | Only show this list |
 | `-a`, `--all` | Include finished lists and items |
 | `--due <day>` | With `add` or `start`: the day by which the item is due, as `today`, `tomorrow`, `3d`, `2w` or `2027-01-31`. `none` takes it off |
+| `--every <time>` | With `add` or `start`: how often the item comes back, as `day`, `week`, `month`, `year`, `2w` or `3m` (months). `none` ends that |
 | `--due <day>` | Without an action: only open items that are due by that day, or overdue |
 | `--to <text>` | With `edit`: the new text of the item. With `move`: the other list. With `rename`: the new name |
 | `--markdown` | Without an action: print the items with check boxes, as Markdown |
@@ -833,12 +838,12 @@ of its last change.
 Items that are due first come first, here and in what a new AI session sees.
 
 `extra-memory lists import <list> <file>` brings a list up to date with the check boxes of a Markdown file, such as a `TODO.md`, or of standard
-input with `-`. `[ ]` is to do, `[/]` in progress, `[x]` done and `[-]` dropped, and ` (due 2027-01-31)` at the end is the day. Items that the file does
+input with `-`. `[ ]` is to do, `[/]` in progress, `[x]` done and `[-]` dropped, and ` (due 2027-01-31)` or ` (due 2027-01-31, every 2 weeks)` at the end is the day. Items that the file does
 not have stay as they are. Finished ones that the list does not have are passed over. `lists --markdown` writes the same form.
 
 `extra-memory lists --calendar --project '*' > due.ics` writes a calendar file ([iCalendar](https://www.rfc-editor.org/rfc/rfc5545)) with one
 all-day event for each open item that has a due day. Open it with a calendar app to add them. An item keeps its identity, so an app that goes by it
-changes the event when you add a newer file. An event of a finished item is not taken away.
+changes the event when you add a newer file. An item that comes back is a repeating event, or only the next one if it is due after the 28th. An event of a finished item is not taken away.
 
 ## start
 

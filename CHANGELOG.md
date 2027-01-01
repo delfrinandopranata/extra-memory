@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.204.0
+
+### Added
+
+- [`extra-memory lists add ops Check the backups --every month`](docs/reference/cli.md#lists) adds a to-do item that comes back: once it is done, it is open again with its next day. AI tools give `every` in the fields of `work_state_write`, and calendar files have such items as repeating events.
+
 ## 2.203.0
 
 ### Added
