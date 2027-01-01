@@ -1,6 +1,6 @@
 /**
  * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions), Open Interpreter (~/.openinterpreter/sessions), Copilot CLI
- * (~/.copilot/session-state), Cline (~/.cline/data/sessions), CodeBuddy Code (~/.codebuddy/projects), droid (~/.factory/sessions), Crush (.crush/crush.db in each project), Aider (.aider.chat.history.md in each project), goose (~/.local/share/goose/sessions), Hermes Agent (~/.hermes/state.db), Mastra Code (~/.local/share/mastracode/mastra.db), Grok Build (~/.grok/sessions), OpenHands CLI (~/.openhands/conversations), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions), Oh My Pi (~/.omp/agent/sessions), Nanocoder (~/.local/share/nanocoder/sessions), Xum (~/.xum/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * (~/.copilot/session-state), Cline (~/.cline/data/sessions), CodeBuddy Code (~/.codebuddy/projects), droid (~/.factory/sessions), Crush (.crush/crush.db in each project), Aider (.aider.chat.history.md in each project), goose (~/.local/share/goose/sessions), gptme (~/.local/share/gptme/logs), Hermes Agent (~/.hermes/state.db), Mastra Code (~/.local/share/mastracode/mastra.db), Grok Build (~/.grok/sessions), OpenHands CLI (~/.openhands/conversations), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions), Oh My Pi (~/.omp/agent/sessions), Nanocoder (~/.local/share/nanocoder/sessions), Xum (~/.xum/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
  * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
  *
  * Usage: bun client/ingest.ts --help
@@ -21,6 +21,7 @@ import { crushFiles, crushMessages, isCrushFile } from "./crush";
 import { disconnected } from "./disconnected";
 import { droidEvents, droidMeta, droidSessions, isDroidFile } from "./droid";
 import { gooseFiles, gooseMessages, isGooseFile } from "./goose";
+import { gptmeEvents, gptmeFiles, isGptmeFile } from "./gptme";
 import { grokEvents, grokMeta, grokSessions, isGrokFile } from "./grok";
 import { hermesFiles, hermesMessages, isHermesFile } from "./hermes";
 import { isKimiFile, kimiEvents, kimiMeta, kimiSessions } from "./kimi";
@@ -231,6 +232,15 @@ export async function ingestNanocoder(config: ClientConfig, file: string, state:
 	return sent;
 }
 
+/** Sends one chat of gptme when it changed. gptme can write the whole file again, so it is read from its start. */
+export async function ingestGptme(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
+	const { mtimeMs } = await stat(file);
+	if (state[file]?.size === mtimeMs) return 0;
+	const sent = await sendEvents(config, gptmeEvents(file), own);
+	state[file] = { offset: 0, size: mtimeMs };
+	return sent;
+}
+
 /** Sends what is new in the database of one project of Crush. */
 export async function ingestCrush(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
 	const before = state[file]?.offset ?? 0, { events, newest } = crushMessages(file, before - OVERLAP_MS);
@@ -329,7 +339,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Aider, Cline, CodeBuddy Code, droid, Crush, goose, Grok Build, OpenHands CLI, Qwen Code, Kimi Code, Letta Code, LLxprt Code, Mastra Code, Pi, Oh My Pi, Open Interpreter, Mistral Vibe, Nanocoder, OpenClaw, Xum and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Aider, Cline, CodeBuddy Code, droid, Crush, goose, gptme, Grok Build, OpenHands CLI, Qwen Code, Kimi Code, Letta Code, LLxprt Code, Mastra Code, Pi, Oh My Pi, Open Interpreter, Mistral Vibe, Nanocoder, OpenClaw, Xum and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -379,7 +389,7 @@ async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): A
 	if (sinceMs === null) return;
 	const off = disconnected(), dir = (sessions: string) => () => transcripts(sessions, sinceMs);
 	const sources: Record<string, () => Iterable<string> | AsyncIterable<string>> = {
-		aider: () => aiderFiles(sinceMs), crush: () => crushFiles(sinceMs), goose: () => gooseFiles(sinceMs), hermes: () => hermesFiles(sinceMs), mastracode: () => mastracodeFiles(sinceMs), nanocoder: () => nanocoderFiles(sinceMs), xum: () => xumFiles(sinceMs), openclaw: () => openclawFiles(sinceMs),
+		aider: () => aiderFiles(sinceMs), crush: () => crushFiles(sinceMs), goose: () => gooseFiles(sinceMs), gptme: () => gptmeFiles(sinceMs), hermes: () => hermesFiles(sinceMs), mastracode: () => mastracodeFiles(sinceMs), nanocoder: () => nanocoderFiles(sinceMs), xum: () => xumFiles(sinceMs), openclaw: () => openclawFiles(sinceMs),
 		cline: () => clineFiles(sinceMs), openhands: () => openhandsSessions(sinceMs), vibe: () => vibeSessions(sinceMs), "grok-build": dir(grokSessions()),
 		"claude-code": dir(PROJECTS), codex: dir(codexSessions()), interpreter: dir(interpreterSessions()), copilot: dir(copilotSessions()), codebuddy: dir(codebuddySessions()), droid: dir(droidSessions()),
 		qwen: dir(qwenSessions()), kimi: dir(kimiSessions()), letta: dir(lettaSessions()), llxprt: dir(llxprtSessions()), pi: dir(piSessions()), omp: dir(ompSessions()),
@@ -419,7 +429,7 @@ if (import.meta.main) {
 		try {
 			if (own && isPiFile(path) && (await piMeta(path))?.client !== "pi") await Bun.sleep(SAVES_MS); // also when the file is not there yet
 			if (own && isMastracodeFile(path)) await Bun.sleep(SAVES_MS);
-			total += isNanocoderFile(path) ? await ingestNanocoder(config, path, state, own) : isXumFile(path) ? await ingestXum(config, path, state, own) : isVibeSession(path) ? await ingestVibe(config, path, state, own) : isClineFile(path) ? await ingestCline(config, path, state, own) : isAiderFile(path) ? await ingestAider(config, path, state, own) : isCrushFile(path) ? await ingestCrush(config, path, state, own) : isGooseFile(path) ? await ingestGoose(config, path, state, own) : isHermesFile(path) ? await ingestHermes(config, path, state, own) : isMastracodeFile(path) ? await ingestMastracode(config, path, state, own) : isOpenhandsDir(path) ? await ingestOpenhands(config, path, state, own) : isOpenclawFile(path) ? await ingestOpenclaw(config, path, state, own) : await ingestFile(config, path, state, own, own ? account : null);
+			total += isNanocoderFile(path) ? await ingestNanocoder(config, path, state, own) : isXumFile(path) ? await ingestXum(config, path, state, own) : isVibeSession(path) ? await ingestVibe(config, path, state, own) : isClineFile(path) ? await ingestCline(config, path, state, own) : isAiderFile(path) ? await ingestAider(config, path, state, own) : isCrushFile(path) ? await ingestCrush(config, path, state, own) : isGptmeFile(path) ? await ingestGptme(config, path, state, own) : isGooseFile(path) ? await ingestGoose(config, path, state, own) : isHermesFile(path) ? await ingestHermes(config, path, state, own) : isMastracodeFile(path) ? await ingestMastracode(config, path, state, own) : isOpenhandsDir(path) ? await ingestOpenhands(config, path, state, own) : isOpenclawFile(path) ? await ingestOpenclaw(config, path, state, own) : await ingestFile(config, path, state, own, own ? account : null);
 			count++;
 			if (count % 200 === 0) { await saveState(state); console.log(`${count} files, ${total} events`); }
 		} catch (error) {

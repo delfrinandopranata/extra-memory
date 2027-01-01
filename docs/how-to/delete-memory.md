@@ -38,6 +38,7 @@ Use this when a session holds something that should not be kept, such as a paste
    `~/Library/Logs/llxprt-code/tmp/<project>/chats`: delete the file whose name ends with the first 12 characters of the id.
    Mastra Code keeps its chats in one database, `~/.local/share/mastracode/mastra.db`, on macOS in `~/Library/Application Support/mastracode`, and
    has no command to delete one chat. Close Mastra Code, then run there: `sqlite3 mastra.db "DELETE FROM mastra_messages WHERE thread_id = '<session-id>'; DELETE FROM mastra_threads WHERE id = '<session-id>'"`.
+   gptme keeps each chat in a folder of `~/.local/share/gptme/logs`, named by the id: delete that folder.
    Hermes Agent keeps its sessions in one database: delete the session with `hermes sessions delete <session-id>`.
    Xum keeps each chat in a folder of `~/.xum/sessions`: delete the chat in Xum.
    Grok Build keeps each session in a folder of `~/.grok/sessions/<project folder>`, named by the id: delete that folder.

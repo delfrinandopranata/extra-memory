@@ -91,6 +91,12 @@ Crush calls `stop` in its `TurnEnd` hook, with `--client crush`. No hook of Crus
 goose calls `stop` in its `Stop` and `SessionEnd` hooks, with `--client goose`. No hook of goose can add text to a prompt, so
 `session-start` and `prompt` are not used. The hooks are in a plugin of our own, `~/.agents/plugins/extra-memory/`.
 
+## gptme
+
+What a hook command of gptme says reaches nobody, so a plugin in Python calls `session-start`, `prompt` and `stop`, with `--client gptme`.
+It is in `~/.config/gptme/plugins/extra_memory/`, and `~/.config/gptme/config.toml` names that folder. What is found becomes a hidden message
+in the chat that gptme keeps, and is not stored again. A subagent gets nothing by itself.
+
 ## LLxprt Code
 
 LLxprt Code calls `session-start` in its `SessionStart` hook, `prompt` in `BeforeAgent`, and `stop` in both `AfterAgent` and

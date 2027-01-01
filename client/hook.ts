@@ -1,10 +1,10 @@
 /**
- * Hook of Aider, Claude Code, Codex CLI, Hermes Agent, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, LLxprt Code, Qwen Code, Kimi Code, Mistral Vibe, goose, Grok Build, OpenHands CLI, Nanocoder and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Mastra Code, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Aider, Claude Code, Codex CLI, Hermes Agent, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, LLxprt Code, Qwen Code, Kimi Code, Mistral Vibe, goose, Grok Build, OpenHands CLI, Nanocoder and Cursor, also called by the plugins of Cline, gptme, opencode, Kilo Code, OpenClaw, Mastra Code, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   tool           Grok Build only: gives the model what the other two found, with a tool call
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|tool|stop> [--client aider|cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|grok-build|hermes|interpreter|kilo|kimi|letta|llxprt|mastracode|nanocoder|omp|openclaw|opencode|openhands|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|tool|stop> [--client aider|cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|gptme|grok-build|hermes|interpreter|kilo|kimi|letta|llxprt|mastracode|nanocoder|omp|openclaw|opencode|openhands|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -15,6 +15,7 @@ import { aiderFileOf } from "./aider";
 import { crushFileOf } from "./crush";
 import { droidMeta } from "./droid";
 import { gooseDb } from "./goose";
+import { isGptmeSubagent } from "./gptme";
 import { forgetOldForGrok, keepForGrok, takeForGrok } from "./grok";
 import { hermesDir, isLocalHermes } from "./hermes";
 import { api, currentAccount, loadConfig, projectAt } from "./common";
@@ -30,7 +31,7 @@ import { startSessions } from "./start";
 
 /** Open Interpreter is a fork of Codex. */
 const isCodex = (client: string) => client === "codex" || client === "interpreter";
-const CLIENTS = ["aider", "claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "grok-build", "hermes", "interpreter", "kilo", "kimi", "letta", "llxprt", "mastracode", "nanocoder", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
+const CLIENTS = ["aider", "claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "gptme", "grok-build", "hermes", "interpreter", "kilo", "kimi", "letta", "llxprt", "mastracode", "nanocoder", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages">, Pick<LettaTurn, "agent_id"> { /** What a turn of Letta begins with. */ content?: unknown; transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null; /** Grok: set in a subagent. */ subagentType?: string; /** Hermes: what belongs to the event. */ extra?: { user_message?: unknown; is_first_turn?: boolean; platform?: string } }
 export interface ContextReply {
@@ -135,6 +136,7 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 	if (client === "grok-build" && (mode === "session-start" || mode === "prompt") && input.subagentType) return null;
 	// Hermes also answers other people in messengers, and runs subagents.
 	if (client === "hermes" && mode !== "stop" && !isLocalHermes(input.extra?.platform ?? "")) return null;
+	if (client === "gptme" && mode !== "stop" && isGptmeSubagent(input.transcript_path ?? "")) return null;
 	if (mode === "tool") return client === "grok-build" ? takeForGrok(input.session_id ?? "") : null;
 	if (mode === "session-start") {
 		if (client === "kimi") ingest("--recent"); // `kimi -p` ends without a Stop hook: store what such runs left

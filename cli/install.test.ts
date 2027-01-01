@@ -2,8 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmod, lstat, mkdtemp, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLIENTS, type Settings, addToCommented, aiderCommand, shellPath, withAider, withHermes, withHooks, withTomlHooks, withYamlServer } from "./install";
-import { withoutAider } from "./uninstall";
+import { CLIENTS, type Settings, addToCommented, aiderCommand, shellPath, withAider, withGptme, withHermes, withHooks, withTomlHooks, withYamlServer } from "./install";
+import { withoutAider, withoutGptme } from "./uninstall";
 
 const SET = { hooks: { SessionStart: "session-start", UserPromptSubmit: "prompt", Stop: "stop" }, timeout: 5 } as const;
 const command = (event: string, s: any) => s.hooks[event].flatMap((g: any) => g.hooks.map((h: any) => h.command));
@@ -53,7 +53,7 @@ const bare = (value: any): any => (value === null || typeof value !== "object" |
 	.filter(([key]) => key !== "extra-memory" && key !== "claude-extra-mem").map(([key, v]) => [key, bare(v)]).filter(([key, v]) => key !== "version" && !(typeof v === "object" && v !== null && Object.keys(v).length === 0))));
 const run = async (args: string[], env: Record<string, string> = {}, command = "install") => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), command, ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", HERMES_HOME: "", MASTRA_APP_DATA_DIR: "", MASTRA_DB_PATH: "", LLXPRT_CONFIG_HOME: "", LLXPRT_LOG_HOME: "", XDG_STATE_HOME: "", XUM_ROOT: "", MUX_ROOT: "", NANOCODER_CONFIG_DIR: "", NANOCODER_DATA_DIR: "", XDG_DATA_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", GPTME_LOGS_HOME: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", HERMES_HOME: "", MASTRA_APP_DATA_DIR: "", MASTRA_DB_PATH: "", LLXPRT_CONFIG_HOME: "", LLXPRT_LOG_HOME: "", XDG_STATE_HOME: "", XUM_ROOT: "", MUX_ROOT: "", NANOCODER_CONFIG_DIR: "", NANOCODER_DATA_DIR: "", XDG_DATA_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -94,6 +94,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".openhands/hooks.json"), '{"pre_tool_use":[{"matcher":"terminal","hooks":[{"command":"./x.sh"}]}]}');
 	await Bun.write(file(".openhands/mcp.json"), '{"mcpServers":{"extra-memory":{"command":"old","env":{"XM_URL":"u"}}}}');
 	await Bun.write(file(".config/goose/config.yaml"), "GOOSE_MODEL: m # mine\nextensions:\n  developer:\n    enabled: true\n");
+	await Bun.write(file(".config/gptme/config.toml"), "# mine\n[user]\nname = \"Me\"\n\n[plugins]\npaths = [\"/p\"] # my own\nenabled = [\"mine\"]\n\n[env]\nMODEL = \"m\"\n");
 	await Bun.write(file(".hermes/config.yaml"), "model: m # mine\nhooks:\n  on_session_end:\n  - command: ./x.sh\nmcp_servers: {}\n");
 	await Bun.write(file(".aider.conf.yml"), "# mine\ndark-mode: true\n");
 	await Bun.write(file(".mastracode/plugins/plugins.json"), '{"plugins":{"mine":{"enabled":true,"source":"local","specifier":"/p","path":"/p","entry":"a.ts"}},"disabledPlugins":[]}');
@@ -129,6 +130,10 @@ test("without names, every tool that is found is connected, and other settings s
 	const qwen = await file(".qwen/settings.json").json();
 	expect(qwen).toMatchObject({ model: { name: "m" }, mcpServers: { "extra-memory": { command: process.execPath } } });
 	expect(qwen.hooks.UserPromptSubmit[0].hooks[0]).toMatchObject({ timeout: 5000, command: expect.stringContaining("prompt --client qwen") });
+	const gptme = await file(".config/gptme/config.toml").text(), gptmePlugin = join(dir, ".config/gptme/plugins/extra_memory");
+	expect(gptme).toStartWith(`# mine\n[user]\nname = "Me"\n\n[plugins]\npaths = ["${gptmePlugin}", "/p"] # my own\nenabled = ["extra_memory", "mine"]\n\n[env]\n`);
+	expect(Bun.TOML.parse(gptme)).toMatchObject({ env: { MODEL: "m" }, mcp: { enabled: true, servers: [{ name: "extra-memory", command: process.execPath, env: { XM_CLIENT: "gptme" } }] } });
+	expect(await Bun.file(join(gptmePlugin, "hooks", "__init__.py")).text()).toContain("client/gptme-plugin.py");
 	const mastra = await file(".mastracode/plugins/plugins.json").json();
 	expect(mastra.plugins).toMatchObject({ mine: { path: "/p" }, "extra-memory": { enabled: true, source: "local", path: join(dir, ".mastracode/plugins/extra-memory"), entry: "index.ts" } });
 	expect((await import(file(".mastracode/plugins/extra-memory/index.ts").name!)).default).toMatchObject({ id: "extra-memory", processors: expect.any(Function) });
@@ -218,8 +223,8 @@ test("without names, every tool that is found is connected, and other settings s
 	}
 	expect(Object.keys(before).filter((path) => after[path] === undefined)).toEqual([]);
 	for (const path of [".config/zed/settings.json", ".config/kilo/kilo.jsonc", ".xum/mcp.jsonc"]) for (const note of before[path].match(/\/\/.*/g)!) expect(after[path]).toContain(note);
-	for (const path of [".kimi-code/config.toml", ".vibe/hooks.toml", ".grok/config.toml", ".config/goose/config.yaml", ".hermes/config.yaml", ".aider.conf.yml"]) expect(after[path]).toBe(before[path]);
-	expect(Object.keys(after).filter((path) => path.includes("plugins/extra-memory") || path.includes("extensions/extra-memory") || path.includes("openclaw-plugin/"))).toEqual([]);
+	for (const path of [".kimi-code/config.toml", ".vibe/hooks.toml", ".grok/config.toml", ".config/goose/config.yaml", ".config/gptme/config.toml", ".hermes/config.yaml", ".aider.conf.yml"]) expect(after[path]).toBe(before[path]);
+	expect(Object.keys(after).filter((path) => path.includes("plugins/extra-memory") || path.includes("plugins/extra_memory") || path.includes("extensions/extra-memory") || path.includes("openclaw-plugin/"))).toEqual([]);
 	const calls = await file("calls").text();
 	for (const call of ["claude mcp remove --scope user extra-memory", "vibe mcp remove extra-memory", "openclaw plugins uninstall --force --keep-files extra-memory", "openclaw mcp unset extra-memory"]) expect(calls.trimEnd().split("\n").slice(-8)).toContain(call);
 	expect((await run(["gemini"], {}, "uninstall")).out).toContain("nothing of extra-memory was found");
@@ -230,6 +235,24 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((await run(["gemini", "copilot"])).code).toBe(0);
 	expect(await off()).toEqual(names.filter((name) => !["gemini", "copilot", "vscode"].includes(name)).sort());
 	expect((await run([])).out).toContain("Left out, as you disconnected them: Claude Code, ");
+});
+test("gptme's settings get our plugin and server, and lose only these", () => {
+	const put = (text: string) => withGptme(text, "config.toml", "/c/extra_memory"), take = (text: string) => withoutGptme(text, "config.toml", "/c/extra_memory");
+	for (const text of ["", "[user]\nname = \"Me\"\n", "[plugins]\nenabled = []\n", "[plugins]\npaths = [\n  \"/a\", # one\n  \"/b\",\n]\n", "[mcp]\nenabled = false\n", "[mcp]\nauto_start = true\n\n[user]\nname = \"x\"\n", "[mcp]\nenabled = true # on\n\n[[mcp.servers]]\nname = \"o\"\ncommand = \"c\"\n"]) {
+		const next = put(text), settings = Bun.TOML.parse(next) as any;
+		expect(put(next)).toBe(next);
+		expect(settings.plugins.paths[0]).toBe("/c/extra_memory");
+		expect(settings.mcp).toMatchObject({ enabled: !text.includes("enabled = false"), servers: expect.arrayContaining([expect.objectContaining({ name: "extra-memory" })]) });
+		expect(take(next)).toBe(text);
+		expect(take(text)).toBe(text);
+	}
+	// Nothing says who set the switch, so it stays when other servers are left.
+	const off = "[[mcp.servers]]\nname = \"o\"\ncommand = \"c\"\n";
+	expect(Bun.TOML.parse(put(off))).toMatchObject({ mcp: { enabled: true, servers: [{ name: "o" }, { name: "extra-memory" }] } });
+	expect((Bun.TOML.parse(take(put(off))) as any).mcp.servers).toEqual([{ name: "o", command: "c" }]);
+	expect(() => put("[[mcp.servers]]\nname = \"extra-memory\"\ncommand = \"c\"\n")).toThrow("has another MCP server");
+	expect(() => put("plugins = { paths = [] }\n")).toThrow("by hand");
+	expect(() => put("[plugins\n")).toThrow("is not valid TOML");
 });
 test("Aider's own notifications are not replaced", () => {
 	const put = (text: string, repo = "/r/extra-memory") => withAider(text, "f.yml", aiderCommand("/b/bun", repo)), ours = aiderCommand("/b/bun", "/r/extra-memory");

@@ -54,6 +54,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `CODEBUDDY_CONFIG_DIR` | Where CodeBuddy Code keeps its settings and sessions. Default `~/.codebuddy` |
 | `CRUSH_GLOBAL_CONFIG`, `CRUSH_GLOBAL_DATA` | Where Crush keeps its settings, and its list of projects. Default `~/.config/crush` and `~/.local/share/crush` |
 | `GOOSE_PATH_ROOT` | The folder that holds the `config` and `data` folders of goose. Default: `~/.config/goose` and `~/.local/share/goose` |
+| `GPTME_LOGS_HOME` | Where gptme keeps its chats. Default `~/.local/share/gptme/logs`, and on macOS, when that is not there, `~/Library/Application Support/gptme/logs` |
 | `OPENHANDS_PERSISTENCE_DIR`, `OPENHANDS_CONVERSATIONS_DIR` | Where the OpenHands CLI keeps its MCP servers and conversations, and its conversations when that is another folder. Default `~/.openhands`. Its hooks are always in `~/.openhands/hooks.json` |
 | `FACTORY_HOME_OVERRIDE` | The folder that holds the `.factory` folder of Factory's droid, with its settings and sessions. Default: your home folder |
 | `QWEN_HOME`, `QWEN_RUNTIME_DIR` | Where Qwen Code keeps its settings, and its sessions when that is another folder. Default `~/.qwen` |
@@ -70,7 +71,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `MASTRA_APP_DATA_DIR`, `MASTRA_DB_PATH` | Where Mastra Code keeps its chats, and the file itself when it is elsewhere. Default `~/.local/share/mastracode/mastra.db`, and on macOS `~/Library/Application Support/mastracode/mastra.db` |
 | `GROK_HOME` | Where Grok Build keeps its settings, hooks and sessions. Default `~/.grok` |
 | `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR`, `LETTA_LOCAL_BACKEND_DIR` | Where Letta Code keeps its settings, and its mods and conversations when those are in other folders. Default `~/.letta` |
-| `XDG_DATA_HOME` | Where Zed and Mastra Code keep their chats on Linux. Default `~/.local/share` |
+| `XDG_DATA_HOME` | Where Zed and Mastra Code keep their chats on Linux, and gptme on every system. Default `~/.local/share` |
 
 ## Ports
 
