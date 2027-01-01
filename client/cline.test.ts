@@ -30,6 +30,10 @@ afterAll(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
+test("an answer brings its tokens", async () => {
+	const { events } = await clineEvents(await put("t", [say(1, "user", text("fix it")), say(2, "assistant", text("done"), { modelInfo: { id: "m", provider: "p" }, metrics: { inputTokens: 100, outputTokens: 5, cacheReadTokens: 60, cacheWriteTokens: 0 } })]));
+	expect(events.map((e) => e.tokens)).toEqual([undefined, [{ uuid: `cline:m2:${START + 120_000}`, ts: "2026-12-01T10:02:00.000Z", model: "m", input: 40, output: 5, cache_read: 60, cache_write: 0 }]]);
+});
 test("prompts, replies and tool calls become events, without what Cline adds", async () => {
 	const path = await put("a", [say(1, "user", text('<user_input mode="act">fix it</user_input>')), say(2, "user", text('<hook_context source="RunStart">old</hook_context>')),
 		say(3, "assistant", [{ type: "thinking", thinking: "hm" }, ...text("I look."), { type: "tool_use", name: "run_commands", input: { commands: ["ls"] } }]),
@@ -91,4 +95,11 @@ if (process.argv[2] !== "stop") console.log("from " + process.argv[2]);`);
 	expect(all.filter((c) => c.mode === "prompt")[0]).toEqual({ mode: "prompt", client: "cline", session_id: "s", cwd: "/w", prompt: "fix it" });
 	expect(all.filter((c) => c.mode === "stop")).toEqual([{ mode: "stop", client: "cline", session_id: "s", cwd: "/w" }]);
 	expect(await load(join(dir, "none")).beforeRun({ snapshot: { messages } })).toBeUndefined();
+});
+test("a file that was read before its tokens were counted is read once more", async () => {
+	const path = await put("again", [say(1, "user", text("fix it")), say(2, "assistant", text("done"))]), state: Record<string, { offset: number; size: number; counted?: boolean }> = {};
+	await ingestCline(config, path, state);
+	delete state[path]!.counted;
+	expect(await ingestCline(config, path, state)).toBe(2);
+	expect(await ingestCline(config, path, state)).toBe(0);
 });

@@ -1,4 +1,5 @@
 /** What every reader produces: one event per prompt, reply or tool call. */
+import type { EventCount } from "./tokens";
 import { validEvent } from "../server/event";
 import { EDIT_TOOLS } from "../server/file";
 import { api, type ClientConfig } from "./common";
@@ -16,6 +17,8 @@ export interface XmEvent {
 	tool: string | null; text: string; project: string; cwd: string | null; machine: string; account?: string | null;
 	/** The AI tool that ran the session, such as claude-code, codex, copilot, gemini, kimi, pi, qwen or zed. */
 	client?: string | null;
+	/** What the answers of the model took, stored with the session of the event. */
+	tokens?: EventCount[];
 }
 
 const BATCH = 1000, BATCH_CHARS = 5_000_000;

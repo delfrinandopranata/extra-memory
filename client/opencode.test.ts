@@ -62,6 +62,12 @@ test("messages become events, without the text that opencode adds", () => {
 	expect(opencodeEvents({ session_id: "child", parent_id: "s", cwd: "/x", messages })).toMatchObject([
 		{ session_id: "s", kind: "tool", tool: "subagent" }, { session_id: "s", tool: "subagent" }, { session_id: "s", tool: "bash" }]);
 });
+test("an answer brings its tokens, and a fork of the session the same id for them", () => {
+	const answer = (id: string) => ({ ...message(id, "assistant", text("done")), info: { id, role: "assistant", modelID: "m", time: { created: 1000, completed: 2000 }, tokens: { input: 40, output: 5, reasoning: 2, cache: { read: 60, write: 0 } } } });
+	const of = (session_id: string, id: string) => opencodeEvents({ session_id, cwd: "/x", messages: [answer(id)] as never })[0]!.tokens;
+	expect(of("s", "a")).toEqual([{ uuid: "opencode:1000:2000", ts: "1970-01-01T00:00:01.000Z", model: "m", input: 40, output: 7, cache_read: 60, cache_write: 0 }]);
+	expect(of("fork", "b")).toEqual(of("s", "a"));
+});
 test("Kilo Code uses the same plugin under its own name", async () => {
 	const client = { session: { get: async () => ({ data: { id: "k", directory: "/w" } }), messages: async () => ({ data: [message("k", "user", text("hi"))] }) } };
 	const plugin = await ExtraMemory({ client, directory: "/w" } as never, { bun: process.execPath, hook, name: "kilo" });

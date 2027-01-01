@@ -223,17 +223,20 @@ export async function ingestVibe(config: ClientConfig, dir: string, state: State
 	return sent;
 }
 
+/** How far a file was read. Nothing for one that was read before its tokens were counted: it is read once more, and the API leaves out the events that it has. */
+const countedState = (state: State, path: string) => (state[path]?.counted ? state[path] : undefined);
+
 /** Cline and Oh My Pi save the end of an answer only after their plugins ran. */
 const SAVES_MS = 1500;
 
 /** Sends what is new in one messages file of Cline. The state keeps the newest message that is stored and the time of the file. */
 export async function ingestCline(config: ClientConfig, path: string, state: State, own = false, wait = own && !isClineSubagent(path) ? SAVES_MS : 0): Promise<number> {
 	await Bun.sleep(wait);
-	const { mtimeMs } = await stat(path);
-	if (state[path]?.size === mtimeMs) return 0;
-	const { events, newest } = await clineEvents(path, (state[path]?.offset ?? 0) - OVERLAP_MS);
+	const { mtimeMs } = await stat(path), before = countedState(state, path);
+	if (before?.size === mtimeMs) return 0;
+	const { events, newest } = await clineEvents(path, (before?.offset ?? 0) - OVERLAP_MS);
 	const sent = await sendEvents(config, events, own);
-	state[path] = { offset: Math.max(newest, state[path]?.offset ?? 0), size: mtimeMs };
+	state[path] = { offset: Math.max(newest, before?.offset ?? 0), size: mtimeMs, counted: true };
 	return sent;
 }
 
@@ -333,13 +336,13 @@ export async function ingestOpenhands(config: ClientConfig, dir: string, state: 
 
 /** Sends what is new in the sessions of one agent of OpenClaw. The state keeps the newest message that is stored. */
 export async function ingestOpenclaw(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
-	const before = state[file]?.offset ?? 0;
+	const before = countedState(state, file)?.offset ?? 0;
 	let sent = 0, newest = before;
 	for (const session of openclawSessions(file, before - OVERLAP_MS)) {
 		sent += await sendEvents(config, session.events, own);
 		newest = Math.max(newest, session.newest);
 	}
-	state[file] = { offset: newest, size: 0 };
+	state[file] = { offset: newest, size: 0, counted: true };
 	return sent;
 }
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ingestFile } from "./ingest";
 import type { TokenCount } from "../server/event";
-import { claudeTokens, codebuddyTokens, codexTokens, piTokens, qwenTokens, sendTokens } from "./tokens";
+import { claudeTokens, clineCount, codebuddyTokens, codexTokens, countsFor, geminiCount, opencodeCount, openclawCount, piTokens, qwenTokens, sendTokens } from "./tokens";
 
 const ts = "2027-01-01T10:00:00.000Z";
 // As Claude Code 2.1.358 and Codex CLI 0.180.0 write them, without the fields that are not read.
@@ -20,6 +20,24 @@ test("an answer of Claude Code counts once, whatever number of lines it has", ()
 	expect(claudeTokens(claude("msg_1", 1, { type: "user" }))).toBeNull();
 	expect(claudeTokens(claude("x", 0, { message: { id: "x", model: "<synthetic>", usage: { input_tokens: 0, output_tokens: 0 } } }))).toBeNull();
 	expect(claudeTokens('{"type":"user"}')).toBeNull();
+});
+test("tools that hand over whole messages give their counts in the same way", () => {
+	const answer = { id: "x:1", at: Date.parse(ts), model: "m" }, all = { uuid: "x:1", ts, model: "m" };
+	// As opencode 1.19.6, Gemini CLI, Cline 3.0.77 and OpenClaw write them.
+	expect(opencodeCount(answer, { total: 107, input: 40, output: 5, reasoning: 2, cache: { write: 0, read: 60 } })).toEqual({ ...all, input: 40, output: 7, cache_read: 60, cache_write: 0 });
+	expect(geminiCount(answer, { input: 100, output: 5, cached: 60, thoughts: 2, tool: 0, total: 107 })).toEqual({ ...all, input: 40, output: 7, cache_read: 60, cache_write: 0 });
+	expect(clineCount(answer, { inputTokens: 100, outputTokens: 5, cacheReadTokens: 60, cacheWriteTokens: 10 })).toEqual({ ...all, input: 30, output: 5, cache_read: 60, cache_write: 10 });
+	expect(openclawCount(answer, { input: 40, output: 7, cacheRead: 60, cacheWrite: 1 })).toEqual({ ...all, input: 40, output: 7, cache_read: 60, cache_write: 1 });
+	for (const count of [opencodeCount, geminiCount, clineCount, openclawCount]) {
+		expect(count(answer, undefined)).toBeNull();
+		expect(count({ ...answer, at: NaN }, { input: 1, inputTokens: 1 })).toBeNull();
+	}
+	expect(openclawCount({ ...answer, model: 5 }, { input: 1 })!.model).toBeNull();
+});
+test("a count goes with the newest event, and one before the first event waits", () => {
+	const events: { tokens?: { uuid: string }[] }[] = [], count = countsFor(events as never), of = (id: string) => openclawCount({ id, at: 1, model: "m" }, { input: 1 });
+	count(of("a")); events.push({}); count(null); count(of("b")); events.push({}); count(of("c"));
+	expect(events.map((e) => e.tokens?.map((t) => t.uuid))).toEqual([["a", "b"], ["c"]]);
 });
 test("Codex names the model before its counts, and its input holds what the cache gave and took", () => {
 	const meta = { session: "c", client: "codex" };
