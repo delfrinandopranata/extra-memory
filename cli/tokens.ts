@@ -13,6 +13,9 @@ export function short(n: number): string {
 	return String(n);
 }
 
+/** What one session took, in a line. */
+export const tokenLine = (t: Omit<Sum, "sessions"> & { models: string[] }) => `${short(t.input)} new input, ${short(t.output)} output, ${short(t.cache_read)} from cache, ${short(t.cache_write)} to cache${t.models.length > 0 ? ` (${t.models.join(", ")})` : ""}`;
+
 const COLUMNS = [["new input", "input"], ["output", "output"], ["from cache", "cache_read"], ["to cache", "cache_write"]] as const;
 
 function table(title: string, rows: [string, Omit<Sum, "sessions">][]): string[] {

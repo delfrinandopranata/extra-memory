@@ -51,6 +51,13 @@ export async function withTokens(sql: Db, events: Record<string, unknown>[], pro
 	return of.size === 0 ? events : events.map((e) => (of.has(e.uuid as string) ? { ...e, tokens: of.get(e.uuid as string) } : e));
 }
 
+/** What one session took, with the models that were used, or null where that is not known. */
+export async function sessionTokens(sql: Db, id: string): Promise<unknown> {
+	const [row] = await sql`SELECT sum(input)::float8 AS input, sum(output)::float8 AS output, sum(cache_read)::float8 AS cache_read, sum(cache_write)::float8 AS cache_write, json_agg(DISTINCT model) FILTER (WHERE model IS NOT NULL) AS models
+		FROM xm.tokens WHERE session_id = ${id}`;
+	return row.output === null ? null : { ...row, models: row.models ?? [] };
+}
+
 interface Asked { project: string | null; tag: string | null; machine: string | null; client: string | null; since: string | null; until: string | null; zone: string | null }
 
 /** The sums of a time: of all, and of each day, model, project, AI tool and machine. The days are the newest 31 with work, the sessions the 10 whose models wrote most. */

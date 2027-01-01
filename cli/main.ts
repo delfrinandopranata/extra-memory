@@ -27,7 +27,7 @@ import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
 import { space } from "./space";
-import { tokens } from "./tokens";
+import { tokenLine, tokens } from "./tokens";
 import { start } from "./start";
 import { renameTag, tag, tagAll, tagNew, tags } from "./tag";
 import { webPage } from "./page";
@@ -132,7 +132,7 @@ interface Command {
 
 interface Event { /** Missing in `session` of an API before 2.20.0. */ uuid?: string; ts: string; kind: string; tool: string | null; text: string }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
-interface Session { session_id: string; project: string; machine: string; client?: string | null; cwd?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
+interface Session { tokens?: Parameters<typeof tokenLine>[0] | null; session_id: string; project: string; machine: string; client?: string | null; cwd?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
 interface Stats {
 	since: string; tag?: string; totals: { events: number; sessions: number; prompts: number };
 	projects: { project: string; sessions: number; events: number }[];
@@ -261,6 +261,7 @@ export const COMMANDS: Record<string, Command> = {
 			const lines = [`Session ${s.session_id}, project ${s.project}, on ${where(s)}, ${time(s.first_ts)} to ${time(s.last_ts)} UTC${tags.length > 0 ? `, ${tags.join(" ")}` : ""}`,
 				...work.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
 			if (data.next_offset != null) lines.push(`Events ${offset + 1} to ${data.next_offset} of ${data.total}. Read on with --offset ${data.next_offset}`);
+			if (s.tokens) lines.push(`Tokens: ${tokenLine(s.tokens)}`);
 			const command = resumeCommand(s);
 			if (command) lines.push(`Go on with this session${s.machine === MACHINE ? "" : ` on ${s.machine}`}: ${command}`);
 			return { data: { ...data, resume: command }, text: lines.join("\n") };

@@ -36,6 +36,8 @@ describe.each(databases)("token counts on %s", (_name, open) => {
 		expect((await counted("&timezone=Asia/Singapore&client=Claude-Code")).days.map((d: any) => d.day)).toEqual(["2026-05-02"]);
 		expect((await counted("&machine=box")).totals).toMatchObject({ sessions: 1, output: 10 });
 		expect((await counted("&until=2026-05-02")).totals).toMatchObject({ sessions: 1, output: 12 });
+		expect((await call(`/x/session?id=${run}-a`)).body.session.tokens).toEqual({ input: 1, output: 12, cache_read: 100, cache_write: 5, models: ["opus"] });
+		expect((await call(`/x/session?id=${run}-b`)).body.session.tokens).toMatchObject({ input: 3_000_000_000, models: [] });
 		await call("/x/session/tag", { id: `${run}-b`, add: ["acme"] });
 		expect((await counted("&tag=acme")).totals).toMatchObject({ sessions: 1, output: 10 });
 		expect(await counted("&since=2027-01-01&machine=none")).toMatchObject({ totals: { sessions: 0, input: 0 }, days: [], models: [], sessions: [] });
