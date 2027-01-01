@@ -114,7 +114,8 @@ not opened: the answer gives the command to run there. It needs a terminal, exce
 
 ## sessions
 
-`extra-memory sessions` lists past sessions, newest first.
+`extra-memory sessions` lists past sessions, newest first. `extra-memory sessions payment retries` lists only those that have both
+words, or parts of words, in their [name](#name) or first prompt, in any order. To look in everything that was said, use [`search`](#search).
 
 | Flag | Meaning |
 |---|---|

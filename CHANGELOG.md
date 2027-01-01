@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.86.0
+
+### Added
+
+- [`extra-memory sessions payment retries`](docs/reference/cli.md#sessions) lists only the sessions with these words in their name or
+  first prompt.
+
 ## 2.85.0
 
 ### Added
