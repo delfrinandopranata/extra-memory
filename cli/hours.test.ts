@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { hours, length } from "./hours";
+import { hours, length, periodOf } from "./hours";
 
 let dir: string, sql: Db;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
@@ -43,4 +43,15 @@ test("prints hours and minutes, or a table for a spreadsheet", async () => {
 	expect(text).toContain("2026-01-05  0h 40m\n  0h 30m  shop  2 sessions, 3 prompts\n  0h 20m  blog, \"new\"  1 session, 1 prompt\n\nProjects\n  0h 30m  shop");
 	expect((await hours(config, range, true)).text).toMatch(/^day,project,hours,sessions,prompts\n2026-01-05,shop,0\.50,2,3\n2026-01-05,"blog, ""new""",0\.33,1,1$/);
 	expect((await hours(config, { since: "2030-01-01" }, false)).text).toBe("No work is stored in that time.");
+});
+test("adds the days of a week or a month up", async () => {
+	expect(["2026-01-05", "2026-01-11", "2026-01-12", "2026-01-01"].map((d) => periodOf(d, "week"))).toEqual(["2026-01-05", "2026-01-05", "2026-01-12", "2025-12-29"]);
+	expect(periodOf("2026-01-05", "month")).toBe("2026-01");
+	const range = { since: "2026-01-04T00:00:00Z", until: "2026-01-06T12:00:00Z" };
+	const { data, text } = await hours(config, range, false, "week") as { data: any; text: string };
+	expect(text).toStartWith("0h 40m on 1 day. Pauses of more than 15 minutes are not counted.\n\nWeek from 2026-01-05  0h 40m on 1 day\n  0h 30m  shop  3 prompts\n  0h 20m  blog, \"new\"  1 prompt\n\nProjects\n");
+	expect(data).toMatchObject({ per: "week", periods: [{ start: "2026-01-05", days: 1, seconds: 2400 }] });
+	const shop = await hours(config, { since: "2026-01-01", until: "2026-02-01", project: "shop" }, true, "month");
+	expect(shop.text).toBe("month,project,hours,prompts\n2026-01,shop,0.67,4");
+	expect((await hours(config, { since: "2030-01-01" }, false, "month")).text).toBe("No work is stored in that time.");
 });

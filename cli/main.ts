@@ -17,7 +17,7 @@ import { demo } from "./demo";
 import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
-import { hours } from "./hours";
+import { hours, PERIODS } from "./hours";
 import { overview } from "./overview";
 import { sessionScript } from "./script";
 import { standup } from "./standup";
@@ -76,6 +76,7 @@ const OPTIONS = {
 	before: { type: "string" },
 	relevance: { type: "boolean" },
 	oldest: { type: "boolean" },
+	per: { type: "string" },
 	often: { type: "boolean" },
 	script: { type: "boolean" },
 	exact: { type: "boolean" },
@@ -512,12 +513,14 @@ export const COMMANDS: Record<string, Command> = {
 	hours: {
 		summary: "Show how long was worked on each day and project",
 		usage: "hours",
-		examples: ["hours", "hours --since 30d", "hours --tag acme --since 30d", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, csv: "Print a table for a spreadsheet, as comma-separated values" },
+		examples: ["hours", "hours --since 30d", "hours --since 2026-01-01 --per month", "hours --tag acme --since 30d", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", csv: "Print a table for a spreadsheet, as comma-separated values" },
 		args: [0, 0],
 		run(config, _args, values) {
 			if (values.csv && values.json) throw new UsageError("give --csv or --json, not both");
-			return hours(config, { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until }, values.csv ?? false);
+			const per = PERIODS.find((p) => p === values.per);
+			if (values.per !== undefined && per === undefined) throw new UsageError(`--per must be ${PERIODS.join(" or ")}, not "${values.per}"`);
+			return hours(config, { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until }, values.csv ?? false, per);
 		},
 	},
 	projects: {
