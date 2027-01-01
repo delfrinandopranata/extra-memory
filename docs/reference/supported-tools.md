@@ -28,17 +28,18 @@
 | `vscode` | VS Code | Hooks in `~/.copilot/hooks/extra-memory.json`, which its Copilot agent shares with Copilot CLI, and `code --add-mcp` |
 | `copilot` | GitHub Copilot CLI | Hooks in `~/.copilot/hooks/extra-memory.json`, and MCP server in `~/.copilot/mcp-config.json` |
 | `claude-desktop` | Claude Desktop | MCP server in `claude_desktop_config.json`, in `~/Library/Application Support/Claude` on macOS and `~/.config/Claude` on Linux |
+| `xum` | Xum, called Mux before | MCP server in `~/.xum/mcp.jsonc`, which also stores its chats |
 | `zed` | Zed | MCP server in `~/.config/zed/settings.json`, which also stores its threads |
 | `opencode` | opencode | Plugin in `~/.config/opencode/plugins/extra-memory.js`, and MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 | `kilo` | Kilo Code | Plugin in `~/.config/kilo/plugins/extra-memory.js`, and MCP server in `~/.config/kilo/kilo.json` or `kilo.jsonc` |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `INTERPRETER_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `CRUSH_GLOBAL_CONFIG`, `FACTORY_HOME_OVERRIDE`, `GOOSE_PATH_ROOT`, `OPENHANDS_PERSISTENCE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR`, `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR`, `GROK_HOME` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `INTERPRETER_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `CRUSH_GLOBAL_CONFIG`, `FACTORY_HOME_OVERRIDE`, `GOOSE_PATH_ROOT`, `OPENHANDS_PERSISTENCE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR`, `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR`, `GROK_HOME`, `XUM_ROOT`, `MUX_ROOT` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
 Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Grok Build, Kilo Code, Kimi Code, Letta Code, Mistral Vibe, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
-Qwen Code and Zed ran against a stand-in for their model. Open Interpreter was not run itself: Codex CLI ran in its folder.
+Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter was not run itself: Codex CLI ran in its folder.
 
 | Tool | Version | Tested | Not tested |
 |---|---|---|---|
@@ -63,6 +64,7 @@ Qwen Code and Zed ran against a stand-in for their model. Open Interpreter was n
 | Oh My Pi | 19.9.1 | Install, sessions stored from `omp -p`, also from before the install, recall in the model request, a call of the MCP search tool, subagents, a session continued with `--resume` | Its terminal interface, its desktop and editor versions |
 | Letta Code | 0.34.135 | With agents on this machine: install, conversations stored from `letta -p`, also from before the install, recall in the model request, a call of the search tool, a conversation continued with `--conv` | Agents in Letta Cloud, its terminal interface, its desktop app |
 | Grok Build | 1.0.122 | With a stand-in model: install, sessions stored from `grok -p`, with subagents, recall in the model request, a call of the search tool, a session continued with `-c` | Its terminal interface, a real model, a login |
+| Xum | 0.32.5 | Its server on Linux: install, chats stored, with tool calls and a subagent, a call of the search tool | Its windows, a real model, chats on other machines, a chat that Xum shortened |
 | Zed | 1.33.0 | Install, MCP server connects, threads with tool calls stored | Its macOS version, subagents, and a model that calls the MCP tools |
 | Claude Desktop | None | The file that `install` writes, against its documentation | The app itself |
 | Cursor | None | The files that `install` writes and the hook input, against Cursor's documentation | Cursor itself |
@@ -128,6 +130,11 @@ If a tool works or fails for you, please open an issue with its version.
 - **opencode** and **Kilo Code**, which is built on it, download a plugin package when they first find a plugin, so their next
   start can take a minute or two. They also read the recalled text when they make up the title of a session. Sessions from
   before the plugin was installed are stored when you continue them.
+- **Xum**: a chat is stored about a minute after each answer, or the next time you send a message in Xum. Its MCP server runs
+  only while a chat is in use. A chat belongs to the project itself, and not to the copy of it that Xum works in. Xum offers the
+  tools of MCP servers only after the AI looks for them, and passes on nothing at the start of a chat. To have the AI search
+  first, say so in `~/.xum/AGENTS.md`. A one-off `xum run` keeps no chat, so it is not stored. Chats from before are stored by
+  `bun client/ingest.ts --all`.
 - **Zed**: a thread is stored about 2 minutes after its last change, or the next time you open Zed. Zed keeps no time per
   message, so later prompts of a thread get the time of its last change. Threads from before are stored by
   `bun client/ingest.ts --all`. Claude, Codex and other agents that run inside Zed keep their own sessions, so

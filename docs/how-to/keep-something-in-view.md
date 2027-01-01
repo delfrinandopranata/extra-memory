@@ -26,7 +26,7 @@ See the pins of the project with `extra-memory pin`. When one no longer counts, 
 - All pins together take at most about 3,000 characters, newest pin first. The rest is named as a number, and the AI can
   read it with the `context` tool.
 - A session that already runs does not see a new pin.
-- Claude Desktop and Zed have no hook at the start of a session. There the AI sees pins only when it calls `context`.
+- Claude Desktop, Xum and Zed have no hook at the start of a session. There the AI sees pins only when it calls `context`.
 
 The MCP tools cannot pin: only the command line can. An AI tool that you let run commands can use that too, so look at
 `extra-memory pin` now and then.

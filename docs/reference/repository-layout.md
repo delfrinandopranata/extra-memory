@@ -21,6 +21,7 @@
 | `client/openclaw.ts` | Reads the session databases of OpenClaw |
 | `client/openclaw-plugin.ts` | Plugin of OpenClaw, which calls `client/hook.ts` |
 | `client/pi.ts` | Reads the session files of Pi and Oh My Pi |
+| `client/xum.ts` | Reads the chats of Xum |
 | `client/zed.ts` | Reads the threads of Zed |
 | `client/opencode.ts` | Plugin of opencode and Kilo Code |
 | `client/pi-extension.ts` | Extension of Pi and Oh My Pi |

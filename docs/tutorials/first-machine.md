@@ -54,7 +54,7 @@ one, and it begins with a short list of recent work that includes this one.
 bun client/ingest.ts --all
 ```
 
-This stores every Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, Factory droid, Crush, goose, Grok Build, Qwen Code, Kimi Code, Letta Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, OpenHands CLI, Pi and Zed session that is still on this machine. You can run it again at any time without storing anything twice.
+This stores every Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, Factory droid, Crush, goose, Grok Build, Qwen Code, Kimi Code, Letta Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, OpenHands CLI, Pi, Xum and Zed session that is still on this machine. You can run it again at any time without storing anything twice.
 
 ## Next steps
 

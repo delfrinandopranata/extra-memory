@@ -33,6 +33,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "pi", says: /^pi$/i, stored: () => callsUs(piExtension()) },
 	{ name: "qwen", says: /^qwen/i, stored: always },
 	{ name: "vibe", says: /^mistral(ai)?-vibe/i, stored: always },
+	{ name: "xum", says: /^(xum|mux)$/i, stored: always },
 	{ name: "zed", says: /^zed/i, stored: always },
 ];
 
