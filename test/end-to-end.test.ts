@@ -54,6 +54,7 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		delete env.PI_CODING_AGENT_DIR;
 		delete env.PI_CONFIG_DIR;
 		delete env.LETTA_CONFIG_DIR;
+		delete env.GROK_HOME;
 		delete env.LETTA_LOCAL_BACKEND_DIR;
 		delete env.PI_CODING_AGENT_SESSION_DIR;
 		delete env.QWEN_RUNTIME_DIR;

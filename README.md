@@ -43,6 +43,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | Pi | Yes | Yes | Yes, with tool calls |
 | Oh My Pi | Yes | Yes | Yes, with tool calls |
 | Letta Code | Yes | Yes | Yes, with tool calls |
+| Grok Build | Yes | With the first tool call of an answer | Yes, with tool calls |
 | Cursor | Yes | At the start of a session | Yes, prompts and replies |
 | VS Code, with its Copilot agent | Yes | Yes, not tried in VS Code yet | Yes, not tried in VS Code yet |
 | OpenHands CLI | Yes | Yes | Yes, with tool calls |

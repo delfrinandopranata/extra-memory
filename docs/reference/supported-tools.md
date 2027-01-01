@@ -23,6 +23,7 @@
 | `pi` | Pi | Extension in `~/.pi/agent/extensions/extra-memory.js`, and MCP server in `~/.pi/agent/mcp.json` |
 | `omp` | Oh My Pi | Extension in `~/.omp/agent/extensions/extra-memory.js`, and MCP server in `~/.omp/agent/mcp.json` |
 | `letta` | Letta Code | Mod in `~/.letta/mods/extra-memory.js`, which also offers the search tools |
+| `grok-build` | Grok Build | Hooks in `~/.grok/hooks/extra-memory.json`, and MCP server in `~/.grok/config.toml` |
 | `cursor` | Cursor | Hooks in `~/.cursor/hooks.json`, and MCP server in `~/.cursor/mcp.json` |
 | `vscode` | VS Code | Hooks in `~/.copilot/hooks/extra-memory.json`, which its Copilot agent shares with Copilot CLI, and `code --add-mcp` |
 | `copilot` | GitHub Copilot CLI | Hooks in `~/.copilot/hooks/extra-memory.json`, and MCP server in `~/.copilot/mcp-config.json` |
@@ -31,12 +32,12 @@
 | `opencode` | opencode | Plugin in `~/.config/opencode/plugins/extra-memory.js`, and MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 | `kilo` | Kilo Code | Plugin in `~/.config/kilo/plugins/extra-memory.js`, and MCP server in `~/.config/kilo/kilo.json` or `kilo.jsonc` |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `INTERPRETER_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `CRUSH_GLOBAL_CONFIG`, `FACTORY_HOME_OVERRIDE`, `GOOSE_PATH_ROOT`, `OPENHANDS_PERSISTENCE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR`, `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `INTERPRETER_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `CRUSH_GLOBAL_CONFIG`, `FACTORY_HOME_OVERRIDE`, `GOOSE_PATH_ROOT`, `OPENHANDS_PERSISTENCE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR`, `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR`, `GROK_HOME` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Kilo Code, Kimi Code, Letta Code, Mistral Vibe, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
+Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Grok Build, Kilo Code, Kimi Code, Letta Code, Mistral Vibe, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
 Qwen Code and Zed ran against a stand-in for their model. Open Interpreter was not run itself: Codex CLI ran in its folder.
 
 | Tool | Version | Tested | Not tested |
@@ -61,6 +62,7 @@ Qwen Code and Zed ran against a stand-in for their model. Open Interpreter was n
 | Pi | 1.12.0 | Install, sessions stored, also of `pi -p`, recall in the model request, a call of the MCP search tool, forks, a session continued with `resume` | Programs that build on its SDK |
 | Oh My Pi | 19.9.1 | Install, sessions stored from `omp -p`, also from before the install, recall in the model request, a call of the MCP search tool, subagents, a session continued with `--resume` | Its terminal interface, its desktop and editor versions |
 | Letta Code | 0.34.135 | With agents on this machine: install, conversations stored from `letta -p`, also from before the install, recall in the model request, a call of the search tool, a conversation continued with `--conv` | Agents in Letta Cloud, its terminal interface, its desktop app |
+| Grok Build | 1.0.122 | With a stand-in model: install, sessions stored from `grok -p`, with subagents, recall in the model request, a call of the search tool, a session continued with `-c` | Its terminal interface, a real model, a login |
 | Zed | 1.33.0 | Install, MCP server connects, threads with tool calls stored | Its macOS version, subagents, and a model that calls the MCP tools |
 | Claude Desktop | None | The file that `install` writes, against its documentation | The app itself |
 | Cursor | None | The files that `install` writes and the hook input, against Cursor's documentation | Cursor itself |
@@ -105,6 +107,11 @@ If a tool works or fails for you, please open an issue with its version.
 - **Oh My Pi**: `install` connects the default profile only. Sessions of other profiles, and sessions in folders of `XDG_DATA_HOME`,
   are not stored. When `PI_CODING_AGENT_DIR` is set, `install` still uses `~/.omp`, so unset it for Oh My Pi. With `--no-session`
   nothing is stored.
+- **Grok Build** passes on what a hook says only with a tool call. So the project's recent work and what your prompt brings up
+  reach the AI with the first tool call of its answer, and an answer without one gets neither. The MCP server tells the AI to
+  search first. Grok Build runs hooks only in folders that you trust. It also runs the hooks of Claude Code, and those of
+  extra-memory do nothing there, so add its own with `install grok-build`. Chats of the Grok app are
+  [imported](../how-to/add-chatgpt-and-claude-chats.md), with the name `grok`.
 - **Letta Code** keeps MCP servers for each agent apart, so the mod offers the search tools itself, as `extra_memory_search` and so on.
   Letta asks you before an agent uses the two that change something. Conversations with agents in Letta Cloud are stored from the
   install on, because this machine has no file of them. What a subagent does is not stored, only its task and the answer to you.

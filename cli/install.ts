@@ -10,6 +10,7 @@ import { droidDir } from "../client/droid";
 import { gooseConfig, gooseDb, gooseDir, gooseHooks, goosePluginDir } from "../client/goose";
 import { callsUs, cursorHooks, kiloDir, kiloPlugin, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
+import { grokDir, grokHooks } from "../client/grok";
 import { kimiDir } from "../client/kimi";
 import { openclawDir, openclawLinked, openclawPluginDir } from "../client/openclaw";
 import { interpreterDir } from "../client/codex";
@@ -26,7 +27,7 @@ const NAME = "extra-memory";
 /** The name before 2.0.0. Its hooks and MCP server are replaced. */
 const OLD_NAME = "claude-extra-mem";
 
-type Mode = "session-start" | "prompt" | "stop";
+type Mode = "session-start" | "prompt" | "tool" | "stop";
 type Hooks = Record<string, Mode>;
 interface Hook { type?: string; command?: string; timeout?: number }
 /** Cursor puts the hook itself where the other tools have a group. */
@@ -40,7 +41,7 @@ const GEMINI_HOOKS: Hooks = { SessionStart: "session-start", BeforeAgent: "promp
 const CURSOR_HOOKS: Hooks = { sessionStart: "session-start", beforeSubmitPrompt: "stop", afterAgentResponse: "stop" };
 
 /** Matches a hook command of any copy of this repository. */
-const hookPattern = (mode: Mode) => new RegExp(`(?:${NAME}|${OLD_NAME})/client/hook\\.ts["']? ${mode}(?: --client \\w+)?\\s*$`);
+const hookPattern = (mode: Mode) => new RegExp(`(?:${NAME}|${OLD_NAME})/client/hook\\.ts["']? ${mode}(?: --client [\\w-]+)?\\s*$`);
 
 /** Double-quoted for a shell, with the home folder as $HOME: settings may be synced between macOS and Linux. */
 export function shellPath(path: string, home = homedir()): string {
@@ -49,7 +50,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "interpreter" | "kimi" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "grok-build" | "interpreter" | "kimi" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
 
 type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
@@ -198,7 +199,7 @@ async function byCommand(dryRun: boolean, program: string, remove: string[][], a
 	return ["registered the MCP server"];
 }
 
-/** Codex reads its MCP servers from config.toml, also where only its app or editor extension is installed. */
+/** Codex, and Grok Build in the same form, reads its MCP servers from config.toml, also where only its app or editor extension is installed. */
 const codexConfig = (dir: string, dryRun: boolean, env?: Record<string, string>) => editFile(join(dir, "config.toml"), dryRun, async (file) => {
 	const text = await Bun.file(file).text().catch((error) => { if (error.code === "ENOENT") return ""; throw error; });
 	const servers = (Bun.TOML.parse(text) as { mcp_servers?: Record<string, unknown> }).mcp_servers ?? {};
@@ -346,6 +347,9 @@ const crushHooks = { hooks: { TurnEnd: "stop" } as Hooks, client: "crush" as con
 /** goose lets no hook add text to a prompt either. The file is part of a plugin of our own. */
 const gooseHookSet = { hooks: { Stop: "stop", SessionEnd: "stop" } as Hooks, client: "goose" as const, timeout: 5, file: gooseHooks };
 const goosePlugin = `${JSON.stringify({ name: NAME, version: "1.0.0", description: "Stores the sessions of goose in extra-memory" }, null, 2)}\n`;
+/** What these hooks say reaches the model only with a tool call, so PreToolUse passes it on. A turn can end in more ways than Stop. */
+const GROK_HOOKS: Hooks = { SessionStart: "session-start", UserPromptSubmit: "prompt", PreToolUse: "tool", Stop: "stop", StopCancelled: "stop", StopFailure: "stop", SubagentStop: "stop" };
+const grokHookSet = { hooks: GROK_HOOKS, client: "grok-build" as const, timeout: 5, file: grokHooks };
 /** What a SessionStart hook says does not reach the model, so the first prompt brings that too. A SessionEnd hook makes the CLI print an error when it closes. */
 const openhandsHookSet = { hooks: { UserPromptSubmit: "prompt", Stop: "stop" } as Hooks, client: "openhands" as const, timeout: 5, bare: true, file: openhandsHooks };
 const droidHooks = { hooks: CLAUDE_HOOKS, client: "droid" as const, timeout: 5, file: () => join(droidDir(), "settings.json") };
@@ -407,6 +411,13 @@ export const CLIENTS: Record<string, Client> = {
 		found: () => has("gemini") || existsSync(geminiHooks.file()),
 		hooks: geminiHooks,
 		install: (dryRun) => editJson(geminiHooks.file(), dryRun, (s) => withServer(withHooks(s, geminiHooks, BUN, REPO).settings, "mcpServers", STDIO)),
+	},
+	"grok-build": {
+		label: "Grok Build",
+		found: () => has("grok") || existsSync(grokDir()),
+		hooks: grokHookSet,
+		install: async (dryRun) => [...await installHooks(grokHookSet, dryRun), ...await codexConfig(grokDir(), dryRun),
+			"Grok Build runs hooks only in folders that you trust: when it asks, say yes, or type /hooks-trust"],
 	},
 	qwen: {
 		label: "Qwen Code",
