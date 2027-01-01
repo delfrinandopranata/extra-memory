@@ -511,8 +511,12 @@ most. With `--prices prices.json`, a file as for [`tokens`](#tokens), it has the
 `extra-memory overview` shows where every project stands, the latest first: the day of its last work, the first prompt of its newest session, how
 many to-do items are open, and up to 2 of them. What is overdue or due today comes first, then what is in progress.
 
+`extra-memory overview --idle 2w --open` shows what you left unfinished: the projects with open items that had no work for two weeks.
+
 | Flag | Meaning |
 |---|---|
+| `--idle <time>` | Only projects without work for this long, in days (`14d`) or weeks (`2w`) |
+| `--open` | Only projects with open to-do items |
 | `-n`, `--limit <n>` | 1 to 50 projects, default 10 |
 
 ## when

@@ -18,7 +18,7 @@ import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { budgetOf, comparedHours, GROUPINGS, hours, hoursBy, pauseOf, PERIODS, rateOf, withBudget } from "./hours";
-import { overview } from "./overview";
+import { idleOf, overview } from "./overview";
 import { report } from "./report";
 import { sessionScript } from "./script";
 import { standup } from "./standup";
@@ -89,6 +89,8 @@ const OPTIONS = {
 	during: { type: "string" },
 	budget: { type: "string" },
 	by: { type: "string" },
+	idle: { type: "string" },
+	open: { type: "boolean" },
 	new: { type: "boolean" },
 	often: { type: "boolean" },
 	pick: { type: "boolean" },
@@ -538,10 +540,10 @@ export const COMMANDS: Record<string, Command> = {
 	overview: {
 		summary: "Show where every project stands: the last work and what is open",
 		usage: "overview",
-		examples: ["overview", "overview --limit 50"],
-		flags: { limit: "How many projects, latest first, 1 to 50 (default 10)" },
+		examples: ["overview", "overview --limit 50", "overview --idle 2w --open   (what you left unfinished)"],
+		flags: { idle: "Only projects without work for this long, such as 14d or 2w", open: "Only projects with open to-do items", limit: "How many projects, latest first, 1 to 50 (default 10)" },
 		args: [0, 0],
-		run: (config, _args, values) => overview(config, limitOf(values, 10, 50)),
+		run: (config, _args, values) => overview(config, limitOf(values, 10, 50), new Date(), { idle: values.idle === undefined ? undefined : idleOf(values.idle), open: values.open }),
 	},
 	standup: {
 		summary: "Sum up the last day with work, and what is in progress or due",
