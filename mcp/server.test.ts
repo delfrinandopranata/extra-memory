@@ -228,3 +228,24 @@ test("file with a line names the session that wrote it", async () => {
 		for (const args of [{ path: "src/a.ts", line: "a\nb" }, { path: "src/a.ts", line: " " }, { path: "", line: "x" }]) expect(await ask(args)).toMatchObject({ isError: true });
 	} finally { await memory.stop(true); }
 });
+
+test("file with recover gives the text that the changes left", async () => {
+	const session = { session_id: "s1", project: "shop", machine: "m", client: "codex", cwd: "/w/shop", first_ts: "2026-01-01T10:00:00Z", last_ts: "2026-01-01T10:09:00Z" };
+	const event = (n: number, tool: string, input: object) => ({ uuid: `u${n}`, ts: `2026-01-01T10:0${n}:00Z`, kind: "tool", tool, text: JSON.stringify(input) });
+	const events = [event(1, "Write", { file_path: "/w/shop/src/a.ts", content: "a = 1;\n" }), event(2, "Edit", { file_path: "/w/shop/src/a.ts", old_string: "1", new_string: "2" }), event(3, "Write", { file_path: "/w/shop/long", content: "x".repeat(50_010) })].map((e) => ({ ...e, length: e.text.length }));
+	let asked = new URLSearchParams();
+	const memory = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
+		const url = new URL(request.url);
+		if (url.pathname === "/x/file") { asked = url.searchParams; return Response.json({ sessions: [session] }); }
+		return Response.json({ session, events, total: events.length, next_offset: null });
+	} });
+	const ask = async (args: Record<string, unknown>) => (await handle({ url: `http://127.0.0.1:${memory.port}`, token: "t" }, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "file", arguments: { recover: true, ...args } } }) as any);
+	try {
+		expect(JSON.parse((await ask({ path: "src/a.ts", project: "shop", machine: "m" })).content[0].text)).toMatchObject({ text: "a = 2;\n", complete: true, changes: 1, session_id: "s1", notes: [expect.stringContaining("m:/w/shop/src/a.ts")] });
+		expect(Object.fromEntries(asked)).toMatchObject({ path: "src/a.ts", changed: "true", project: "shop", machine: "m" });
+		expect(JSON.parse((await ask({ path: "src/a.ts", project: "*", until: "2026-01-01T10:02:00Z" })).content[0].text)).toMatchObject({ text: "a = 1;\n" });
+		const long = JSON.parse((await ask({ path: "long", project: "shop" })).content[0].text);
+		expect(long).toMatchObject({ complete: false, notes: [expect.any(String), expect.stringContaining("first 50000 of 50010")] });
+		for (const args of [{ path: "" }, { path: "none.ts", project: "shop" }]) expect(await ask(args)).toMatchObject({ isError: true });
+	} finally { await memory.stop(true); }
+});

@@ -4,6 +4,7 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { recover } from "../cli/recover";
 import { render, transcript, type Entry } from "../cli/transcript";
 import { why } from "../cli/why";
 import { api, currentAccount, dayStart, loadConfig, MACHINE, projectAt, projectOf, type ClientConfig } from "../client/common";
@@ -64,10 +65,11 @@ const TOOLS = [
 	},
 	{
 		name: "file",
-		description: "Which past sessions changed or read a file, newest first, with what was asked then. Use it before you change a file, to learn why it is as it is. `changes` counts the calls that edited it, `calls` every tool call that names it. Open `event` with `session`, passing it as `around`. With `line`: the one session that wrote this line, what was asked there and what the AI answered.",
+		description: "Which past sessions changed or read a file, newest first, with what was asked then. Use it before you change a file, to learn why it is as it is. `changes` counts the calls that edited it, `calls` every tool call that names it. Open `event` with `session`, passing it as `around`. With `line`: the one session that wrote this line, what was asked there and what the AI answered. With `recover`: the text of the file as the AI tools left it, put together from their stored changes, for a file that was deleted, overwritten or never committed.",
 		inputSchema: { type: "object", required: ["path"], properties: {
 			path: { ...str, description: "Path from the root of the repository, such as src/main.ts. Folders differ per machine, so leave out the home folder" },
 			line: { ...str, description: "The whole text of one line of the file, not its number. Of the others, only `project` then counts" },
+			recover: { type: "boolean", description: "Give the text of the file, default false. With `until`: as it was before that time. Read `notes` before you write it back: they say which copy it is and what is missing" },
 			changed: { type: "boolean", description: "Only sessions that changed it, default false" },
 			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			limit: { type: "number", description: "1-100, default 20" },
@@ -238,6 +240,16 @@ async function wroteLine(config: ClientConfig, path: string, line: string, filte
 	return { ...found, prompt: short(prompt), reply: short(reply), ...(found.change ? {} : { note: "No stored change added this line. It may be older than the memory, written by hand or by a shell command, or lie beyond the part of a long change that is stored." }) };
 }
 
+/** The longest text of a file in an answer. */
+const MAX_FILE = 50_000;
+/** As `extra-memory recover`. */
+async function fileText(config: ClientConfig, path: string, filter: { project?: string; cwd?: string; [name: string]: string | undefined }): Promise<unknown> {
+	if (!path.trim()) throw new Error("path is required");
+	const { data: { text, ...about }, notes } = await recover(config, path, filter);
+	const long = text.length > MAX_FILE;
+	return { ...about, complete: about.complete && !long, notes: [...notes, ...(long ? [`Only the first ${MAX_FILE} of ${text.length} characters are here. For all of it, run: extra-memory recover ${path} > <new file>`] : [])], text: clip(text, MAX_FILE) };
+}
+
 async function callTool(config: ClientConfig, name: string, given: Args): Promise<unknown> {
 	const args = { ...given, kind: given.only ?? given.kind, since: dayStart(given.since), until: dayStart(given.until) } as Args;
 	switch (name) {
@@ -265,6 +277,7 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 		case "file": {
 			const { path, line, changed, machine, client, since, until, limit } = args;
 			if (line !== undefined) return wroteLine(config, String(path ?? ""), String(line), projectFilter(args));
+			if (args.recover === true) return fileText(config, String(path ?? ""), { ...projectFilter(args), machine: machine as string | undefined, client: client as string | undefined, until: until as string | undefined });
 			return api(config, `/x/file?${queryOf({ path, changed, ...projectFilter(args), machine, client, since, until, limit })}`);
 		}
 		case "files": {

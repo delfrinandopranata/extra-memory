@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.127.0
+
+### Added
+
+- The MCP tool [`file`](docs/reference/mcp-tools.md) has `recover`, so you can ask the AI to bring back a file that was deleted, overwritten or never
+  committed. It gets the text that [`extra-memory recover`](docs/reference/cli.md#recover) prints, and what is missing in it.
+
 ## 2.126.0
 
 ### Added
