@@ -41,6 +41,7 @@
 | `cli/doctor.ts` | Checks the connection, the hooks and what waits, and repairs it |
 | `cli/waiting.ts` | Finds sessions that are not stored yet, for `doctor` |
 | `cli/recall.ts` | What a prompt brings up, and the switch for it |
+| `cli/space.ts` | What takes the disk space |
 | `cli/start.ts` | Shows what a new session gets, and sets how much |
 | `cli/tag.ts` | Tags of sessions |
 | `cli/browse.ts` | The memory as pages for a browser on this machine |

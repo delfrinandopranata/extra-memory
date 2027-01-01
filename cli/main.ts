@@ -19,6 +19,7 @@ import { hours } from "./hours";
 import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
+import { space } from "./space";
 import { start } from "./start";
 import { tag, tags } from "./tag";
 import { webPage } from "./page";
@@ -479,6 +480,14 @@ export const COMMANDS: Record<string, Command> = {
 		flags: { "dry-run": "Say what would be deleted, and change nothing", force: "Do not ask" },
 		args: [0, 1],
 		run: (config, [time], values) => keep(config, time, { dryRun: values["dry-run"] === true, force: values.force === true }),
+	},
+	space: {
+		summary: "Show what takes the disk space of the memory",
+		usage: "space",
+		examples: ["space", "space --limit 30"],
+		flags: { limit: "How many projects, AI tools and sessions, 1 to 100 (default 10)" },
+		args: [0, 0],
+		run: (config, _args, values) => space(config, limitOf(values, 10, 100)),
 	},
 	compact: {
 		summary: "Give the disk space of deleted sessions back",

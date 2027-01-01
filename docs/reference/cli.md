@@ -424,6 +424,16 @@ session 365 days after its last work. It shows how many there are now, and asks 
 The setting is not in backups or exports, so a memory that is restored keeps everything until you choose again. Older chats that you
 [`import`](#import) while a time is set are deleted within the hour.
 
+## space
+
+`extra-memory space` shows what takes the disk space of the memory: the whole database, the stored texts per project, AI tool and kind of text,
+and the largest sessions with their ids. It changes nothing. To make room, [`delete`](#delete) a session or a project, or let [`keep`](#keep)
+delete old ones, and then run [`compact`](#compact).
+
+| Flag | Meaning |
+|---|---|
+| `-n`, `--limit <n>` | 1 to 100 projects, AI tools and sessions, default 10 |
+
 ## compact
 
 `extra-memory compact` gives the disk space of [deleted](#delete) sessions back. New work takes that space by itself, so this only

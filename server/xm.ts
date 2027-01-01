@@ -964,6 +964,19 @@ const RECAP_LIMIT = 1000;
 /** So many paths per day and session, the latest change first. `files_changed` counts them all. */
 const RECAP_FILES = 10;
 
+/** What takes the space. Of each text its size as it is stored, which is compressed when it is long: that is known without reading the text. */
+async function space(sql: Db, url: URL): Promise<Response> {
+	const limit = clampLimit(url.searchParams.get("limit"), 10, 100);
+	const [row] = await sql`WITH e AS MATERIALIZED (SELECT session_id, project, lower(client) AS client, kind, sum(pg_column_size(text))::float8 AS bytes, max(ts) AS ts FROM xm.events GROUP BY 1, 2, 3, 4)
+		SELECT pg_database_size(current_database())::float8 AS database_bytes, (SELECT coalesce(sum(bytes), 0) FROM e) AS text_bytes,
+			(SELECT coalesce(json_agg(p), '[]') FROM (SELECT project, sum(bytes) AS bytes, count(DISTINCT session_id) AS sessions FROM e GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${limit}) p) AS projects,
+			(SELECT coalesce(json_agg(c), '[]') FROM (SELECT client, sum(bytes) AS bytes, count(DISTINCT session_id) AS sessions FROM e GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${limit}) c) AS clients,
+			(SELECT coalesce(json_agg(k), '[]') FROM (SELECT kind, sum(bytes) AS bytes FROM e GROUP BY 1 ORDER BY 2 DESC, 1) k) AS kinds,
+			(SELECT coalesce(json_agg(l), '[]') FROM (SELECT t.session_id, s.project, s.last_ts, t.bytes, left(coalesce(s.title, s.first_prompt), 240) AS first_prompt
+				FROM (SELECT session_id, sum(bytes) AS bytes FROM e GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${limit}) t JOIN xm.sessions s USING (session_id) ORDER BY t.bytes DESC, 1) l) AS largest`;
+	return json(200, row);
+}
+
 /** A longer time without an event is a pause. */
 const PAUSE_MINUTES = 15;
 
@@ -1422,6 +1435,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/events" && request.method === "GET") return events(sql, url);
 	if (pathname === "/x/commands" && request.method === "GET") return commands(sql, url);
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
+	if (pathname === "/x/space" && request.method === "GET") return space(sql, url);
 	if (pathname === "/x/hours" && request.method === "GET") return hours(sql, url);
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
