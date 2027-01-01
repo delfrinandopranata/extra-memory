@@ -361,6 +361,7 @@ and finds the session that wrote a line of it, as [`why`](#why) does.
 "Commands" lists what [`commands`](#commands) lists, the latest or the most often run 100, each in full up to 2,000 characters.
 "Code" shows the code that the AI tools gave in their replies, the latest 50 blocks, as [`code`](#code) does.
 "Web addresses" shows what [`links`](#links) lists, the latest 100.
+"Notes and pins" shows what is [pinned](#pin) and the newest 50 [notes](#notes). "Repeated prompts" shows what was asked more than once, as [`prompts`](#prompts) does.
 A session shows the command that goes on with it in its AI tool, as [`resume`](#resume) does, and leads to its [`related`](#related) sessions.
 
 The address works once, and then only in the browser that opened it. Only this machine can reach it.

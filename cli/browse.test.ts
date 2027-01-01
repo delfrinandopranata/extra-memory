@@ -11,11 +11,16 @@ const origin = () => new URL(app.url).origin;
 const read = (path: string, headers: Record<string, string> = { cookie }) => fetch(origin() + path, { headers, redirect: "manual" });
 
 beforeAll(() => {
-	memory = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
+	memory = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 60, async fetch(req) {
 		const { pathname, search } = new URL(req.url);
 		asked.push({ path: pathname + search, body: req.method === "POST" ? await req.json() : null });
 		if (pathname === "/x/projects") return Response.json({ projects: [{ project: "shop", sessions: 3, last_ts: session.last_ts }, { project: EVIL, sessions: 1, last_ts: session.last_ts }] });
 		if (pathname === "/x/tags") return Response.json({ tags: [{ tag: "release", sessions: 2 }, { tag: EVIL, sessions: 1 }] });
+		if (pathname === "/x/search" && asked.at(-1)!.body.client === "note") return Response.json({ results: [] });
+		if (pathname === "/x/events") return Response.json({ events: [{ ...event, session_id: "note:1", project: "shop", machine: "mac", text: "older" }, { ...event, session_id: "note:2", project: EVIL, machine: "mac", text: `\n${EVIL}` }] });
+		if (pathname === "/x/pins") return Response.json({ pinned: [{ ...session, until: "2030-01-01T10:00:00Z" }, { ...session, session_id: "s2", first_prompt: "keep", until: null }] });
+		if (search.includes("query=slow")) await Bun.sleep(14_000);
+		if (pathname === "/x/prompts") return Response.json(search.includes("query=none") ? { total: 0, prompts: [] } : { total: 70, prompts: [{ prompt: EVIL, times: 4, sessions: 3, projects: 2, last_ts: session.last_ts, project: EVIL, machine: "mac", session_id: "s1", event: "e:2" }] });
 		if (pathname === "/x/search" && asked.at(-1)!.body.query === "nothing") return Response.json({ results: [], try: "noth*" });
 		if (pathname === "/x/search") return Response.json({ results: [{ ...event, ...session, uuid: "e:1", text: EVIL }] });
 		if (pathname === "/x/sessions") return Response.json({ sessions: [{ ...session, tags: ["release", EVIL] }, { ...session, session_id: "s2", first_prompt: " " }] });
@@ -61,7 +66,7 @@ test("only the browser that opened the address gets in, and only once", async ()
 	expect((await read("/")).status).toBe(200);
 });
 test("stored text never becomes markup, and no page holds a script or the token", async () => {
-	for (const path of ["/", "/?project=shop", `/?tag=${encodeURIComponent(EVIL)}&exact=true&q=x`, `/?tag=${encodeURIComponent(EVIL)}`, "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/related?id=s1", "/projects", "/links", "/code", `/code?q=${encodeURIComponent(EVIL)}&language=${encodeURIComponent(EVIL)}`, "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
+	for (const path of ["/", "/?project=shop", `/?tag=${encodeURIComponent(EVIL)}&exact=true&q=x`, `/?tag=${encodeURIComponent(EVIL)}`, "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/related?id=s1", "/projects", "/links", "/notes", `/notes?q=${encodeURIComponent(EVIL)}`, "/prompts", `/prompts?q=${encodeURIComponent(EVIL)}`, "/code", `/code?q=${encodeURIComponent(EVIL)}&language=${encodeURIComponent(EVIL)}`, "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
 		const page = await read(path), text = await page.text();
 		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
 		expect(text).not.toContain("<script");
@@ -243,3 +248,27 @@ test("one page says where every project stands", async () => {
 	expect(text).toContain("<h2>2 projects</h2>");
 	expect(text).toMatch(/<a href="\/\?project=shop">shop<\/a><\/p><p class="soft">\d+ days ago, 3 sessions, 2 open items \(1 overdue\)<\/p>\n<p dir="auto">Last: <a href="\/session\?id=s1">[^]*todo: pay \(overdue since 2020-01-31\)<\/p><p dir="auto">doing: tag it<\/p>/);
 });
+test("notes and pins are on one page, the newest note first", async () => {
+	const text = await (await read("/notes?project=shop")).text();
+	expect(asked.map((a) => a.path)).toEqual(expect.arrayContaining(["/x/pins?project=shop", "/x/events?project=shop&client=note&limit=50"]));
+	expect(text).toContain("<h2>Pinned, so every new session");
+	expect(text.match(/pinned until <time/g)).toHaveLength(1);
+	expect(text).toContain("<h2>2 notes</h2>");
+	expect(text.indexOf("id=note%3A2")).toBeGreaterThan(0);
+	expect(text.indexOf("id=note%3A2")).toBeLessThan(text.indexOf("id=note%3A1"));
+	asked.length = 0;
+	const found = await (await read("/notes?q=port")).text();
+	expect(asked.find((a) => a.path === "/x/search")?.body).toEqual({ query: "port", client: "note", limit: 50 });
+	expect(found).toContain("<h2>No note</h2>");
+	expect(found).not.toContain("Pinned, so");
+});
+test("prompts that were given more than once lead to the last time", async () => {
+	const text = await (await read("/prompts?q=test&project=shop&since=7d")).text();
+	expect(asked.map((a) => a.path)).toContain("/x/prompts?query=test&project=shop&since=7d&limit=50");
+	expect(text).toContain("<h2>The 1 most often asked of 70 prompts</h2>");
+	expect(text).toContain('4 times in 3 sessions of 2 projects. <a href="/session?around=e%3A2#hit">Last asked on ');
+	expect(await (await read("/prompts?q=none")).text()).toContain("Nothing was asked more than once");
+});
+test("a page that takes longer than 10 seconds still arrives", async () => {
+	expect(await (await read("/prompts?q=slow")).text()).toContain("<h1>Repeated prompts</h1>");
+}, 30_000);
