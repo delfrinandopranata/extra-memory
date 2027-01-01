@@ -34,6 +34,7 @@
 | `client/grok.ts` | Reads the sessions of Grok Build, and keeps what its hooks find until a tool call |
 | `client/letta.ts` | Reads the conversations of Letta Code |
 | `client/llxprt.ts` | Reads the sessions of LLxprt Code, and keeps the turns of its one-off runs until they end |
+| `client/deepagents.ts` | Reads the chats of Deep Agents Code |
 | `client/mastracode.ts` | Reads the chats of Mastra Code |
 | `client/mastracode-plugin.ts` | Plugin of Mastra Code |
 | `client/nanobot.ts` | Reads the chats of nanobot |

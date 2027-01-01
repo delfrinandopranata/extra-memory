@@ -21,6 +21,14 @@ test("reports the package version and every tool", async () => {
 	expect((await rpc("tools/list")).tools.map((t: { name: string }) => t.name)).toEqual(
 		["search", "session", "sessions", "file", "files", "commands", "stats", "recap", "context", "remember", "work_state_read", "work_state_write"]);
 });
+test("the tools that only read say so", async () => {
+	const { tools } = await rpc("tools/list");
+	expect(tools.filter((t: { annotations: { readOnlyHint: boolean } }) => !t.annotations.readOnlyHint).map((t: { name: string }) => t.name)).toEqual(["remember", "work_state_write"]);
+});
+test("a tool that starts the server elsewhere passes on the folder of the session", async () => {
+	process.env.XM_CWD = "/tmp";
+	try { expect((await callTool("search", { query: "q" })).body.project).toBe("tmp"); } finally { delete process.env.XM_CWD; }
+});
 test("search passes its filters; * drops the project", async () => {
 	const { body } = await callTool("search", { query: "q", project: "*", since: "7d", machine: "mac", client: "codex", sort: "relevance" });
 	expect(body).toEqual({ query: "q", since: "7d", machine: "mac", client: "codex", sort: "relevance" });

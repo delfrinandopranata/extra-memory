@@ -22,6 +22,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "copilot", says: /^(github-)?copilot/i, stored: always },
 	{ name: "crush", says: /^crush/i, stored: always },
 	{ name: "cursor", says: /^cursor/i, stored: () => callsUs(cursorHooks()) },
+	{ name: "deepagents", says: /^deep-?agents/i, stored: always },
 	{ name: "droid", says: /^factory-cli/i, stored: always },
 	{ name: "gemini", says: /^gemini/i, stored: always },
 	{ name: "goose", says: /^goose/i, stored: () => callsUs(gooseHooks()) },

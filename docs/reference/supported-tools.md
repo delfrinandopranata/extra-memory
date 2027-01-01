@@ -29,6 +29,7 @@
 | `nanocoder` | Nanocoder | Hooks in `~/.config/nanocoder/agents.config.json`, and MCP server in `~/.config/nanocoder/.mcp.json`. On macOS in `~/Library/Preferences/nanocoder` |
 | `llxprt` | LLxprt Code | Hooks, the switch for hooks and MCP server in `~/.config/llxprt-code/settings.json`, on macOS in `~/Library/Preferences/llxprt-code/settings.json` |
 | `mastracode` | Mastra Code | Plugin in `~/.mastracode/plugins/extra-memory/`, its entry in `~/.mastracode/plugins/plugins.json`, and MCP server in `~/.mastracode/mcp.json` |
+| `deepagents` | Deep Agents Code (`dcode`) | Hooks in `~/.deepagents/hooks.json`, and MCP server in `~/.deepagents/.mcp.json` |
 | `nanobot` | nanobot | MCP server in `~/.nanobot/config.json`, and a skill in `~/.nanobot/workspace/skills/extra-memory/` |
 | `hermes` | Hermes Agent | Hooks and MCP server in `~/.hermes/config.yaml` |
 | `cursor` | Cursor | Hooks in `~/.cursor/hooks.json`, and MCP server in `~/.cursor/mcp.json` |
@@ -45,7 +46,7 @@ beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Aider, Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, gptme, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Letta Code, LLxprt Code, Mastra Code, Mistral Vibe, nanobot, Nanocoder, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
+Tested on Linux in December 2026. Aider, Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Deep Agents Code, Factory droid, Gemini CLI, goose, gptme, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Letta Code, LLxprt Code, Mastra Code, Mistral Vibe, nanobot, Nanocoder, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
 Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter was not run itself: Codex CLI ran in its folder.
 
 | Tool | Version | Tested | Not tested |
@@ -76,6 +77,7 @@ Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter 
 | Nanocoder | 1.33.0 | With a stand-in model: install, sessions stored from its terminal interface and from `nanocoder run --save-session`, one that `/compact` shortened, recall in the model request, a call of the search tool, a session continued with `--resume` | macOS, a real model, its editor extensions, forks: read as its source writes them |
 | LLxprt Code | 0.11.0 | With a stand-in model: install, sessions stored from its terminal interface, also from before the install, one-off runs, one that went on with a session, recall in the model request, a call of the MCP search tool, uninstall | macOS, a real model, its subagents, versions before 0.11, which keep their files in `~/.llxprt` |
 | Mastra Code | 0.52.3 | With a stand-in model: install, chats stored from its terminal interface and from `mastracode --prompt`, also from before the install, a copied chat, a subagent that gets a copy of the chat, recall in the model request, a call of the MCP search tool, a chat continued with `mastracode resume`, uninstall | macOS, a real model, its use in editors, branched chats, and chats that it keeps in Turso or PostgreSQL |
+| Deep Agents Code | 0.1.88 | With a stand-in model: install, chats stored from its terminal interface and from `dcode -n`, also from before the install, a subagent, recall in the model request, a call of the MCP search tool, a chat continued with `dcode -r`, uninstall | macOS, a real model, its use in editors, and its sandboxes |
 | nanobot | 0.5.1 | With a stand-in model: install, chats stored from its terminal interface and from `nanobot agent -m`, also from before the install, a subagent, the skill in the model request, a call of the MCP search tool, a chat continued with `nanobot agent -s`, uninstall | macOS, a real model, its web interface, its gateway and messengers, and copied chats |
 | Hermes Agent | 0.19.0 | With a stand-in model: install, the question whether its hooks may run, sessions stored from its terminal interface and from `hermes -z`, also from before the install, one that `/compress` shortened, one that `/branch` split, recall in the model request, a call of the search tool, subagents, a session continued with `hermes chat --resume` | macOS, a real model, its desktop app, its editor version, profiles and messengers: read as its source writes them |
 | Xum | 0.32.5 | Its server on Linux: install, chats stored, with tool calls and a subagent, a call of the search tool | Its windows, a real model, chats on other machines, a chat that Xum shortened |
@@ -146,6 +148,8 @@ If a tool works or fails for you, please open an issue with its version.
   because LLxprt keeps no file of it. A one-off run that is killed is not stored.
 - **Mastra Code**: only chats in its own database on this machine are stored. When you set it to Turso or PostgreSQL, nothing is
   stored, but past work is still recalled. Of a subagent that does not get a copy of the chat, its task and its type are stored.
+- **Deep Agents Code** goes on with a chat only in the way in which it began: one from its terminal interface there, and one from
+  `dcode -n` only with `dcode -r <session-id> -n`, so the command of `resume` does not open the second kind.
 - **Hermes Agent** runs the hooks only after you allow them, which it asks when you start it in a terminal. Until then nothing is
   recalled, and sessions are stored only when another tool's hook or `client/ingest.ts` runs. Chats in Telegram, Slack and other
   messengers, scheduled runs and those of other programs are not stored and get no past work, but the AI can still search through

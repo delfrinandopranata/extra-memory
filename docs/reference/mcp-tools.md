@@ -3,7 +3,8 @@
 [![Documentation type: reference](https://img.shields.io/badge/docs-reference-0b5fa5)](https://diataxis.fr/reference/)
 
 The MCP server `mcp/server.ts` gives an AI tool these tools. `project` defaults to the project of the folder
-that the server was started in. Tools with a window, such as Cursor, may start it elsewhere: then the AI must name it.
+that the server was started in. Tools with a window, such as Cursor, may start it elsewhere: then the AI must name it, or the setting `XM_CWD` in
+the `env` of the server names the folder. All tools except `remember` and `work_state_write` are marked as read-only.
 
 The server speaks MCP 2026-07-28, in which every request names its version, and the versions with a handshake: 2025-11-25,
 2025-06-18, 2025-03-26 and 2024-11-05.

@@ -69,6 +69,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `HERMES_HOME` | Where Hermes Agent keeps its settings and sessions. Default `~/.hermes` |
 | `LLXPRT_CONFIG_HOME`, `LLXPRT_LOG_HOME` | Where LLxprt Code keeps its settings, and its sessions when that is another folder. Default `~/.config/llxprt-code` and `~/.local/state/llxprt-code`, and on macOS `~/Library/Preferences/llxprt-code` and `~/Library/Logs/llxprt-code` |
 | `MASTRA_APP_DATA_DIR`, `MASTRA_DB_PATH` | Where Mastra Code keeps its chats, and the file itself when it is elsewhere. Default `~/.local/share/mastracode/mastra.db`, and on macOS `~/Library/Application Support/mastracode/mastra.db` |
+| `DEEPAGENTS_HOME` | Where Deep Agents Code keeps its settings and chats. Default `~/.deepagents` |
 | `GROK_HOME` | Where Grok Build keeps its settings, hooks and sessions. Default `~/.grok` |
 | `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR`, `LETTA_LOCAL_BACKEND_DIR` | Where Letta Code keeps its settings, and its mods and conversations when those are in other folders. Default `~/.letta` |
 | `XDG_DATA_HOME` | Where Zed and Mastra Code keep their chats on Linux, and gptme on every system. Default `~/.local/share` |
