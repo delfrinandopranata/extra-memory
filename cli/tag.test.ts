@@ -6,7 +6,7 @@ import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
 import { hours } from "./hours";
 import { recap } from "./recap";
-import { renameTag, tag, tags } from "./tag";
+import { renameTag, tag, tagAll, tags } from "./tag";
 
 let dir: string, sql: Db;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
@@ -76,4 +76,15 @@ test("a tag gets another name in every session, also one that exists", async () 
 	await expect(renameTag(config, "none", "x")).rejects.toThrow("No session has the tag #none");
 	await expect(renameTag(config, "typo", "two words")).rejects.toThrow("one word");
 	expect((await tags(config, undefined)).data.tags.find((t) => t.tag === "typo")?.sessions).toBe(103);
+});
+test("every session of a project gets a tag, or loses it", async () => {
+	await ingest([...Array.from({ length: 101 }, (_, n) => event(`all-${n}`, "client", n)), event("other-1", "elsewhere", 1)]);
+	const sessions = async () => (await tags(config, undefined)).data.tags.find((t) => t.tag === "acme")?.sessions;
+	expect((await tagAll(config, ["Acme"], { project: "client" }, false, true)).text).toBe("101 sessions would get #acme. Nothing was changed.");
+	expect(await sessions()).toBeUndefined();
+	expect((await tagAll(config, ["Acme"], { project: "client" }, false, false)).text).toBe("101 sessions have #acme now.");
+	expect(await sessions()).toBe(101);
+	expect((await tagAll(config, ["acme"], { project: "client", since: "2026-01-01T01:40:00Z" }, true, false)).text).toBe("1 session is without #acme now.");
+	expect(await sessions()).toBe(100);
+	await expect(tagAll(config, ["acme"], { project: "none" }, false, false)).rejects.toThrow("No session matches");
 });

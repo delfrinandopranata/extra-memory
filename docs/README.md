@@ -26,6 +26,7 @@ Steps for one job, for someone who already runs extra-memory.
 - [Survive the loss of the host](how-to/survive-the-loss-of-the-host.md)
 - [Keep a folder out of memory](how-to/keep-a-folder-private.md)
 - [Keep something in view](how-to/keep-something-in-view.md)
+- [Report your work and hours](how-to/report-work.md)
 - [Delete stored memory](how-to/delete-memory.md)
 - [Replace the token](how-to/replace-the-token.md)
 - [Fix common problems](how-to/fix-problems.md)

@@ -39,3 +39,17 @@ export async function renameTag(config: ClientConfig, given: string, wanted: str
 	if (done.size === 0) throw new InputError(`No session has the tag #${from}.\nSee all tags with: extra-memory tag`);
 	return { data: { tag: from, to, sessions: done.size }, text: `#${from} is now #${to}, in ${count(done.size, "session")}.` };
 }
+
+/** Gives every session of a project, or of a time, the same tags, or takes them off. */
+export async function tagAll(config: ClientConfig, words: string[], filter: Record<string, string | undefined>, remove: boolean, dryRun: boolean) {
+	const ids: string[] = [], given = Object.entries(filter).filter((e): e is [string, string] => e[1] !== undefined);
+	for (let offset: number | null = 0; offset !== null;) {
+		const page: { sessions: { session_id: string }[]; next_offset: number | null } = await api(config, `/x/sessions?${new URLSearchParams([...given, ["limit", "100"], ["offset", String(offset)]])}`, { timeoutMs: TIMEOUT_MS });
+		ids.push(...page.sessions.map((s) => s.session_id));
+		offset = page.next_offset;
+	}
+	if (ids.length === 0) throw new InputError("No session matches.\nFind names with: extra-memory projects");
+	const named = list([...new Set(words.map((w) => w.trim().replace(/^#/, "").toLowerCase()))]), sessions = count(ids.length, "session");
+	if (!dryRun) for (const id of new Set(ids)) await api(config, "/x/session/tag", { body: { id, ...(remove ? { remove: words } : { add: words }) }, timeoutMs: TIMEOUT_MS });
+	return { data: { tags: words, sessions: ids.length, removed: remove, dry_run: dryRun }, text: dryRun ? `${sessions} would ${remove ? "lose" : "get"} ${named}. Nothing was changed.` : remove ? `${sessions} ${ids.length === 1 ? "is" : "are"} without ${named} now.` : `${sessions} ${ids.length === 1 ? "has" : "have"} ${named} now.` };
+}

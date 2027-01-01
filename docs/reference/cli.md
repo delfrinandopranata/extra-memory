@@ -540,6 +540,9 @@ lists every session with one, in any project and from any machine. `extra-memory
 [`search`](#search), [`recap`](#recap) and [`hours`](#hours) take `--tag` too, for example to count the hours for one client over several projects. The first
 characters of the id are enough.
 
+`extra-memory tag acme --project shop` gives every session of a project the tag, also only those of a time with `--since` and `--until`. New
+sessions do not get it by themselves. See [Report your work and hours](../how-to/report-work.md).
+
 `extra-memory tag <tag> --to <new tag>` gives a tag another name in every session that has it, of any project. When the new one exists already, the
 two become one.
 
@@ -549,7 +552,9 @@ A tag is one word of at most 50 letters, digits, `-`, `_`, `.` or `/`. Capitals 
 |---|---|
 | `--remove` | Take these tags off the session. Without a tag: all of them |
 | `--to <tag>` | Give this tag another name, in every session |
-| `-p`, `--project <name>` | Without an id: only tags of sessions of this project |
+| `-p`, `--project <name>` | With tags and without an id: every session of this project, or of all with `'*'`. Alone: list only the tags of this project |
+| `--since <time>`, `--until <time>` | With `--project`: only sessions of this time, as for `sessions` |
+| `--dry-run` | With `--project`: say how many sessions it would be, and change nothing |
 
 ## move
 

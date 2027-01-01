@@ -1,0 +1,46 @@
+# Report your work and hours
+
+[![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
+
+The memory knows when you worked with an AI tool, on which project and on what. This guide makes a time sheet and a report for a client from it.
+
+1. Give every session of the client's projects a tag, here `acme`:
+
+   ```bash
+   extra-memory tag acme --project shop --since 2026-12-01 --until 2027-01-01
+   extra-memory tag acme --project shop-app --since 2026-12-01 --until 2027-01-01
+   ```
+
+   With only one project you need no tag: use `--project shop` in place of `--tag acme` below. Then the report has the to-do items too.
+   A single session gets a tag with `extra-memory tag <id> acme`, and loses it with `--remove`.
+
+2. Look at the hours:
+
+   ```bash
+   extra-memory hours --tag acme --since 2026-12-01 --until 2027-01-01 --per week
+   ```
+
+3. Save the table for a spreadsheet, with one line for each day and project:
+
+   ```bash
+   extra-memory hours --tag acme --since 2026-12-01 --until 2027-01-01 --csv > december.csv
+   ```
+
+4. Write the report, and open it in a browser to print it or to save it as PDF:
+
+   ```bash
+   extra-memory report --tag acme --since 2026-12-01 --until 2027-01-01 --html > december.html
+   ```
+
+5. Read it before you send it. The first prompts of your sessions are in it, in your own words. Give a session a better title with
+   `extra-memory name <id> <words>`, and write the report again.
+
+## What the hours are
+
+- They add up the time between stored prompts, replies and tool calls. A pause of more than 15 minutes is not counted, and work without an
+  AI tool is not in them. Check them before you bill them. [`hours`](../reference/cli.md#hours) has the details.
+- A date such as `2026-12-01` begins at midnight UTC.
+
+## In an AI tool
+
+The [prompts](../reference/mcp-tools.md#prompts) `standup` and `report` hand the same record to your AI tool, which writes it in its own words.
