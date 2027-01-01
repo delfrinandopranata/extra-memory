@@ -41,8 +41,9 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `POST /x/projects` | `folders`: all of them, relative to the home folder, such as `work/clients` | The same as `GET` |
 | `GET /x/private` | None | `folders` whose work is never stored, and `stored_sessions`: ids of sessions that were stored from them before |
 | `POST /x/private` | `folders`: all of them, relative to the home folder, such as `work/secret`, or full paths outside it | The same as `GET` |
-| `GET /x/pins` | `project`. Without it: every project | `pinned`: the pinned sessions, newest pin first |
+| `GET /x/pins` | `project`. Without it: every project | `pinned`: the pinned sessions, newest pin first. `until` is when a pin ends, or null |
 | `POST /x/pins` | `id`, or its first 4 or more characters when only one session fits, `pinned` (default true): false takes the pin off | `session_id`, `project` and `pinned` |
+| `POST /x/pins/until` | `id` as above, `until`: a time in the future | The same with `until`. The session is pinned until then |
 | `POST /x/note` | `id` of a note, `text` (up to 20,000 characters) | `session_id` and `project`. The new text takes the place of the old one |
 | `GET /x/restored` | None | `restored`: null, or the `id` of the last restore and `since`, from when on clients send their sessions again |
 | `POST /x/projects/sort` | `after` | Moves stored work to the project of its folder: `scanned`, `events` and `sessions` moved, and `next` |

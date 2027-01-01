@@ -817,7 +817,8 @@ async function deleteProject(sql: Db, url: URL): Promise<Response> {
 async function removeOld(sql: Db, { project = "*", before, machine = null, client = null, dry_run = false }: { project?: string; before: string; machine?: string | null; client?: string | null; dry_run?: boolean }) {
 	return sql.begin(async (tx) => {
 		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
-		const old: { session_id: string; pinned: boolean; note: boolean; events: number }[] = await tx`SELECT session_id, events, client IS NOT DISTINCT FROM 'note' AS note, EXISTS (SELECT 1 FROM xm.settings WHERE key = 'pinned_sessions' AND value ? session_id) AS pinned
+		const old: { session_id: string; pinned: boolean; note: boolean; events: number }[] = await tx`SELECT session_id, events, client IS NOT DISTINCT FROM 'note' AS note, EXISTS (SELECT 1 FROM xm.settings WHERE key = 'pinned_sessions' AND value ? session_id)
+				AND NOT EXISTS (SELECT 1 FROM xm.settings WHERE key = 'pin_ends' AND (value ->> session_id)::timestamptz <= now()) AS pinned
 			FROM xm.sessions WHERE last_ts < ${before}::timestamptz
 			  AND (${project} = '*' OR project = ${project})
 			  AND (${machine}::text IS NULL OR machine = ${machine})
@@ -1227,15 +1228,16 @@ async function projects(sql: Db, request: Request): Promise<Response> {
 
 const MAX_PINS = 100;
 
-/** Newest pin first. A pin belongs to the project that its session has now. */
+/** Newest pin first, without those that have ended. A pin belongs to the project that its session has now. `until` is null for one without an end. */
 async function pinnedSessions(sql: Db, project: string | null) {
-	return sql`SELECT s.session_id, s.project, s.machine, s.client, s.first_ts, s.last_ts, s.events, coalesce(s.title, s.first_prompt) AS first_prompt, left(s.last_reply, 1000) AS last_reply
+	return sql`SELECT s.session_id, s.project, s.machine, s.client, s.first_ts, s.last_ts, s.events, coalesce(s.title, s.first_prompt) AS first_prompt, left(s.last_reply, 1000) AS last_reply, ends.until
 		FROM xm.settings, jsonb_array_elements_text(value) WITH ORDINALITY AS p(session_id, n) JOIN xm.sessions s USING (session_id)
-		WHERE key = 'pinned_sessions' AND s.first_prompt IS NOT NULL AND (${project}::text IS NULL OR s.project = ${project}) ORDER BY p.n DESC`;
+			LEFT JOIN (SELECT e.key AS session_id, e.value::timestamptz AS until FROM xm.settings t, jsonb_each_text(t.value) e WHERE t.key = 'pin_ends') ends USING (session_id)
+		WHERE key = 'pinned_sessions' AND (ends.until IS NULL OR ends.until > now()) AND s.first_prompt IS NOT NULL AND (${project}::text IS NULL OR s.project = ${project}) ORDER BY p.n DESC`;
 }
 
-/** Sessions that every new session of their project gets to see. GET: all, or those of a project. POST: pins one, or takes its pin off. */
-async function pins(sql: Db, request: Request, url: URL): Promise<Response> {
+/** Sessions that every new session of their project gets to see. GET: all, or those of a project. POST: pins one, or takes its pin off. With `timed` the pin ends by itself. */
+async function pins(sql: Db, request: Request, url: URL, timed = false): Promise<Response> {
 	if (request.method === "GET") {
 		const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd"));
 		return json(200, { project, pinned: await pinnedSessions(sql, project) });
@@ -1243,6 +1245,8 @@ async function pins(sql: Db, request: Request, url: URL): Promise<Response> {
 	const body = await objectBody(request), given = optional(body.id, "id"), pinned = body.pinned ?? true;
 	if (given === null) throw new BadRequest("id is required");
 	if (typeof pinned !== "boolean") throw new BadRequest("pinned must be true or false");
+	const until = timed ? parseTime(body.until, "until") : null;
+	if (timed && (until === null || Date.parse(until) <= Date.now())) throw new BadRequest("until must be a time in the future, such as 2030-01-31T09:00:00Z");
 	return sql.begin(async (tx) => {
 		// Not while a delete runs: its session must not be pinned again.
 		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
@@ -1250,12 +1254,15 @@ async function pins(sql: Db, request: Request, url: URL): Promise<Response> {
 		if (!found) return json(404, { error: "session not found" });
 		if (pinned && found.first_prompt === null) throw new BadRequest("this session has no prompt, so there is nothing to show");
 		const id: string = found.session_id;
-		const [row] = await tx`SELECT value FROM xm.settings WHERE key = 'pinned_sessions'`;
-		const others = ((row?.value ?? []) as string[]).filter((other) => other !== id);
+		const stored = await tx`SELECT key, value FROM xm.settings WHERE key IN ('pinned_sessions', 'pin_ends')`, of = (key: string) => stored.find((r: { key: string }) => r.key === key)?.value;
+		const all: [string, string][] = Object.entries(of("pin_ends") ?? {}), ended = new Set(all.filter(([, end]) => Date.parse(end) <= Date.now()).map(([other]) => other));
+		const others = ((of("pinned_sessions") ?? []) as string[]).filter((other) => other !== id && !ended.has(other));
+		const ends = { ...Object.fromEntries(all.filter(([other]) => others.includes(other))), ...(until === null ? {} : { [id]: until }) };
 		if (pinned && others.length >= MAX_PINS) throw new BadRequest(`at most ${MAX_PINS} sessions can be pinned: take a pin off first`);
 		await tx`INSERT INTO xm.settings (key, value) VALUES ('pinned_sessions', ${JSON.stringify(pinned ? [...others, id] : others)}::text::jsonb)
 			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
-		return json(200, { session_id: id, project: found.project, pinned });
+		await tx`INSERT INTO xm.settings (key, value) VALUES ('pin_ends', ${JSON.stringify(ends)}::text::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+		return json(200, { session_id: id, project: found.project, pinned, ...(until === null ? {} : { until }) });
 	});
 }
 
@@ -1500,6 +1507,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/projects" && (request.method === "GET" || request.method === "POST")) return projects(sql, request);
 	if (pathname === "/x/private" && (request.method === "GET" || request.method === "POST")) return privacy(sql, request);
 	if (pathname === "/x/pins" && (request.method === "GET" || request.method === "POST")) return pins(sql, request, url);
+	if (pathname === "/x/pins/until" && request.method === "POST") return pins(sql, request, url, true);
 	if (pathname === "/x/projects/sort" && request.method === "POST") return sortProjects(sql, await objectBody(request));
 	if (pathname === "/x/projects/rename" && request.method === "POST") return renameProject(sql, await objectBody(request));
 	if (pathname === "/x/machines" && request.method === "GET") return machines(sql);

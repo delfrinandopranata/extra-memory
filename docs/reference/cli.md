@@ -590,6 +590,7 @@ has at most 20,000 characters. Known [secrets](../explanation/security-model.md)
 |---|---|
 | `-p`, `--project <name>` | Another project |
 | `--pin` | Also [pin](#pin) it |
+| `--until <time>` | With `--pin`: end the pin by itself, as for [`pin`](#pin). The note stays stored |
 | `--edit <id>` | Put the text in this note instead. The note keeps its id, time and pin. The old text is gone, except from backups |
 
 ## notes
@@ -612,6 +613,7 @@ be pinned. [Keep something in view](../how-to/keep-something-in-view.md) says wh
 |---|---|
 | `-p`, `--project <name>` | Without an id: the pins of another project, or of every project with `'*'` |
 | `--remove` | Take the pin off. The session stays stored |
+| `--until <time>` | End the pin by itself: after a day (`today`, `tomorrow` or `2027-01-31`), by the clock of this machine, or `12h`, `3d` or `2w` from now. The session stays stored |
 
 ## redact
 

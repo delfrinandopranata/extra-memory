@@ -4,7 +4,7 @@ import { api, type ClientConfig } from "../client/common";
 import type { XmEvent } from "../client/events";
 import { validEvent } from "../server/event";
 import { passwordFrom } from "../server/encrypt";
-import { type Counts, isSetting, type Page, type Part, readExport, writeExport } from "../server/transfer";
+import { type Counts, endsOf, isSetting, type Page, type Part, readExport, writeExport } from "../server/transfer";
 import { APPS, hasChats, isChatExport, readChats, type Source } from "./chats";
 import { importMarkdown, markdownIn } from "./markdown";
 import { OldMemoryError, UsageError } from "./usage";
@@ -31,9 +31,9 @@ export async function exportTo(config: ClientConfig, file: string, force: boolea
 		throw error;
 	};
 	const hidden = await api<{ folders: string[] }>(config, "/x/private", { timeoutMs: TIMEOUT_MS }).catch(orNone({ folders: [] }));
-	const { pinned } = await api<{ pinned: { session_id: string }[] }>(config, "/x/pins", { timeoutMs: TIMEOUT_MS }).catch(orNone({ pinned: [] }));
+	const { pinned } = await api<{ pinned: { session_id: string; until?: string | null }[] }>(config, "/x/pins", { timeoutMs: TIMEOUT_MS }).catch(orNone({ pinned: [] }));
 	const counts = await writeExport(file, (part, after) =>
-		api<Page>(config, `/x/export?${new URLSearchParams({ part, ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS }), folders, password, hidden.folders, pinned.map((s) => s.session_id).reverse());
+		api<Page>(config, `/x/export?${new URLSearchParams({ part, ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS }), folders, password, hidden.folders, pinned.map((s) => s.session_id).reverse(), endsOf(pinned));
 	return { data: { file, encrypted: password !== undefined, ...counts }, text: `Saved ${words(counts)} to ${file}\n${howSafe(password !== undefined)}` };
 }
 
@@ -49,8 +49,8 @@ export async function exportProject(config: ClientConfig, project: string, file:
 	};
 	// Before anything is written: a mistyped name must not replace a good file.
 	if ((await page("events", null)).rows.length + (await page("lists", null)).rows.length === 0) throw new FileError(`Nothing is stored for project ${project}, so there is no file.\nFind names with: extra-memory projects`);
-	const { pinned } = await api<{ pinned: { session_id: string }[] }>(config, `/x/pins?${new URLSearchParams({ project })}`, { timeoutMs: TIMEOUT_MS });
-	const { events, lists } = await writeExport(file, page, [], password, [], pinned.map((s) => s.session_id).reverse());
+	const { pinned } = await api<{ pinned: { session_id: string; until?: string | null }[] }>(config, `/x/pins?${new URLSearchParams({ project })}`, { timeoutMs: TIMEOUT_MS });
+	const { events, lists } = await writeExport(file, page, [], password, [], pinned.map((s) => s.session_id).reverse(), endsOf(pinned));
 	return { data: { file, project, encrypted: password !== undefined, events, lists }, text: `Saved project ${project}, ${events} events and ${lists} list entries, to ${file}\n${howSafe(password !== undefined)}` };
 }
 
@@ -101,9 +101,11 @@ export async function importFrom(config: ClientConfig, file: string, passwordFil
 	}
 	if (dryRun) return { data: { file, dry_run: true, read: holds, added }, text: `The file is valid. It holds ${words(holds)}. Nothing was imported.` };
 	let pinned: string[] = [];
+	const ends = new Map<string, string>();
 	try {
 		for await (const { part, rows } of readExport(file, passwordFile)) {
 			if (part === "pinned_sessions") { pinned = rows; continue; }
+			if (part === "pin_ends") { for (const row of rows) { const [until, ...id] = row.split(" "); ends.set(id.join(" "), until); } continue; }
 			if (part === "project_folders" || part === "private_folders") {
 				const path = part === "project_folders" ? "/x/projects" : "/x/private";
 				const { folders } = await api<{ folders: string[] }>(config, path, { timeoutMs: TIMEOUT_MS });
@@ -117,7 +119,9 @@ export async function importFrom(config: ClientConfig, file: string, passwordFil
 		}
 		// After the events: only a stored session can be pinned. One that was deleted here stays away.
 		for (const id of pinned) {
-			await api(config, "/x/pins", { body: { id }, timeoutMs: TIMEOUT_MS }).catch((error) => { if (!String(error).includes('404: {"error":"session not found"}')) throw error; });
+			const until = ends.get(id);
+			if (until !== undefined && !(Date.parse(until) > Date.now())) continue;
+			await api(config, until === undefined ? "/x/pins" : "/x/pins/until", { body: { id, until }, timeoutMs: TIMEOUT_MS }).catch((error) => { if (!String(error).includes('404: {"error":"session not found"}')) throw error; });
 		}
 	} catch (error) {
 		if (error instanceof Error && !error.message.startsWith("/x/") && !/connect|timed out|fetch/i.test(error.message)) throw new FileError(`${file}: ${error.message}`);

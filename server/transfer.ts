@@ -16,7 +16,9 @@ import { decrypt, encrypt, isEncrypted, passwordFrom } from "./encrypt";
 const PAGE = 1000;
 export const PARTS = ["deleted", "lists", "events"] as const;
 /** Lists of texts in the first line. */
-export const SETTINGS = ["project_folders", "private_folders", "pinned_sessions"] as const;
+export const SETTINGS = ["project_folders", "private_folders", "pinned_sessions", "pin_ends"] as const;
+/** Pins that end by themselves, as `<time> <id>`. */
+export const endsOf = (pinned: { session_id: string; until?: string | null }[]) => pinned.flatMap((p) => (p.until ? [`${p.until} ${p.session_id}`] : []));
 export type Setting = (typeof SETTINGS)[number];
 export const isSetting = (part: Part | Setting): part is Setting => (SETTINGS as readonly string[]).includes(part);
 export type Part = (typeof PARTS)[number];
@@ -37,10 +39,10 @@ export async function exportPage(sql: Db, part: Part, after: string | null, proj
 }
 
 /** Writes a complete file or none: it appears under its name only when it is finished. */
-export async function writeExport(file: string, page: (part: Part, after: string | null) => Promise<Page>, projectFolders: string[] = [], password?: string, privateFolders: string[] = [], pinned: string[] = []): Promise<Counts> {
+export async function writeExport(file: string, page: (part: Part, after: string | null) => Promise<Page>, projectFolders: string[] = [], password?: string, privateFolders: string[] = [], pinned: string[] = [], pinEnds: string[] = []): Promise<Counts> {
 	const counts: Counts = { deleted: 0, lists: 0, events: 0 };
 	async function* lines() {
-		yield `${JSON.stringify({ format: "extra-memory", version: 1, created: new Date().toISOString(), project_folders: projectFolders, private_folders: privateFolders, pinned_sessions: pinned })}\n`;
+		yield `${JSON.stringify({ format: "extra-memory", version: 1, created: new Date().toISOString(), project_folders: projectFolders, private_folders: privateFolders, pinned_sessions: pinned, ...(pinEnds.length > 0 ? { pin_ends: pinEnds } : {}) })}\n`;
 		for (const part of PARTS) {
 			for (let after: string | null = null, more = true; more;) {
 				const { rows, next }: Page = await page(part, after);
@@ -177,9 +179,9 @@ export async function dailyBackup(sql: Db, dir: string, now = Date.now(), keep =
 	if (!filled) return null;
 	const password = passwordFile ? await passwordFrom(passwordFile) : undefined;
 	const file = join(dir, `${backupName(now)}${password === undefined ? "" : ".enc"}`);
-	const settings: { key: string; value: string[] }[] = await sql`SELECT key, value FROM xm.settings WHERE key IN ('project_folders', 'private_folders', 'pinned_sessions')`;
+	const settings: { key: string; value: any }[] = await sql`SELECT key, value FROM xm.settings WHERE key IN ('project_folders', 'private_folders', 'pinned_sessions', 'pin_ends')`;
 	const setting = (key: Setting) => settings.find((s) => s.key === key)?.value;
-	await writeExport(file, (part, after) => exportPage(sql, part, after), setting("project_folders"), password, setting("private_folders"), setting("pinned_sessions"));
+	await writeExport(file, (part, after) => exportPage(sql, part, after), setting("project_folders"), password, setting("private_folders"), setting("pinned_sessions"), endsOf(Object.entries<string>(setting("pin_ends") ?? {}).map(([session_id, until]) => ({ session_id, until }))));
 	for (const name of old.slice(0, Math.max(0, old.length + 1 - keep))) await unlink(join(dir, name));
 	return file;
 }

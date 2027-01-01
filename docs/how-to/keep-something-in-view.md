@@ -17,6 +17,12 @@ as a decision or a rule.
   extra-memory pin 0b9c2f6e
   ```
 
+- For something that counts only for some time, say when it ends. The pin then goes by itself, and the note stays stored:
+
+  ```bash
+  extra-memory note --pin --until 2027-01-05 No deploys, the team is away
+  ```
+
 See the pins of the project with `extra-memory pin`. When one no longer counts, take it off with
 `extra-memory pin <id> --remove`.
 

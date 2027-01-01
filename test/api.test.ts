@@ -401,6 +401,21 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		await call("/x/pins", { id: file.session_id });
 		expect((await call(`/x/context?project=${file.project}`)).body).toMatchObject({ sessions: [], pinned: [{ session_id: file.session_id }] });
 		await call("/x/pins", { id: file.session_id, pinned: false });
+		// A pin with an end goes by itself, and a plain one has none again.
+		const ends = async () => (await call(`/x/pins?project=${mine}`)).body.pinned.find((s: any) => s.session_id === id(1))?.until;
+		const until = new Date(Date.now() + 1500).toISOString();
+		expect(await ends()).toBeNull();
+		expect((await call("/x/pins/until", { id: id(1), until })).body).toEqual({ session_id: id(1), project: mine, pinned: true, until });
+		expect(Date.parse(await ends())).toBe(Date.parse(until));
+		await Bun.sleep(1600);
+		expect(await pinned()).toEqual([id(3), id(2)]);
+		expect((await call(`/x/context?project=${mine}`)).body.pinned).toHaveLength(2);
+		const old = `http://test/x/sessions?project=${mine}&before=2999-01-01&dry_run=true`;
+		expect(await (await handleXm(sql, new Request(old, { method: "DELETE" }), "/x/sessions")).json()).toMatchObject({ pinned: 2, sessions: 2 });
+		for (const wrong of [undefined, "soon", "2020-01-01", "1d"]) expect((await call("/x/pins/until", { id: id(1), until: wrong })).status).toBe(400);
+		await call("/x/pins", { id: id(1) });
+		expect(await ends()).toBeNull();
+		expect(await pinned()).toEqual([id(1), id(3), id(2)]);
 		for (const body of [{}, { id: id(1), pinned: "no" }, { id: id(4) }]) expect((await call("/x/pins", body)).status).toBe(400);
 		expect((await call("/x/pins", { id: `none-${run}` })).status).toBe(404);
 		expect((await call("/x/pins", { id: id(3), pinned: false })).body.pinned).toBe(false);
