@@ -41,7 +41,7 @@ test("words find a session by its name and by its first prompt", async () => {
 });
 test("the name comes back from an export, in any order, and goes with a redacted text", async () => {
 	const { rows } = await get("/x/export?part=events");
-	await sql`TRUNCATE xm.events, xm.sessions`;
+	await sql`TRUNCATE xm.tokens, xm.events, xm.sessions`;
 	for (const row of rows.toReversed()) await post("/x/ingest", { events: [row] });
 	expect((await listed())[0]).toEqual(["aaaa-1", "Payment retries", 4]);
 	await post("/x/redact", { text: "Payment", dry_run: false });

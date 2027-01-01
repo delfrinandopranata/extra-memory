@@ -11,6 +11,7 @@ import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 import type { Db } from "./db";
 import { eventProblem, isTime, type IngestEvent } from "./event";
+import { withTokens } from "./tokens";
 import { decrypt, encrypt, isEncrypted, passwordFrom } from "./encrypt";
 
 const PAGE = 1000;
@@ -37,7 +38,7 @@ export async function exportPage(sql: Db, part: Part, after: string | null, proj
 				AND (${tag}::text IS NULL OR (session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}) AND (tool IS DISTINCT FROM 'session_tag' OR text = ${tag})))
 				ORDER BY uuid LIMIT ${PAGE}`;
 	const key = { deleted: "session_id", lists: "id", events: "uuid" }[part];
-	return { rows, next: rows.length === PAGE ? rows[PAGE - 1][key] : null };
+	return { rows: part === "events" ? await withTokens(sql, rows, project) : rows, next: rows.length === PAGE ? rows[PAGE - 1][key] : null };
 }
 
 /** Writes a complete file or none: it appears under its name only when it is finished. */

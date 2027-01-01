@@ -44,6 +44,7 @@ bun cli/main.ts import --dry-run memory.jsonl
 | `part: "lists"` | `project`, `list_name`, `fields` (an object) and `created_at`, a time | Yes |
 | `part: "lists"` | `machine`, `account` | No |
 | `part: "events"` | The fields of an [event](http-api.md#events) | As listed there |
+| `part: "events"` | `tokens`: the [token counts](http-api.md#token-counts) of the whole session, on the first of its events | No |
 | Last | `end`: an object. For each part it can hold the number of lines, which must be right then | Yes |
 
 - A time is written like `2026-12-31T09:30:00Z`.

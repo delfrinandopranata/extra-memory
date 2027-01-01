@@ -27,6 +27,7 @@ import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
 import { space } from "./space";
+import { tokens } from "./tokens";
 import { start } from "./start";
 import { renameTag, tag, tagAll, tagNew, tags } from "./tag";
 import { webPage } from "./page";
@@ -504,6 +505,14 @@ export const COMMANDS: Record<string, Command> = {
 				...(data.database_bytes === undefined ? [] : ["", `The whole database takes ${(data.database_bytes / 1e6).toFixed(1)} MB.`])].join("\n") };
 		},
 	},
+	tokens: {
+		summary: "Show how many tokens the AI tools used, per model, day and project",
+		usage: "tokens",
+		examples: ["tokens", "tokens --since 30d", "tokens --project shop --since 2026-12-01 --until 2027-01-01", "tokens --since 30d --csv > tokens.csv"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, csv: "Print the days as comma-separated values" },
+		args: [0, 0],
+		run: (config, _args, values) => tokens(config, { project: values.project === "*" ? undefined : values.project, tag: values.tag, machine: values.machine, client: values.client, since: values.since, until: values.until }, values.csv === true),
+	},
 	report: {
 		summary: "Sum up the work of a week or a month as one text to send",
 		usage: "report",
@@ -931,7 +940,7 @@ const COMMON_FLAGS = [flagLine("json", "Print JSON"), flagLine("help", "Show thi
 /** The commands by what someone wants to do. One that stands in no group is shown last. */
 export const GROUPS: Record<string, string[]> = {
 	"Find past work": ["search", "show", "session", "sessions", "related", "brief", "browse", "follow"],
-	"See what was done": ["recap", "standup", "report", "overview", "when", "hours", "stats", "file", "files", "changes", "why", "recover", "commands", "code", "links", "prompts"],
+	"See what was done": ["recap", "standup", "report", "overview", "when", "hours", "tokens", "stats", "file", "files", "changes", "why", "recover", "commands", "code", "links", "prompts"],
 	"Go on with work": ["resume", "context", "start", "recall", "lists"],
 	"Write down and put in order": ["note", "notes", "pin", "name", "tag", "move", "projects", "machines"],
 	"Delete and protect": ["delete", "keep", "redact", "private", "space", "compact"],

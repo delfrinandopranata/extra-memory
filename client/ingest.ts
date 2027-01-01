@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 import { readdir, rename, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { clineEvents, clineFiles, isClineFile, isClineSubagent } from "./cline";
 import { codebuddyEvents, codebuddySessions, isCodebuddyFile } from "./codebuddy";
@@ -37,6 +37,8 @@ import { isNanobotFile, nanobotFiles, nanobotMessages } from "./nanobot";
 import { isPiFile, ompSessions, piEvents, piMeta, piSessions } from "./pi";
 import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
 import { isVibeSession, vibeChanged, vibeEvents, vibeSessions } from "./vibe";
+import type { TokenCount } from "../server/event";
+import { claudeTokens, codexTokens, sendTokens } from "./tokens";
 import { isXumFile, xumEvents, xumFiles } from "./xum";
 import { QUIET_MS, zedEvents, zedRows, zedThreads } from "./zed";
 
@@ -103,7 +105,8 @@ export function eventsOf(line: Line): XmEvent[] {
 	return out;
 }
 
-type State = Record<string, { offset: number; size: number }>;
+/** `model` is the one that Codex named last, for the counts of tokens after it. `counted` says if the tokens before `offset` were counted: false when the memory was too old. */
+type State = Record<string, { offset: number; size: number; model?: string; counted?: boolean }>;
 
 async function loadState(): Promise<State> {
 	try { return await Bun.file(STATE_FILE).json() as State; } catch { return {}; }
@@ -129,6 +132,8 @@ async function* transcripts(dir: string, sinceMs: number): AsyncGenerator<string
 	}
 }
 
+const claudeReader = (raw: string) => eventsOf(JSON.parse(raw) as Line);
+
 /** How to read one line of this file. Null when the file does not have its complete first line yet. */
 async function readerOf(path: string): Promise<((raw: string) => XmEvent[]) | null> {
 	if (isCodexFile(path)) { const meta = await codexMeta(path); return meta && ((raw) => codexEvents(raw, meta)); }
@@ -141,7 +146,7 @@ async function readerOf(path: string): Promise<((raw: string) => XmEvent[]) | nu
 	if (isLettaFile(path)) { const meta = await lettaMeta(path); return meta && ((raw) => lettaEvents(raw, meta)); }
 	if (isLlxprtFile(path)) { const meta = await llxprtMeta(path); return meta && ((raw) => llxprtEvents(raw, meta)); }
 	if (isPiFile(path)) { const meta = await piMeta(path); return meta && ((raw) => piEvents(raw, meta)); }
-	return (raw) => eventsOf(JSON.parse(raw) as Line);
+	return claudeReader;
 }
 
 /** Sends the new complete lines of one file; returns events sent. State advances only after the API accepted them. */
@@ -152,6 +157,16 @@ export async function ingestFile(config: ClientConfig, path: string, state: Stat
 	if (size < offset) offset = 0; // file was rewritten
 	const parse = await readerOf(path);
 	if (parse === null) return 0;
+	const codex = isCodexFile(path) ? await codexMeta(path) : null, counts = codex !== null || parse === claudeReader;
+	let counted = state[path]?.counted ?? true;
+	if (counts && state[path]?.counted === undefined) offset = 0; // read before tokens were counted: the API leaves out the events that it has
+	let model = state[path]?.model ?? null;
+	const tokensIn = (raw: string): TokenCount | null => {
+		if (codex === null) return counts ? claudeTokens(raw) : null;
+		const read = codexTokens(raw, codex, model);
+		model = read.model;
+		return read.count;
+	};
 	let sent = 0, length = CHUNK_BYTES;
 	while (offset < size) {
 		// Offsets are counted in raw bytes: decoding first would shift them on invalid UTF-8 (each bad byte becomes 3).
@@ -163,15 +178,17 @@ export async function ingestFile(config: ClientConfig, path: string, state: Stat
 			continue;
 		}
 		const complete = new TextDecoder().decode(chunk.subarray(0, end + 1));
-		const events: XmEvent[] = [];
+		const events: XmEvent[] = [], found: TokenCount[] = [];
 		for (const raw of complete.split("\n")) {
 			if (!raw.trim()) continue;
 			try { events.push(...parse(raw).map((e) => (own ? { ...e, account } : e))); } catch { /* corrupt line: skip, never block the file */ }
+			try { const count = tokensIn(raw); if (count) found.push(count); } catch { /* the same */ }
 		}
 		sent += await sendEvents(config, events, own);
+		if (!await sendTokens(config, found)) counted = false;
 		offset += end + 1;
 		length = CHUNK_BYTES;
-		state[path] = { offset, size };
+		state[path] = { offset, size, ...(model === null ? {} : { model }), ...(counts ? { counted } : {}) };
 	}
 	return sent;
 }
@@ -435,6 +452,7 @@ if (import.meta.main) {
 		console.error(`FAIL outbox: ${error instanceof Error ? error.message : error}`);
 	}
 	if (args.all || args.recent || args.days !== null) state = await afterRestore(config, state);
+	if (args.all) for (const file of Object.values(state)) if (file.counted === false) delete file.counted;
 	const sinceMs = await sinceOf(args);
 	if (sinceMs !== null && !disconnected().includes("zed")) {
 		// The end of a thread can have been left out last time, as not finished.

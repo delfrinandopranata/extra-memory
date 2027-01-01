@@ -7,6 +7,7 @@
 | `cli/` | The `extra-memory` command |
 | `client/ingest.ts` | Reads session files and sends them to the API |
 | `client/codex.ts` | Reads the session files of Codex CLI and Open Interpreter |
+| `client/tokens.ts` | Reads the token counts in session files of Claude Code and Codex CLI |
 | `client/copilot.ts` | Reads the session files of Copilot CLI |
 | `client/cline.ts` | Reads the session files of Cline |
 | `client/cline-plugin.ts` | Plugin of Cline, which calls `client/hook.ts` |
@@ -70,6 +71,7 @@
 | `cli/script.ts` | The commands of a session as a shell script |
 | `cli/standup.ts` | The last day with work, and what is next |
 | `cli/when.ts` | In which days, weeks or months something came up |
+| `cli/tokens.ts` | How many tokens were used per model, day and project |
 | `cli/hours.ts` | How long was worked per day and project |
 | `cli/completion.ts` | Scripts that complete commands and flags in bash, zsh and fish |
 | `cli/docker.ts` | Lets `update` build when Docker's password helper hangs |
@@ -89,6 +91,7 @@
 | `server/command.ts` | How the shell command of a tool call is recognized |
 | `server/file.ts` | How a tool call that changes a file is recognized |
 | `server/db.ts` | Opens the built-in database or a Postgres server |
+| `server/tokens.ts` | How many tokens the models used |
 | `server/transfer.ts` | Export, import and the daily backup |
 | `server/encrypt.ts` | Encrypts exports and backups with a password |
 | `server/code.ts` | Blocks of code in a reply, and one name for each language |

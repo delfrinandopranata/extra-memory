@@ -15,7 +15,7 @@ lists the commands that have to do with it.
 | To | Commands |
 |---|---|
 | Find past work | [`search`](#search), [`show`](#show), [`session`](#session), [`sessions`](#sessions), [`related`](#related), [`brief`](#brief), [`browse`](#browse), [`follow`](#follow) |
-| See what was done | [`recap`](#recap), [`standup`](#standup), [`report`](#report), [`overview`](#overview), [`when`](#when), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`why`](#why), [`recover`](#recover), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
+| See what was done | [`recap`](#recap), [`standup`](#standup), [`report`](#report), [`overview`](#overview), [`when`](#when), [`hours`](#hours), [`tokens`](#tokens), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`why`](#why), [`recover`](#recover), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
 | Go on with work | [`resume`](#resume), [`context`](#context), [`start`](#start), [`recall`](#recall), [`lists`](#lists) |
 | Write down and put in order | [`note`](#note), [`notes`](#notes), [`pin`](#pin), [`name`](#name), [`tag`](#tag), [`move`](#move), [`projects`](#projects), [`machines`](#machines) |
 | Delete and protect | [`delete`](#delete), [`keep`](#keep), [`redact`](#redact), [`private`](#private), [`space`](#space), [`compact`](#compact) |
@@ -521,6 +521,33 @@ counts whole minutes. Two projects at the same time each get the amount, and the
 | `--per <period>` | Add the days up, per `week` or `month` |
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour |
 | `--csv` | Print comma-separated values |
+
+## tokens
+
+`extra-memory tokens` shows how many tokens the AI tools used, per model, day, project, AI tool and machine. Days start at midnight of this
+machine, and the newest 31 with work are shown. It counts sessions of Claude Code, Codex CLI and Open Interpreter, whose files say how many each
+answer took. Other AI tools are left out.
+
+| Column | Meaning |
+|---|---|
+| `new input` | What the model read anew |
+| `output` | What the model wrote, with its thinking |
+| `from cache` | What it read from the cache of the provider, which costs less |
+| `to cache` | What it read and put in the cache |
+
+It shows no prices, as they change and differ per plan. `extra-memory tokens --csv` prints the days with exact numbers, for a spreadsheet.
+
+Sessions from before version 2.165.0 are counted when their files are read again: run `bun client/ingest.ts --all` once on each machine. Files that
+the AI tool has deleted since then can't be counted.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Only this project. Default: every project |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
+| `--csv` | Print the days as comma-separated values |
 
 ## private
 

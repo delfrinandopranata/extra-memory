@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import type { Db, Query } from "./db";
+import { countsOf, countTokens, storeTokens, TOKENS_SCHEMA } from "./tokens";
 import { webAddresses } from "./link";
 import { SHELL_TOOLS, shellCommand } from "./command";
 import { type IngestEvent, validEvent } from "./event";
@@ -92,7 +93,7 @@ const FTS_COLUMN = String.raw`tsvector GENERATED ALWAYS AS (to_tsvector('simple'
 
 /** Creates or upgrades the xm schema. Rebuilding the full-text column rewrites xm.events once (minutes on a large table). */
 export async function migrateXm(sql: Db, log: (message: string) => void = console.log): Promise<void> {
-	await sql.unsafe(XM_SCHEMA);
+	await sql.unsafe(XM_SCHEMA + TOKENS_SCHEMA);
 	await sql.begin(async (tx) => {
 		const [row] = await tx`SELECT col_description(attrelid, attnum) AS version FROM pg_attribute
 			WHERE attrelid = 'xm.events'::regclass AND attname = 'fts' AND NOT attisdropped`;
@@ -167,6 +168,7 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 				title = coalesce(s.title, EXCLUDED.title), events = s.events + EXCLUDED.events
 			RETURNING session_id, project, xmax = 0 AS fresh`;
 		await tagFresh(tx, folded.filter((s) => s.fresh));
+		await storeTokens(tx, open.flatMap((e) => (e.tokens ?? []).map((t) => ({ ...t, session_id: e.session_id }))));
 		if (body.own === true) {
 			// The machine that ran these events wins the label over a synced copy ingested elsewhere first. Only this
 			// batch's events: earlier turns of the session may have run on another machine or account.
@@ -1102,6 +1104,13 @@ async function when(sql: Db, url: URL): Promise<Response> {
 	return json(200, { query, project, timezone: zone, ...row });
 }
 
+async function tokens(sql: Db, url: URL): Promise<Response> {
+	const param = (name: string) => optional(url.searchParams.get(name), name);
+	const project = await projectParam(sql, param("project"), param("cwd")), tag = oneTag(param("tag"));
+	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until"), zone = timeZone(param("timezone"));
+	return json(200, { since, until, project, timezone: zone ?? "UTC", ...await countTokens(sql, { project, tag, machine: param("machine"), client: param("client"), since, until, zone }) });
+}
+
 async function hours(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
 	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client"), tag = oneTag(param("tag"));
@@ -1639,6 +1648,11 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/space" && request.method === "GET") return space(sql, url);
 	if (pathname === "/x/when" && request.method === "GET") return when(sql, url);
 	if (pathname === "/x/hours" && request.method === "GET") return hours(sql, url);
+	if (pathname === "/x/tokens" && request.method === "GET") return tokens(sql, url);
+	if (pathname === "/x/tokens" && request.method === "POST") {
+		const counts = countsOf((await objectBody(request)).counts);
+		return counts === null ? json(400, { error: "counts must be an array of at most 2000 valid counts" }) : json(200, { stored: await storeTokens(sql, counts) });
+	}
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
 	if (pathname === "/x/work-state" && (request.method === "GET" || request.method === "POST")) return workState(sql, request, url);
