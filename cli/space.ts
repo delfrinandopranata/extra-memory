@@ -2,7 +2,7 @@
 import { api, type ClientConfig } from "../client/common";
 
 interface Part { bytes: number; sessions: number }
-interface Space { database_bytes: number; text_bytes: number; projects: (Part & { project: string })[]; clients: (Part & { client: string | null })[]; kinds: { kind: string; bytes: number }[];
+export interface Space { database_bytes: number; text_bytes: number; projects: (Part & { project: string })[]; clients: (Part & { client: string | null })[]; kinds: { kind: string; bytes: number }[];
 	largest: { session_id: string; project: string; last_ts: string; bytes: number; first_prompt: string | null }[] }
 
 const KINDS: Record<string, string> = { prompt: "prompts", reply: "replies", tool: "tool calls" };

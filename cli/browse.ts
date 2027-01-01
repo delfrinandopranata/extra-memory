@@ -17,7 +17,9 @@ import type { Entry } from "./recap";
 import { recover } from "./recover";
 import { resumeCommand } from "./resume";
 import { transcript } from "./transcript";
+import { size, type Space } from "./space";
 import { InputError } from "./usage";
+import { periodsBetween, when as cameUp } from "./when";
 import { why } from "./why";
 
 interface Session { tags?: string[]; cwd?: string | null; session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
@@ -31,6 +33,8 @@ interface Link { url: string; project: string; times: number; sessions: number; 
 interface Note { session_id: string; project: string; machine: string; ts: string; text: string }
 interface Pinned { session_id: string; project: string; machine: string; client: string | null; last_ts: string; first_prompt: string; until?: string | null }
 interface Asked { prompt: string; times: number; sessions: number; projects: number; last_ts: string; project: string; machine: string; event: string }
+interface Counted { sessions: number; events: number }
+interface Stats { totals: { sessions: number; prompts: number; events: number }; days: (Counted & { day: string; prompts: number })[]; day_count: number; projects: (Counted & { project: string })[]; machines: (Counted & { machine: string })[]; clients: (Counted & { client: string })[]; tools: { tool: string; calls: number }[] }
 interface Found { session_id: string; project: string; machine: string; client: string | null; last_ts: string; calls: number; changes: number; event: string; first_prompt: string | null }
 
 /** Stored text as one short line. */
@@ -60,13 +64,14 @@ a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:
 form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}label{display:block}input,select,button,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .6rem;min-height:2.75rem;max-width:100%}
 input[type=checkbox]{min-height:0;width:1.25rem;height:1.25rem;vertical-align:middle}.words{flex:1 1 16rem}.words input,textarea{width:100%}ol,ul{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}li p{margin:.25rem 0}
 pre{background:var(--box);border:1px solid var(--line);border-radius:.4rem;padding:.75rem;white-space:pre-wrap;overflow-wrap:anywhere;font:.9rem/1.45 ui-monospace,monospace}pre.said{font:inherit}
+table{border-collapse:collapse;width:100%;margin:1.5rem 0 .5rem}caption{text-align:start;font-weight:700;font-size:1.15rem}th,td{border-bottom:1px solid var(--line);padding:.4rem .5rem .4rem 0;text-align:start;vertical-align:top;overflow-wrap:anywhere}thead th{color:var(--soft)}tbody th{font-weight:400}td{white-space:nowrap}meter{display:block;width:100%;min-width:4rem}
 .add,.del{display:block}.add{background:var(--add)}.del{background:var(--del)}.hit pre{border:3px solid var(--link)}nav a{display:inline-block;margin-right:1rem}a[aria-current]{font-weight:700;text-decoration:none}`;
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
 	"Content-Security-Policy": `default-src 'none'; style-src 'sha256-${new Bun.CryptoHasher("sha256").update(STYLE).digest("base64")}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'` };
 
 const page = (title: string, body: Part, status = 200) => new Response(html`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} - extra-memory</title><style>${new Safe(STYLE)}</style></head>
-<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/projects">Projects</a> <a href="/days">Days</a> <a href="/lists">To-do lists</a> <a href="/files">Changed files</a> <a href="/commands">Commands</a> <a href="/code">Code</a> <a href="/links">Web addresses</a> <a href="/notes">Notes and pins</a> <a href="/prompts">Repeated prompts</a> <a href="/brief">Text for an AI chat</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
+<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/projects">Projects</a> <a href="/days">Days</a> <a href="/lists">To-do lists</a> <a href="/files">Changed files</a> <a href="/commands">Commands</a> <a href="/code">Code</a> <a href="/links">Web addresses</a> <a href="/notes">Notes and pins</a> <a href="/prompts">Repeated prompts</a> <a href="/brief">Text for an AI chat</a> <a href="/stats">Numbers</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
 
 const clock = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
 const when = (ts: string) => html`<time datetime="${new Date(ts).toISOString()}">${clock.format(new Date(ts))}</time>`;
@@ -112,7 +117,7 @@ async function home(get: Get, q: URLSearchParams): Promise<Response> {
 	if (words) {
 		const { results, try: wider } = await get<{ results: Hit[]; try?: string }>("/x/search", { query: words, project, kind, tag, since, sort, exact, limit: 50 });
 		const first = sort === "oldest" ? "The oldest 50 matches" : sort === "relevance" ? "The best 50 matches" : "The newest 50 matches";
-		return page(`Search: ${words}`, [form, html`<h2>${results.length === 0 ? "Nothing found" : results.length === 50 ? first : `${results.length} ${results.length === 1 ? "match" : "matches"}`}</h2>${wider && html`<p>Wider: <a href="${link("/", { q: wider, project, kind, tag, since: q.get("since") || undefined, sort })}">${label(wider, "search again")}</a></p>`}
+		return page(`Search: ${words}`, [form, html`<h2>${results.length === 0 ? "Nothing found" : results.length === 50 ? first : `${results.length} ${results.length === 1 ? "match" : "matches"}`}</h2>${wider && html`<p>Wider: <a href="${link("/", { q: wider, project, kind, tag, since: q.get("since") || undefined, sort })}">${label(wider, "search again")}</a></p>`}${results.length > 0 && !exact && html`<p><a href="${link("/when", { q: words, project })}">When it came up</a></p>`}
 <ul>${results.map((h) => html`<li><p dir="auto"><a href="${link("/session", { around: h.uuid })}#hit">${label(h.text, h.uuid)}</a></p><p class="soft">${title(h)}, ${when(h.ts)}, ${place(h)}</p></li>`)}</ul>`]);
 	}
 	const lists = project ? (await get<{ work_state: List[] }>(link("/x/context", { project, limit: 1 }))).work_state : [];
@@ -243,6 +248,50 @@ async function save(config: ClientConfig, q: URLSearchParams): Promise<Response>
 	return new Response(text, { headers: { ...HEADERS, "Content-Type": `text/${asPage ? "html" : "markdown"}; charset=utf-8`, "Content-Disposition": `attachment; filename="${name}"` } });
 }
 
+/** The first cell names the row. With `share`, a bar beside the numbers compares the rows. */
+const table = (caption: string, head: string[], rows: Part[][], share?: number[]) => {
+	const most = Math.max(1, ...(share ?? []));
+	return rows.length > 0 && html`<table><caption>${caption}</caption><thead><tr>${head.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead>
+<tbody>${rows.map(([name, ...cells], i) => html`<tr><th scope="row">${name}${share && html`<meter max="${most}" value="${share[i]}" aria-hidden="true"></meter>`}</th>${cells.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table>`;
+};
+
+/** How much was done, and what takes the disk space. */
+async function numbers(get: Get, q: URLSearchParams): Promise<Response> {
+	if (!q.has("since")) q = new URLSearchParams([...q, ["since", "30d"]]);
+	const project = q.get("project") || undefined, since = dayStart(q.get("since") || "1970-01-01"), timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const [data, { project: projects, since: times }] = await Promise.all([get<Stats>(link("/x/stats", { project, since, timezone })), choices(get, q)]);
+	const form = html`<form action="/stats">${projects}${times}<button type="submit">Show</button></form>`, n = (x: number) => x.toLocaleString("en"), some = (x: number, word: string) => `${n(x)} ${word}${x === 1 ? "" : "s"}`;
+	const rows = (caption: string, name: string, list: Counted[], title: (x: any) => Part) => table(caption, [name, "Sessions", "Events"], list.map((x) => [title(x), n(x.sessions), n(x.events)]), list.map((x) => x.sessions));
+	return page("Numbers", [form, html`<p>${some(data.totals.sessions, "session")}, ${some(data.totals.prompts, "prompt")} and ${some(data.totals.events, "event")}. <a href="/space">What takes the disk space</a></p>`,
+		table(data.day_count > data.days.length ? `The newest ${data.days.length} of ${data.day_count} days with work` : "Days with work", ["Day", "Sessions", "Prompts", "Events"], data.days.map((d) => [html`<a href="${link("/days", { project, to: d.day })}">${d.day}</a>`, n(d.sessions), n(d.prompts), n(d.events)]), data.days.map((d) => d.prompts)),
+		rows("Projects", "Project", data.projects, (p) => html`<a href="${link("/", { project: p.project })}">${label(p.project, "Unnamed project")}</a>`), rows("AI tools", "AI tool", data.clients, (c) => c.client), rows("Machines", "Machine", data.machines, (m) => m.machine),
+		table("Most used tool calls", ["Tool", "Calls"], data.tools.map((t) => [t.tool, n(t.calls)]), data.tools.map((t) => t.calls))]);
+}
+
+async function disk(get: Get): Promise<Response> {
+	const data = await get<Space>("/x/space?limit=20"), kinds: Record<string, string> = { prompt: "Prompts", reply: "Replies", tool: "Tool calls" };
+	return page("Disk space", [html`<p>The database takes ${size(data.database_bytes)}. The stored texts are ${size(data.text_bytes)} of it. The rest is the index for search and what the database itself needs.</p>`,
+		table("Projects", ["Project", "Sessions", "Size"], data.projects.map((p) => [html`<a href="${link("/", { project: p.project })}">${label(p.project, "Unnamed project")}</a>`, p.sessions, size(p.bytes)]), data.projects.map((p) => p.bytes)),
+		table("AI tools", ["AI tool", "Sessions", "Size"], data.clients.map((c) => [c.client ?? "unknown", c.sessions, size(c.bytes)]), data.clients.map((c) => c.bytes)),
+		table("Kinds of text", ["Kind", "Size"], data.kinds.map((k) => [kinds[k.kind] ?? k.kind, size(k.bytes)]), data.kinds.map((k) => k.bytes)),
+		table("Largest sessions", ["Session", "Size"], data.largest.map((s) => [[html`<a href="${link("/session", { id: s.session_id })}">${label(s.first_prompt, s.session_id)}</a>`, html`<p class="soft">${when(s.last_ts)}, ${s.project}</p>`], size(s.bytes)]), data.largest.map((s) => s.bytes)),
+		html`<p>To make room, run in a terminal: extra-memory delete, extra-memory keep, and then extra-memory compact.</p>`]);
+}
+
+/** In which days, weeks or months something came up. */
+async function times(config: ClientConfig, get: Get, q: URLSearchParams): Promise<Response> {
+	const words = q.get("q")?.trim() ?? "", project = q.get("project") || undefined, { project: projects } = await choices(get, q);
+	const form = html`<form action="/when" role="search"><div class="words"><label for="q">What came up?</label><input id="q" name="q" type="search" required value="${words}"></div>${projects}<button type="submit">Show</button></form>`;
+	if (!words) return page("When it came up", form);
+	const { data } = await cameUp(config, words, { project });
+	if (data.matches === 0) return page("When it came up", [form, html`<h2>Nothing found</h2>`]);
+	const of = new Map(data.periods.map((p) => [p.start, p])), starts = periodsBetween(data.periods[0]!.start, data.periods.at(-1)!.start, data.unit);
+	const end = (text: string, m: { ts: string; session_id: string; project: string }) => html`<li><a href="${link("/session", { id: m.session_id })}">${text} on ${when(m.ts)}</a><p class="soft">${m.project}</p></li>`;
+	return page("When it came up", [form, html`<h2>${data.matches} ${data.matches === 1 ? "match" : "matches"} in ${count(data.sessions, "session")}</h2><p><a href="${link("/", { q: words, project })}">Show the matches</a></p><ul>${end("First", data.first)}${end("Last", data.last)}</ul>`,
+		table(`Per ${data.unit}`, [data.unit === "week" ? "Week from" : data.unit === "day" ? "Day" : "Month", "Sessions", "Matches"], starts.map((s) => [data.unit === "month" ? s.slice(0, 7) : s, of.get(s)?.sessions ?? 0, of.get(s)?.matches ?? 0]), starts.map((s) => of.get(s)?.sessions ?? 0)),
+		data.projects.length > 1 && table("Projects", ["Project", "Sessions", "Matches"], data.projects.map((p) => [html`<a href="${link("/when", { q: words, project: p.project })}">${label(p.project, "Unnamed project")}</a>`, p.sessions, p.matches]), data.projects.map((p) => p.sessions))]);
+}
+
 /** Where every project stands. */
 async function projects(config: ClientConfig): Promise<Response> {
 	const now = new Date(), { data } = await overview(config, 50, now);
@@ -357,6 +406,9 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 			if (url.pathname === "/related") return await related(get, url.searchParams);
 			if (url.pathname === "/code") return await code(get, url.searchParams);
 			if (url.pathname === "/links") return await links(get, url.searchParams);
+			if (url.pathname === "/stats") return await numbers(get, url.searchParams);
+			if (url.pathname === "/space") return await disk(get);
+			if (url.pathname === "/when") return await times(config, get, url.searchParams);
 			if (url.pathname === "/brief") return await summary(config, get, url.searchParams);
 			if (url.pathname === "/save") return await save(config, url.searchParams);
 			if (url.pathname === "/notes") return await notes(get, url.searchParams);

@@ -33,6 +33,9 @@ beforeAll(() => {
 		if (pathname === "/x/hours") return Response.json({ seconds: 5400, pause_minutes: 15, days: [{ day: "2026-01-01", seconds: 4800 }] });
 		if (pathname === "/x/code") return Response.json(search.includes("query=none") ? { total: 0, truncated: false, blocks: [] } : { total: 90, truncated: true, blocks: [{ language: "html", code: `\n${EVIL}`, project: EVIL, times: 2, last_ts: session.last_ts, machine: "mac", event: "e:2" }, { language: null, code: "x", project: "shop", times: 1, last_ts: session.last_ts, machine: "mac", event: "e:3" }] });
 		if (pathname === "/x/links") return Response.json({ total: 2, truncated: true, links: [{ url: `https://a.example/?x=${EVIL}`, project: EVIL, times: 2, sessions: 1, last_ts: session.last_ts, event: "e:2" }, { url: "javascript://a/%0aalert(1)", project: "shop", times: 1, sessions: 1, last_ts: session.last_ts, event: "e:3" }] });
+		if (pathname === "/x/stats") return Response.json({ totals: { sessions: 1200, prompts: 3, events: 9 }, day_count: 40, days: [{ day: "2026-01-02", sessions: 2, prompts: 4, events: 9 }], projects: [{ project: EVIL, sessions: 1, events: 2 }], machines: [{ machine: EVIL, sessions: 1, events: 2 }], clients: [{ client: EVIL, sessions: 1, events: 2 }], tools: [{ tool: EVIL, calls: 4 }] });
+		if (pathname === "/x/space") return Response.json({ database_bytes: 3e6, text_bytes: 1e6, projects: [{ project: EVIL, bytes: 1e6, sessions: 2 }], clients: [{ client: null, bytes: 1e6, sessions: 2 }], kinds: [{ kind: "tool", bytes: 1e6 }], largest: [{ ...session, bytes: 9e5 }] });
+		if (pathname === "/x/when") return Response.json(search.includes("query=none") ? { matches: 0, project: null } : { project: null, unit: "month", matches: 5, sessions: 3, first: { ts: session.first_ts, session_id: "s1", project: EVIL }, last: { ts: session.last_ts, session_id: "s2", project: "shop" }, periods: [{ start: "2025-11-01", matches: 4, sessions: 2 }, { start: "2026-01-01", matches: 1, sessions: 1 }], projects: [{ project: EVIL, matches: 4, sessions: 2 }, { project: "shop", matches: 1, sessions: 1 }] });
 		if (pathname === "/x/file") return Response.json({ truncated: false, sessions: [{ ...session, calls: 4, changes: 2, event: "e:1" }, { ...session, calls: 1, changes: 0, event: "e:2" }] });
 		if (search.includes("id=diff")) {
 			const edit = (uuid: string, file_path: string, old_string: string, new_string: string) => { const text = JSON.stringify({ file_path, old_string, new_string }); return { ...event, uuid, kind: "tool", tool: "Edit", text, length: text.length }; };
@@ -66,7 +69,7 @@ test("only the browser that opened the address gets in, and only once", async ()
 	expect((await read("/")).status).toBe(200);
 });
 test("stored text never becomes markup, and no page holds a script or the token", async () => {
-	for (const path of ["/", "/?project=shop", `/?tag=${encodeURIComponent(EVIL)}&exact=true&q=x`, `/?tag=${encodeURIComponent(EVIL)}`, "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/related?id=s1", "/projects", "/links", "/notes", `/notes?q=${encodeURIComponent(EVIL)}`, "/prompts", `/prompts?q=${encodeURIComponent(EVIL)}`, "/brief", `/brief?q=${encodeURIComponent(EVIL)}`, "/code", `/code?q=${encodeURIComponent(EVIL)}&language=${encodeURIComponent(EVIL)}`, "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
+	for (const path of ["/", "/?project=shop", `/?tag=${encodeURIComponent(EVIL)}&exact=true&q=x`, `/?tag=${encodeURIComponent(EVIL)}`, "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/related?id=s1", "/projects", "/links", "/notes", `/notes?q=${encodeURIComponent(EVIL)}`, "/prompts", `/prompts?q=${encodeURIComponent(EVIL)}`, "/stats", "/space", "/when", `/when?q=${encodeURIComponent(EVIL)}`, "/brief", `/brief?q=${encodeURIComponent(EVIL)}`, "/code", `/code?q=${encodeURIComponent(EVIL)}&language=${encodeURIComponent(EVIL)}`, "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
 		const page = await read(path), text = await page.text();
 		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
 		expect(text).not.toContain("<script");
@@ -295,4 +298,23 @@ test("a session can be saved as a web page or as Markdown", async () => {
 	expect(await markdown.text()).toContain("- Session: s1\n\n## Tool: Edit");
 	expect((await read("/save?id=none&as=md")).status).toBe(404);
 	expect((await read("/save?id=diff&as=md", {})).status).toBe(403);
+});
+test("numbers are tables with named rows, and a day leads to its work", async () => {
+	const text = await (await read("/stats?project=shop&since=")).text();
+	expect(asked.map((a) => a.path).find((p) => p.startsWith("/x/stats"))).toStartWith("/x/stats?project=shop&since=1970-01-01");
+	expect(text).toContain("1,200 sessions, 3 prompts and 9 events");
+	expect(text).toContain("<caption>The newest 1 of 40 days with work</caption>");
+	expect(text).toContain('<th scope="row"><a href="/days?project=shop&#38;to=2026-01-02">2026-01-02</a><meter max="4" value="4" aria-hidden="true"></meter></th><td>2</td><td>4</td><td>9</td>');
+	expect(await (await read("/stats")).text()).toContain('<option value="30d" selected>');
+	const space = await (await read("/space")).text();
+	expect(space).toContain("The database takes 3.0 MB. The stored texts are 1.0 MB of it.");
+	expect(space).toContain('<a href="/session?id=s1">');
+});
+test("one page says when something came up, also the months without it", async () => {
+	expect(await (await read("/?q=tunnel&project=shop")).text()).toContain('<a href="/when?q=tunnel&#38;project=shop">When it came up</a>');
+	const text = await (await read("/when?q=tunnel")).text();
+	expect(text).toContain("<h2>5 matches in 3 sessions</h2>");
+	expect(text).toContain('<th scope="row">2025-12<meter max="2" value="0" aria-hidden="true"></meter></th><td>0</td><td>0</td>');
+	expect(text).toContain("First on <time");
+	expect(await (await read("/when?q=none")).text()).toContain("<h2>Nothing found</h2>");
 });
