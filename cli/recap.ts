@@ -10,7 +10,7 @@ export interface Entry {
 }
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** One line of plain text: stored text must not turn into headings or lists of this document. */
-const line = (text: string, max: number) => {
+export const line = (text: string, max: number) => {
 	const flat = text.replace(/\s+/g, " ").trim();
 	return (flat.length > max ? `${flat.slice(0, max)}…` : flat).replace(/[\\`*_<>[\]#|]/g, "\\$&");
 };
