@@ -27,14 +27,14 @@ export const countsOf = (given: unknown): TokenCount[] | null =>
 export async function storeTokens(sql: Query, counts: TokenCount[]): Promise<number> {
 	if (counts.length === 0) return 0;
 	const unique = [...new Map(counts.map((c) => [c.uuid, c])).values()];
-	// Locks the sessions, so that none is deleted meanwhile. An answer that was read before its end has a higher count later.
+	// Locks the sessions, so that none is deleted meanwhile. An answer that was read before its end has a higher count later, and so has a session of a tool that keeps only its sum.
 	const stored = await sql`WITH known AS MATERIALIZED (SELECT session_id FROM xm.sessions
 			WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify([...new Set(unique.map((c) => c.session_id))])}::text::jsonb))) FOR KEY SHARE)
 		INSERT INTO xm.tokens AS t (uuid, session_id, ts, model, input, output, cache_read, cache_write)
 		SELECT uuid, session_id, ts, model, input, output, cache_read, cache_write
 		FROM jsonb_to_recordset(${JSON.stringify(unique)}::text::jsonb) AS r(uuid text, session_id text, ts timestamptz, model text, input bigint, output bigint, cache_read bigint, cache_write bigint)
 			JOIN known USING (session_id)
-		ON CONFLICT (uuid) DO UPDATE SET output = EXCLUDED.output WHERE EXCLUDED.output > t.output
+		ON CONFLICT (uuid) DO UPDATE SET ts = EXCLUDED.ts, input = EXCLUDED.input, output = EXCLUDED.output, cache_read = EXCLUDED.cache_read, cache_write = EXCLUDED.cache_write WHERE EXCLUDED.output > t.output
 		RETURNING t.uuid`;
 	return stored.length;
 }

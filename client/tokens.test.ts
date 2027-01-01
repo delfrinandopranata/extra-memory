@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { appendFile, mkdtemp, rm } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ingestFile } from "./ingest";
 import type { TokenCount } from "../server/event";
-import { claudeTokens, clineCount, codebuddyTokens, codexTokens, copilotTokens, countsFor, geminiCount, grokTokens, kimiTokens, opencodeCount, openclawCount, piTokens, qwenTokens, sendTokens } from "./tokens";
+import { claudeTokens, clineCount, codebuddyTokens, codexTokens, copilotTokens, countsFor, droidTokens, geminiCount, grokTokens, kimiTokens, opencodeCount, openclawCount, piTokens, qwenTokens, sendTokens, vibeTokens } from "./tokens";
 
 const ts = "2027-01-01T10:00:00.000Z";
 // As Claude Code 2.1.358 and Codex CLI 0.180.0 write them, without the fields that are not read.
@@ -52,6 +52,33 @@ test("Copilot CLI repeats the sums of the whole session, so only what is new cou
 	expect(same.counts).toEqual([]);
 	expect(less.counts).toMatchObject([{ input: 40, output: 7 }]);
 	expect(copilotTokens('{"type":"user.message"}', "s", "{}")).toEqual({ counts: [], sums: "{}" });
+});
+test("Factory droid and Mistral Vibe have one count for a session, which grows", () => {
+	const at = Date.parse(ts), all = { ts, input: 40, output: 7, cache_read: 60, cache_write: 0 };
+	// As Factory droid 1.44.1 and Mistral Vibe 3.2.10 write them.
+	const settings = JSON.stringify({ tokenUsage: { inputTokens: 40, byModel: { "custom:m-0": { inputTokens: 40, outputTokens: 7, cacheCreationTokens: 0, cacheReadTokens: 60, thinkingTokens: 2 }, none: {} } } });
+	expect(droidTokens(settings, "sub", "s", at)).toEqual([{ uuid: "droid:sub:custom:m-0", session_id: "s", model: "custom:m-0", ...all }]);
+	expect(droidTokens("{}", "s", "s", at)).toEqual([]);
+	expect(vibeTokens(JSON.stringify({ config: { model_name: "m" }, token_usage: { input_tokens: 100, output_tokens: 7, total_tokens: 107, cached_input_tokens: 60 } }), "v", "v", at)).toEqual({ uuid: "vibe:v", session_id: "v", model: "m", ...all });
+	expect(vibeTokens("{}", "v", "v", at)).toBeNull();
+});
+test("the counts of droid are sent when its file with them changed, also when the session did not", async () => {
+	const sent: TokenCount[] = [], dir = join(await mkdtemp(join(tmpdir(), "xm-droid-tokens-")), ".factory", "sessions", "w"), path = join(dir, "d.jsonl");
+	const server = Bun.serve({ port: 0, async fetch(request) { const body = await request.json() as { counts?: TokenCount[] }; sent.push(...(body.counts ?? [])); return Response.json({ inserted: 0 }); } });
+	const settings = (outputTokens: number) => Bun.write(join(dir, "d.settings.json"), JSON.stringify({ tokenUsage: { byModel: { m: { outputTokens } } } })), state = {}, config = { url: `http://127.0.0.1:${server.port}`, token: "t" };
+	try {
+		await mkdir(dir, { recursive: true });
+		await Bun.write(path, `${JSON.stringify({ type: "session_start", id: "d", cwd: "/w" })}\n`);
+		await ingestFile(config, path, state);
+		await settings(1);
+		await ingestFile(config, path, state);
+		await ingestFile(config, path, state);
+		expect(sent.map((c) => c.output)).toEqual([1]);
+		await Bun.sleep(20);
+		await settings(5);
+		await ingestFile(config, path, state);
+		expect(sent.map((c) => [c.uuid, c.output])).toEqual([["droid:d:m", 1], ["droid:d:m", 5]]);
+	} finally { await server.stop(true); await rm(join(dir, "..", "..", ".."), { recursive: true }); }
 });
 test("a count goes with the newest event, and one before the first event waits", () => {
 	const events: { tokens?: { uuid: string }[] }[] = [], count = countsFor(events as never), of = (id: string) => openclawCount({ id, at: 1, model: "m" }, { input: 1 });

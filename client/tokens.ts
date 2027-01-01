@@ -96,6 +96,20 @@ export function kimiTokens(raw: string, session: string): TokenCount | null {
 	return some({ uuid: `kimi:${time}:${agentId}:${input}:${output}:${cache_read}`, session_id: session, ts: new Date(time).toISOString(), model: named(model), input, output, cache_read, cache_write: number(usage.inputCacheCreation) });
 }
 
+/** Factory droid keeps only what each model took in the whole session, in a file beside the session's. So a model has one count, which grows. */
+export function droidTokens(settings: string, file: string, session: string, at: number): TokenCount[] {
+	const { tokenUsage } = JSON.parse(settings) as { tokenUsage?: { byModel?: Record<string, Record<string, unknown>> } };
+	return Object.entries(tokenUsage?.byModel ?? {}).flatMap(([model, used]) => some({ uuid: `droid:${file}:${model}`, session_id: session, ts: new Date(at).toISOString(), model: named(model),
+		input: number(used.inputTokens), output: number(used.outputTokens), cache_read: number(used.cacheReadTokens), cache_write: number(used.cacheCreationTokens) }) ?? []);
+}
+
+/** Mistral Vibe keeps only what the whole session took, and its last model. The input holds what the cache gave. */
+export function vibeTokens(meta: string, file: string, session: string, at: number): TokenCount | null {
+	const { token_usage: used, config } = JSON.parse(meta) as { token_usage?: Record<string, unknown>; config?: { model_name?: unknown } };
+	const input = number(used?.input_tokens), cache_read = Math.min(number(used?.cached_input_tokens), input);
+	return some({ uuid: `vibe:${file}`, session_id: session, ts: new Date(at).toISOString(), model: named(config?.model_name), input: input - cache_read, output: number(used?.output_tokens), cache_read, cache_write: 0 });
+}
+
 type Sums = Record<string, ReturnType<typeof spent>>;
 /** Copilot CLI says what every model took when it ends, each time for the whole session. `before` is what it said last, and `sums` what it says now. */
 export function copilotTokens(raw: string, session: string, before: string | null): { counts: TokenCount[]; sums: string | null } {
