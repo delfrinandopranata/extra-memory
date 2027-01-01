@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
+import { exportProject, exportTo, importFrom } from "./files";
 import { hours } from "./hours";
 import { recap } from "./recap";
-import { renameTag, tag, tagAll, tags } from "./tag";
+import { projectTags, renameTag, tag, tagAll, tagNew, tags } from "./tag";
 
 let dir: string, sql: Db;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
@@ -87,4 +88,37 @@ test("every session of a project gets a tag, or loses it", async () => {
 	expect((await tagAll(config, ["acme"], { project: "client", since: "2026-01-01T01:40:00Z" }, true, false)).text).toBe("1 session is without #acme now.");
 	expect(await sessions()).toBe(100);
 	await expect(tagAll(config, ["acme"], { project: "none" }, false, false)).rejects.toThrow("No session matches");
+});
+test("new sessions of a project get its tags by themselves", async () => {
+	await ingest([event("old-1", "auto", 1)]);
+	expect((await tagNew(config, ["Later", "billing"], "auto", false)).text).toBe("New sessions of auto get: #billing #later");
+	expect((await tagNew(config, ["billing"], "auto", true)).data.tags).toEqual(["later"]);
+	await ingest([event("old-1", "auto", 2), event("new-1", "auto", 3), event("new-1", "auto", 4, "reply"), event("new-2", "not-auto", 3)]);
+	expect(await tagged("later")).toEqual([["new-1", ["later"], 3]]);
+	// Taken off one session, it stays off.
+	await tag(config, "new-1", [], true);
+	await ingest([event("new-1", "auto", 5)]);
+	expect(await tagged("later")).toEqual([]);
+	expect((await tags(config, "auto")).text).toEndWith("New sessions of auto get: #later");
+	expect((await renameTag(config, "later", "soon")).data.sessions).toBe(0);
+	expect(await projectTags(config, "auto")).toEqual([{ tag: "soon", project: "auto" }]);
+	for (const body of [{ project: "*", add: ["a"] }, { project: "auto" }, { add: ["a"] }, { project: "auto", add: ["two words"] }]) {
+		expect((await fetch(`${config.url}/x/project/tags`, { method: "POST", body: JSON.stringify(body) })).status).toBe(400);
+	}
+});
+test("the tags for new sessions are in exports, and follow the name of the project", async () => {
+	const rename = (project: string, to: string) => fetch(`${config.url}/x/projects/rename`, { method: "POST", body: JSON.stringify({ project, to }) });
+	await tagNew(config, ["other"], "not-auto", false);
+	expect((await rename("auto", "auto new")).status).toBe(200);
+	expect(await projectTags(config)).toEqual([{ tag: "other", project: "not-auto" }, { tag: "soon", project: "auto new" }]);
+	const all = join(dir, "all.gz"), one = join(dir, "one.gz");
+	await exportTo(config, all, false);
+	await exportProject(config, "auto new", one, false);
+	expect((await fetch(`${config.url}/x/project?project=${encodeURIComponent("auto new")}`, { method: "DELETE" })).status).toBe(200);
+	expect(await projectTags(config)).toEqual([{ tag: "other", project: "not-auto" }]);
+	await tagNew(config, ["other"], "not-auto", true);
+	await importFrom(config, one);
+	expect(await projectTags(config)).toEqual([{ tag: "soon", project: "auto new" }]);
+	await importFrom(config, all);
+	expect(await projectTags(config)).toHaveLength(2);
 });

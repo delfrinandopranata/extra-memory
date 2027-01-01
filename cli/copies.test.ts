@@ -10,7 +10,7 @@ const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
 	const { pathname, searchParams } = new URL(request.url);
 	if (pathname === "/x/export" && searchParams.get("part") === "events") { exports++; return Response.json({ rows: Array.from({ length: events }, (_, n) => event(n)), next: null }); }
 	if (pathname === "/x/export") return Response.json({ rows: [], next: null });
-	return Response.json({ folders: [], pinned: [], restored: null, sessions: [{ last_ts: "2026-01-01T00:00:00Z" }] });
+	return Response.json({ folders: [], pinned: [], project_tags: [], restored: null, sessions: [{ last_ts: "2026-01-01T00:00:00Z" }] });
 } });
 const config = { url: `http://127.0.0.1:${server.port}`, token: "t" };
 beforeAll(async () => { home = await mkdtemp(join(tmpdir(), "xm-copies-")); });

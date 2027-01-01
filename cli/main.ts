@@ -28,7 +28,7 @@ import { follow } from "./follow";
 import { move } from "./move";
 import { space } from "./space";
 import { start } from "./start";
-import { renameTag, tag, tagAll, tags } from "./tag";
+import { renameTag, tag, tagAll, tagNew, tags } from "./tag";
 import { webPage } from "./page";
 import { name } from "./name";
 import { exportMarkdown } from "./folder";
@@ -80,6 +80,7 @@ const OPTIONS = {
 	oldest: { type: "boolean" },
 	per: { type: "string" },
 	rate: { type: "string" },
+	new: { type: "boolean" },
 	often: { type: "boolean" },
 	script: { type: "boolean" },
 	exact: { type: "boolean" },
@@ -554,21 +555,26 @@ export const COMMANDS: Record<string, Command> = {
 	tag: {
 		summary: "Give a session tags, to find related work again, or list the tags",
 		usage: "tag [<id> <tags...> | <tags...> --project <name> | <tag> --to <new tag>]",
-		examples: ["tag", "tag 0b9c2f6e release billing", "tag 0b9c2f6e billing --remove", "tag acme --project shop --since 2026-12-01   (every session of a project)", "tag relase --to release   (in every session)", "sessions --tag release --project '*'"],
-		flags: { project: "With tags and no id: every session of this project, or of all with '*'. Alone: list only tags of this project", since: "With --project: only sessions active from this time, such as 7d or 2026-12-01", until: "With --project: only sessions from before this time", "dry-run": "With --project: say how many sessions it would be, and change nothing", remove: "Take these tags off, or all of them", to: "Give this tag another name, in every session that has it" },
+		examples: ["tag", "tag 0b9c2f6e release billing", "tag 0b9c2f6e billing --remove", "tag acme --project shop --since 2026-12-01   (every session of a project)", "tag acme --project shop --new   (and every new one from now on)", "tag relase --to release   (in every session)", "sessions --tag release --project '*'"],
+		flags: { project: "With tags and no id: every session of this project, or of all with '*'. Alone: list only tags of this project", since: "With --project: only sessions active from this time, such as 7d or 2026-12-01", until: "With --project: only sessions from before this time", new: "With --project: give the tags to new sessions from now on, and change nothing that is stored", "dry-run": "With --project: say how many sessions it would be, and change nothing", remove: "Take these tags off, or all of them", to: "Give this tag another name, in every session that has it" },
 		args: [0, Infinity],
 		run(config, [id, ...words], values) {
 			if (id === undefined) {
 				if (values.remove) throw new UsageError("say of which session: tag <id> --remove");
 				if (values.to !== undefined) throw new UsageError("say which tag: tag <old tag> --to <new tag>");
-				if (values.since !== undefined || values.until !== undefined || values["dry-run"]) throw new UsageError("say which tag: tag <tag> --project <name>");
+				if (values.since !== undefined || values.until !== undefined || values["dry-run"] || values.new) throw new UsageError("say which tag: tag <tag> --project <name>");
 				return tags(config, values.project === "*" ? undefined : values.project);
 			}
 			if (values.project !== undefined && values.to === undefined) {
 				if (values.project.trim() === "") throw new UsageError("--project must name a project");
+				if (values.new) {
+					if (values.project === "*") throw new UsageError("--new needs the name of one project");
+					if (values.since !== undefined || values.until !== undefined || values["dry-run"]) throw new UsageError("--new is about sessions to come, so --since, --until and --dry-run do not apply");
+					return tagNew(config, [id, ...words], values.project.trim(), values.remove === true);
+				}
 				return tagAll(config, [id, ...words], { project: values.project === "*" ? undefined : values.project, since: values.since, until: values.until }, values.remove === true, values["dry-run"] === true);
 			}
-			if (values.since !== undefined || values.until !== undefined || values["dry-run"]) throw new UsageError("--since, --until and --dry-run go with --project");
+			if (values.since !== undefined || values.until !== undefined || values["dry-run"] || values.new) throw new UsageError("--since, --until, --dry-run and --new go with --project");
 			if (values.to !== undefined) {
 				if (values.project !== undefined) throw new UsageError("--to gives the tag another name in every project, so --project does not apply");
 				if (words.length > 0 || values.remove) throw new UsageError("usage: extra-memory tag <old tag> --to <new tag>");

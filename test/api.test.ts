@@ -556,6 +556,16 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		await call("/x/pins", { id: `pin-${run}`, pinned: false });
 	});
 
+	test("only sessions that are stored for the first time get the tags of their project", async () => {
+		const mine = `tags-${run}`, event = (session: string, n: number) => ({ uuid: `${session}-${run}-${n}`, session_id: `${session}-${run}`, project: mine, ts: `2026-01-01T00:0${n}:00Z`, kind: "prompt", text: `t ${n}`, machine: "m" });
+		await call("/x/ingest", { events: [event("tag-old", 1)] });
+		expect((await call("/x/project/tags", { project: mine, add: ["acme", "two"] })).body).toEqual({ project: mine, tags: ["acme", "two"] });
+		await call("/x/ingest", { events: [event("tag-old", 2), event("tag-new", 1), event("tag-new", 2)] });
+		const sessions = (await call(`/x/sessions?project=${mine}`)).body.sessions.map((s: any) => [s.session_id, s.tags, s.events]).sort();
+		expect(sessions).toEqual([[`tag-new-${run}`, ["acme", "two"], 4], [`tag-old-${run}`, [], 2]]);
+		expect((await call("/x/project/tags", { project: mine, remove: true })).body.tags).toEqual([]);
+	});
+
 	test("work_state: latest value wins, null clears, closing the last item closes the list", async () => {
 		const write = (fields: Record<string, unknown>) => call("/x/work-state", { project, list: "todo", fields });
 		await write({ task: "a", status: "todo" });
