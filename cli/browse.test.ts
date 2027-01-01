@@ -16,7 +16,7 @@ beforeAll(() => {
 		asked.push({ path: pathname + search, body: req.method === "POST" ? await req.json() : null });
 		if (pathname === "/x/projects") return Response.json({ projects: [{ project: "shop", sessions: 3, last_ts: session.last_ts }, { project: EVIL, sessions: 1, last_ts: session.last_ts }] });
 		if (pathname === "/x/tags") return Response.json({ tags: [{ tag: "release", sessions: 2 }, { tag: EVIL, sessions: 1 }] });
-		if (pathname === "/x/search" && asked.at(-1)!.body.client === "note") return Response.json({ results: [] });
+		if (pathname === "/x/search" && asked.at(-1)!.body.client === "note" || pathname === "/x/search" && asked.at(-1)!.body.query === "absent") return Response.json({ results: [] });
 		if (pathname === "/x/events") return Response.json({ events: [{ ...event, session_id: "note:1", project: "shop", machine: "mac", text: "older" }, { ...event, session_id: "note:2", project: EVIL, machine: "mac", text: `\n${EVIL}` }] });
 		if (pathname === "/x/pins") return Response.json({ pinned: [{ ...session, until: "2030-01-01T10:00:00Z" }, { ...session, session_id: "s2", first_prompt: "keep", until: null }] });
 		if (search.includes("query=slow")) await Bun.sleep(14_000);
@@ -66,7 +66,7 @@ test("only the browser that opened the address gets in, and only once", async ()
 	expect((await read("/")).status).toBe(200);
 });
 test("stored text never becomes markup, and no page holds a script or the token", async () => {
-	for (const path of ["/", "/?project=shop", `/?tag=${encodeURIComponent(EVIL)}&exact=true&q=x`, `/?tag=${encodeURIComponent(EVIL)}`, "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/related?id=s1", "/projects", "/links", "/notes", `/notes?q=${encodeURIComponent(EVIL)}`, "/prompts", `/prompts?q=${encodeURIComponent(EVIL)}`, "/code", `/code?q=${encodeURIComponent(EVIL)}&language=${encodeURIComponent(EVIL)}`, "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
+	for (const path of ["/", "/?project=shop", `/?tag=${encodeURIComponent(EVIL)}&exact=true&q=x`, `/?tag=${encodeURIComponent(EVIL)}`, "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/related?id=s1", "/projects", "/links", "/notes", `/notes?q=${encodeURIComponent(EVIL)}`, "/prompts", `/prompts?q=${encodeURIComponent(EVIL)}`, "/brief", `/brief?q=${encodeURIComponent(EVIL)}`, "/code", `/code?q=${encodeURIComponent(EVIL)}&language=${encodeURIComponent(EVIL)}`, "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
 		const page = await read(path), text = await page.text();
 		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
 		expect(text).not.toContain("<script");
@@ -272,3 +272,27 @@ test("prompts that were given more than once lead to the last time", async () =>
 test("a page that takes longer than 10 seconds still arrives", async () => {
 	expect(await (await read("/prompts?q=slow")).text()).toContain("<h1>Repeated prompts</h1>");
 }, 30_000);
+test("past work about a subject becomes one text to copy, with the sessions it comes from", async () => {
+	expect(await (await read("/brief")).text()).not.toContain("<textarea");
+	asked.length = 0;
+	const text = await (await read("/brief?q=the+tunnel&project=shop&since=7d")).text();
+	expect(asked.filter((a) => a.path === "/x/search").map((a) => a.body)).toEqual(["prompt", "reply"].map((kind) => ({ query: "the tunnel", project: "shop", since: "7d", kind, sort: "relevance", limit: 50 })));
+	expect(text).toContain('<label for="text">1 session about the tunnel</label>');
+	expect(text).toMatch(/<textarea id="text" readonly[^>]*>\n# My past work about the tunnel\n/);
+	expect(text).toContain('<li><p dir="auto"><a href="/session?id=s1">');
+	expect(await (await read("/brief?q=absent&project=shop")).text()).toContain("Try fewer or other words, or every project.");
+});
+test("a session can be saved as a web page or as Markdown", async () => {
+	expect(await (await read("/session?id=s1")).text()).toContain('<a href="/save?id=s1&#38;as=html">a web page</a> or <a href="/save?id=s1&#38;as=md">Markdown</a>');
+	const page = await read("/save?id=diff&as=html"), markdown = await read("/save?id=diff&as=md");
+	expect(page.headers.get("content-disposition")).toBe('attachment; filename="session-2026-01-01-s1.html"');
+	expect(page.headers.get("cache-control")).toBe("no-store");
+	const saved = await page.text();
+	expect(saved).toStartWith("<!DOCTYPE html>");
+	expect(saved).not.toContain("<script");
+	expect(markdown.headers.get("content-disposition")).toEndWith('s1.md"');
+	expect(markdown.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+	expect(await markdown.text()).toContain("- Session: s1\n\n## Tool: Edit");
+	expect((await read("/save?id=none&as=md")).status).toBe(404);
+	expect((await read("/save?id=diff&as=md", {})).status).toBe(403);
+});

@@ -6,14 +6,17 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { api, dayStart, type ClientConfig } from "../client/common";
 import { byDue, dueNote } from "../client/due";
+import { brief } from "./brief";
 import { isFile, sessionChanges } from "./changes";
 import { length } from "./hours";
 import type { List } from "./lists";
 import { ago, overview } from "./overview";
+import { webPage } from "./page";
 import { plain, warn } from "./print";
 import type { Entry } from "./recap";
 import { recover } from "./recover";
 import { resumeCommand } from "./resume";
+import { transcript } from "./transcript";
 import { InputError } from "./usage";
 import { why } from "./why";
 
@@ -54,8 +57,8 @@ const STYLE = `:root{color-scheme:light dark;--bg:#fff;--text:#1f2328;--soft:#57
 *{box-sizing:border-box}body{margin:0 auto;max-width:60rem;padding:1rem;background:var(--bg);color:var(--text);font:1rem/1.5 system-ui,sans-serif}
 a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:2px}h1{font-size:1.5rem}h2{font-size:1.15rem;margin:1.5rem 0 .25rem}
 .skip{position:absolute;left:-99rem}.skip:focus{left:1rem;background:var(--bg);padding:.5rem}.soft{color:var(--soft);margin:0}
-form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}label{display:block}input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .6rem;min-height:2.75rem;max-width:100%}
-input[type=checkbox]{min-height:0;width:1.25rem;height:1.25rem;vertical-align:middle}.words{flex:1 1 16rem}.words input{width:100%}ol,ul{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}li p{margin:.25rem 0}
+form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}label{display:block}input,select,button,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .6rem;min-height:2.75rem;max-width:100%}
+input[type=checkbox]{min-height:0;width:1.25rem;height:1.25rem;vertical-align:middle}.words{flex:1 1 16rem}.words input,textarea{width:100%}ol,ul{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}li p{margin:.25rem 0}
 pre{background:var(--box);border:1px solid var(--line);border-radius:.4rem;padding:.75rem;white-space:pre-wrap;overflow-wrap:anywhere;font:.9rem/1.45 ui-monospace,monospace}pre.said{font:inherit}
 .add,.del{display:block}.add{background:var(--add)}.del{background:var(--del)}.hit pre{border:3px solid var(--link)}nav a{display:inline-block;margin-right:1rem}a[aria-current]{font-weight:700;text-decoration:none}`;
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
@@ -63,7 +66,7 @@ const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "
 
 const page = (title: string, body: Part, status = 200) => new Response(html`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} - extra-memory</title><style>${new Safe(STYLE)}</style></head>
-<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/projects">Projects</a> <a href="/days">Days</a> <a href="/lists">To-do lists</a> <a href="/files">Changed files</a> <a href="/commands">Commands</a> <a href="/code">Code</a> <a href="/links">Web addresses</a> <a href="/notes">Notes and pins</a> <a href="/prompts">Repeated prompts</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
+<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/projects">Projects</a> <a href="/days">Days</a> <a href="/lists">To-do lists</a> <a href="/files">Changed files</a> <a href="/commands">Commands</a> <a href="/code">Code</a> <a href="/links">Web addresses</a> <a href="/notes">Notes and pins</a> <a href="/prompts">Repeated prompts</a> <a href="/brief">Text for an AI chat</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
 
 const clock = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
 const when = (ts: string) => html`<time datetime="${new Date(ts).toISOString()}">${clock.format(new Date(ts))}</time>`;
@@ -218,6 +221,28 @@ async function prompts(get: Get, q: URLSearchParams): Promise<Response> {
 <ul>${data.prompts.map((p) => html`<li><pre class="said" dir="auto">\n${p.prompt}</pre><p class="soft">${count(p.times, "time")} in ${count(p.sessions, "session")}${p.projects > 1 && ` of ${p.projects} projects`}. <a href="${link("/session", { around: p.event })}#hit">Last asked on ${when(p.last_ts)}</a>, ${p.project}, on ${p.machine}</p></li>`)}</ul>`]);
 }
 
+/** Past work about a subject as one text, to copy into an AI chat on the web. */
+async function summary(config: ClientConfig, get: Get, q: URLSearchParams): Promise<Response> {
+	const words = q.get("q")?.trim() ?? "", project = q.get("project") || undefined, since = q.get("since") ? dayStart(q.get("since")!) : undefined, { project: projects, since: times } = await choices(get, q);
+	const form = html`<form action="/brief" role="search"><div class="words"><label for="q">What is it about?</label><input id="q" name="q" type="search" required value="${words}"></div>${projects}${times}<button type="submit">Put together</button></form>`;
+	if (!words) return page("Text for an AI chat", [html`<p>Collects past work about a subject as one text, for an AI chat that cannot read this memory.</p>`, form]);
+	try {
+		const { data } = await brief(config, [words], { project, since }, 5);
+		return page("Text for an AI chat", [form, html`<h2><label for="text">${count(data.sessions.length, "session")} about ${words}</label></h2><p>Click into the text, select all of it and copy it. Read it before you paste it: it leaves your machine then.</p>
+<textarea id="text" readonly rows="20" dir="auto">\n${data.text}</textarea><h2>Where it comes from</h2><ul>${data.sessions.map((s) => html`<li><p dir="auto"><a href="${link("/session", { id: s.session_id })}">${label(s.first_prompt, s.session_id)}</a></p><p class="soft">${when(s.last_ts)}, ${place(s)}</p></li>`)}</ul>`]);
+	} catch (error) {
+		if (error instanceof InputError) return page("Text for an AI chat", [form, html`<h2>Nothing found</h2><p>Try fewer or other words${project && ", or every project"}.</p>`]);
+		throw error;
+	}
+}
+
+/** A whole session as a file to keep: a web page or Markdown. */
+async function save(config: ClientConfig, q: URLSearchParams): Promise<Response> {
+	const asPage = q.get("as") === "html", { data, text } = await transcript(config, q.get("id") ?? "", undefined, asPage ? webPage : undefined);
+	const { session_id, first_ts } = (data as { session: Session }).session, name = `session-${new Date(first_ts).toISOString().slice(0, 10)}-${session_id.replace(/[^\w-]/g, "").slice(0, 8)}.${asPage ? "html" : "md"}`;
+	return new Response(text, { headers: { ...HEADERS, "Content-Type": `text/${asPage ? "html" : "markdown"}; charset=utf-8`, "Content-Disposition": `attachment; filename="${name}"` } });
+}
+
 /** Where every project stands. */
 async function projects(config: ClientConfig): Promise<Response> {
 	const now = new Date(), { data } = await overview(config, 50, now);
@@ -295,7 +320,7 @@ async function session(get: Get, q: URLSearchParams): Promise<Response> {
 	const s = data.session, go = resumeCommand(s), at = (offset: number) => link("/session", { id: s.session_id, kind, offset: offset || undefined });
 	const pages = html`<nav aria-label="Parts of this session"><p>${data.events.length > 0 && `${data.offset + 1} to ${data.offset + data.events.length} of ${data.total}. `}${data.offset > 0 && html`<a href="${at(Math.max(0, data.offset - PAGE))}">Earlier</a>`}${data.next_offset !== null && html`<a href="${at(data.next_offset)}">Later</a>`}</p></nav>`;
 	return page(label(s.first_prompt, s.session_id), [html`<p class="soft">${place(s)}, ${when(s.first_ts)} to ${when(s.last_ts)}</p><p class="soft">Session ${s.session_id}</p>
-<nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav><p><a href="${link("/files", { session: s.session_id })}">Files changed in this session</a>, <a href="${link("/changes", { id: s.session_id })}">what changed in them</a>, <a href="${link("/commands", { session: s.session_id })}">commands run in it</a>, <a href="${link("/code", { session: s.session_id })}">code given in it</a>, <a href="${link("/links", { session: s.session_id })}">web addresses in it</a>, <a href="${link("/related", { id: s.session_id })}">related sessions</a></p>${go && html`<p class="soft">Go on with it in a terminal on ${s.machine}:</p><pre>\n${go}</pre>`}`, pages,
+<nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav><p><a href="${link("/files", { session: s.session_id })}">Files changed in this session</a>, <a href="${link("/changes", { id: s.session_id })}">what changed in them</a>, <a href="${link("/commands", { session: s.session_id })}">commands run in it</a>, <a href="${link("/code", { session: s.session_id })}">code given in it</a>, <a href="${link("/links", { session: s.session_id })}">web addresses in it</a>, <a href="${link("/related", { id: s.session_id })}">related sessions</a></p><p>Save the whole session as <a href="${link("/save", { id: s.session_id, as: "html" })}">a web page</a> or <a href="${link("/save", { id: s.session_id, as: "md" })}">Markdown</a></p>${go && html`<p class="soft">Go on with it in a terminal on ${s.machine}:</p><pre>\n${go}</pre>`}`, pages,
 	data.events.map((e) => html`<section${new Safe(e.uuid === around ? ' id="hit" class="hit"' : "")}><h2>${title(e)}</h2><p class="soft">${when(e.ts)}</p><pre dir="auto"${new Safe(e.kind === "tool" ? "" : ' class="said"')}>${e.text}</pre></section>`), pages]);
 }
 
@@ -332,6 +357,8 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 			if (url.pathname === "/related") return await related(get, url.searchParams);
 			if (url.pathname === "/code") return await code(get, url.searchParams);
 			if (url.pathname === "/links") return await links(get, url.searchParams);
+			if (url.pathname === "/brief") return await summary(config, get, url.searchParams);
+			if (url.pathname === "/save") return await save(config, url.searchParams);
 			if (url.pathname === "/notes") return await notes(get, url.searchParams);
 			if (url.pathname === "/prompts") return await prompts(get, url.searchParams);
 			if (url.pathname === "/projects") return await projects(config);
