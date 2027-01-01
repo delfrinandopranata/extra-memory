@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.153.0
+
+### Added
+
+- `extra-memory browse` puts past work about a subject into one text, to copy into an AI chat that cannot read the memory.
+- A session can be saved from there as a web page or as Markdown.
+
 ## 2.152.0
 
 ### Added
