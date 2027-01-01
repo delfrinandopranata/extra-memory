@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.92.0
+
+### Added
+
+- [`extra-memory sessions --unfinished`](docs/reference/cli.md#sessions) lists the work that was cut off before the AI gave its last
+  reply, by a crash, a limit or Ctrl+C. The `sessions` tool and `GET /x/sessions` take `unfinished` too.
+
 ## 2.91.0
 
 ### Added

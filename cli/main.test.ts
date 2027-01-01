@@ -115,6 +115,10 @@ test("search sends its filters, and the API's reason for a 400 is shown", async 
 	expect(await cli(["sessions", "--since", "soon"])).toMatchObject({ code: 1, err: expect.stringContaining("since must be like 7d") });
 });
 
+test("sessions --unfinished says so when the memory is too old for that", async () => {
+	expect(await cli(["sessions", "--unfinished", "-p", "p"])).toMatchObject({ code: 1, err: expect.stringContaining("extra-memory update") });
+	expect(requests.at(-1)?.path).toBe("/x/sessions?unfinished=true&project=p&limit=20");
+});
 test("--often sorts a list by how often, and says so when the memory is too old for that", async () => {
 	for (const list of ["files", "commands", "links"]) {
 		expect((await cli([list, "a", "b", "-p", "p", "--often"])).code).toBe(0);
