@@ -3,7 +3,7 @@ import { api, projectOf, type ClientConfig } from "../client/common";
 import { MACHINE, MAX_PROMPT, type XmEvent } from "../client/events";
 import { checkTag, looked } from "./history";
 import { shown } from "./pin";
-import { InputError, UsageError } from "./usage";
+import { InputError, OldMemoryError, UsageError } from "./usage";
 
 const TIMEOUT_MS = 10_000;
 
@@ -20,18 +20,35 @@ export async function editNote(config: ClientConfig, id: string, words: string[]
 	return { data, text: `Changed the note ${data.session_id}. Its old text is gone.` };
 }
 
-interface Note { session_id: string; ts: string; project: string; text: string }
+interface Note { uuid?: string; session_id: string; ts: string; project: string; text: string }
+interface Found { project: string | null; tag?: string; notes: Note[] }
 
-/** The notes of a project or of all, the newest first, or those with some words. */
-export async function notes(config: ClientConfig, words: string[], filter: Record<string, string | undefined>, limit: number) {
+/** A memory gives so many characters of a text, unless it is asked for all. */
+const CLIPPED = 600;
+const moment = (ts: string) => ts.slice(0, 16).replace("T", " ");
+
+async function findNotes(config: ClientConfig, query: string, filter: Record<string, string | undefined>, limit: number, full: boolean): Promise<Found> {
 	// The name and the tags of a note are events of it too, and only the prompt is its text.
-	const query = words.join(" ").trim(), chosen = Object.fromEntries(Object.entries({ ...filter, client: "note", kind: "prompt" }).filter((e): e is [string, string] => e[1] !== undefined));
-	const data = query
-		? await api<{ project: string | null; tag?: string; results: Note[] }>(config, "/x/search", { body: { ...chosen, query, limit }, timeoutMs: TIMEOUT_MS }).then((d) => ({ project: d.project, ...(d.tag ? { tag: d.tag } : {}), notes: d.results }))
-		: await api<{ project: string | null; tag?: string; events: Note[] }>(config, `/x/events?${new URLSearchParams({ ...chosen, limit: String(limit) })}`, { timeoutMs: TIMEOUT_MS }).then((d) => ({ project: d.project, ...(d.tag ? { tag: d.tag } : {}), notes: d.events.toReversed() }));
+	const chosen = Object.fromEntries(Object.entries({ ...filter, client: "note", kind: "prompt" }).filter((e): e is [string, string] => e[1] !== undefined));
+	if (query) {
+		const { project, tag, results } = await api<{ project: string | null; tag?: string; results: Note[] }>(config, "/x/search", { body: { ...chosen, query, limit }, timeoutMs: TIMEOUT_MS });
+		const whole = async (note: Note) => ({ ...note, text: (await api<{ events: { text: string }[] }>(config, `/x/session?${new URLSearchParams({ id: note.session_id, kind: "prompt", limit: "1", full: "true" })}`, { timeoutMs: TIMEOUT_MS })).events[0]?.text ?? note.text });
+		return { project, ...(tag ? { tag } : {}), notes: full ? await Promise.all(results.map(whole)) : results };
+	}
+	const { project, tag, until, full: whole, events } = await api<{ project: string | null; tag?: string; until?: string; full?: boolean; events: Note[] }>(config, `/x/events?${new URLSearchParams({ ...chosen, limit: String(limit), ...(full ? { full: "true" } : {}) })}`, { timeoutMs: TIMEOUT_MS });
+	if ((filter.until !== undefined && !until) || (full && !whole)) throw new OldMemoryError();
+	return { project, ...(tag ? { tag } : {}), notes: events.toReversed() };
+}
+
+/** The notes of a project or of all, the newest first, or those with some words. As Markdown, each is there in full. */
+export async function notes(config: ClientConfig, words: string[], filter: Record<string, string | undefined>, limit: number, markdown = false) {
+	const query = words.join(" ").trim(), data = await findNotes(config, query, filter, limit, markdown);
 	checkTag(filter.tag, data);
-	if (data.notes.length === 0) return { data, text: `No note ${query ? `with "${query}" ` : ""}in ${looked(data)}.` };
-	return { data, text: data.notes.map((e) => `${e.ts.slice(0, 16).replace("T", " ")}  ${data.project === null ? `${e.project}  ` : ""}${e.session_id}\n${e.text.trim().split("\n").map((line) => `  ${line}`).join("\n")}`).join("\n") };
+	if (data.notes.length === 0) return { data, text: `No note ${query ? `with "${query}" ` : ""}${filter.since !== undefined || filter.until !== undefined ? "of that time " : ""}in ${looked(data)}.` };
+	const project = (e: Note) => (data.project === null ? e.project : "");
+	if (markdown) return { data, text: data.notes.map((e) => `## ${moment(e.ts)}${project(e) && `, ${project(e)}`}\n\n${e.text.trim()}`).join("\n\n") };
+	const indent = (text: string) => text.trim().split("\n").map((line) => `  ${line}`).join("\n");
+	return { data, text: data.notes.map((e) => `${moment(e.ts)}  ${project(e) && `${project(e)}  `}${e.session_id}\n${indent(e.text)}${e.text.length >= CLIPPED && e.uuid ? `…\n  All of it: extra-memory show ${e.uuid} --limit 1` : ""}`).join("\n") };
 }
 
 export async function note(config: ClientConfig, words: string[], named?: string, pin = false, cwd = process.cwd(), input: () => Promise<string> = () => Bun.stdin.text(), until?: string, tags: string[] = []) {
