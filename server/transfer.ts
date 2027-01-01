@@ -27,8 +27,9 @@ export interface Page { rows: Record<string, unknown>[]; next: string | null }
 export type Counts = Record<Part, number>;
 
 /** With a tag: only the events of its sessions, without their other tags. Lists have no tag. With a project: only its lists and events. Ids of deleted sessions say nothing about their project, so there are none. */
-export async function exportPage(sql: Db, part: Part, after: string | null, project: string | null = null, tag: string | null = null): Promise<Page> {
-	const rows = tag !== null && part !== "events" ? [] : part === "deleted"
+export async function exportPage(sql: Db, part: Part, after: string | null, project: string | null = null, tag: string | null = null, since: string | null = null, until: string | null = null): Promise<Page> {
+	const some = tag !== null || since !== null || until !== null;
+	const rows = some && part !== "events" ? [] : part === "deleted"
 		? project !== null ? [] : await sql`SELECT session_id, deleted_at FROM xm.deleted_sessions WHERE ${after}::text IS NULL OR session_id > ${after} ORDER BY session_id LIMIT ${PAGE}`
 		: part === "lists"
 			? await sql`SELECT id::text, project, list_name, fields, machine, account, created_at FROM xm.work_state WHERE id > ${after ?? "0"}::text::bigint
@@ -36,6 +37,7 @@ export async function exportPage(sql: Db, part: Part, after: string | null, proj
 			: await sql`SELECT uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client FROM xm.events
 				WHERE (${after}::text IS NULL OR uuid > ${after}) AND (${project}::text IS NULL OR project = ${project})
 				AND (${tag}::text IS NULL OR (session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}) AND (tool IS DISTINCT FROM 'session_tag' OR text = ${tag})))
+				AND (${since ?? until}::text IS NULL OR session_id IN (SELECT session_id FROM xm.sessions WHERE (${since}::timestamptz IS NULL OR last_ts >= ${since}::timestamptz) AND (${until}::timestamptz IS NULL OR first_ts < ${until}::timestamptz)))
 				ORDER BY uuid LIMIT ${PAGE}`;
 	const key = { deleted: "session_id", lists: "id", events: "uuid" }[part];
 	return { rows: part === "events" ? await withTokens(sql, rows, project) : rows, next: rows.length === PAGE ? rows[PAGE - 1][key] : null };

@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.178.0
+
+### Added
+
+- `extra-memory export --since 2026-12-01 --until 2027-01-01` saves only [the sessions with work in that time](docs/reference/cli.md#export), also with `--project`, `--tag` and `--markdown`.
+
 ## 2.177.0
 
 ### Added

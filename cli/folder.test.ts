@@ -49,6 +49,9 @@ test("every session gets a file, and a second run writes only what went on", asy
 	expect((await exportMarkdown(config, join(dir, "tagged"), undefined, false, "acme")).text).toContain("No session has the tag acme");
 	await fetch(`${config.url}/x/session/tag`, { method: "POST", body: JSON.stringify({ id: "s7", add: ["acme"] }) });
 	expect((await exportMarkdown(config, join(dir, "tagged"), undefined, false, "acme")).data).toMatchObject({ sessions: 1, written: 1 });
+	const late = new Date(1.7e12 + 103.5 * 60_000).toISOString();
+	expect((await exportMarkdown(config, join(dir, "late"), undefined, false, undefined, { since: late, until: new Date(1.7e12 + 150 * 60_000).toISOString() })).data).toMatchObject({ sessions: 2 }); // s104, and s7 that went on
+	expect((await exportMarkdown(config, join(dir, "late"), undefined, false, undefined, { since: "1h" })).text).toBe("No session with work in that time was found.");
 	expect((await exportMarkdown(config, out, "a", false)).text).toContain("No session is stored for project a");
 	expect((await exportMarkdown(config, out, "../a/b", true)).data).toMatchObject({ written: 1 });
 }, 30_000);

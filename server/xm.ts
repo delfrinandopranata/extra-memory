@@ -1618,7 +1618,8 @@ async function transfer(sql: Db, request: Request, url: URL): Promise<Response> 
 	if (!body) {
 		const project = optional(url.searchParams.get("project"), "project");
 		const tag = oneTag(url.searchParams.get("tag"));
-		return json(200, { project, ...(tag === null ? {} : { tag }), ...await exportPage(sql, part, optional(url.searchParams.get("after"), "after"), project, tag) });
+		const since = parseTime(optional(url.searchParams.get("since"), "since"), "since"), until = parseTime(optional(url.searchParams.get("until"), "until"), "until");
+		return json(200, { project, ...(tag === null ? {} : { tag }), ...(since === null ? {} : { since }), ...(until === null ? {} : { until }), ...await exportPage(sql, part, optional(url.searchParams.get("after"), "after"), project, tag, since, until) });
 	}
 	const required = part === "deleted" ? ["session_id", "deleted_at"] : ["project", "list_name", "created_at"];
 	const valid = (row: any) => typeof row === "object" && row !== null && required.every((key) => typeof row[key] === "string" && row[key])

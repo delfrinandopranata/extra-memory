@@ -58,21 +58,25 @@ export async function exportProject(config: ClientConfig, project: string, file:
 	return { data: { file, project, encrypted: password !== undefined, events, lists }, text: `Saved project ${project}, ${events} events and ${lists} list entries, to ${file}\n${howSafe(password !== undefined)}` };
 }
 
-/** Only the sessions with one tag, of every project or of one, for example for a client. Lists, pins and settings have no tag, so there are none. */
-export async function exportTag(config: ClientConfig, tag: string, project: string | undefined, file: string, force: boolean, passwordFile?: string) {
+/** Only the sessions with one tag or with work in a time, of every project or of one, for example for a client. Lists, pins and settings belong to no session, so there are none. */
+export async function exportSessions(config: ClientConfig, only: { tag?: string; project?: string; since?: string; until?: string }, file: string, force: boolean, passwordFile?: string) {
 	const password = passwordFile ? await passwordOf(passwordFile) : undefined;
 	if (!force && existsSync(file)) throw new FileError(`${file} exists. Add --force to replace it.`);
-	let known = "";
+	let { tag, since, until } = only;
+	const { project } = only;
 	const page = async (part: Part, after: string | null): Promise<Page> => {
-		const found = await api<Page & { tag?: string }>(config, `/x/export?${new URLSearchParams({ part, tag, ...(project === undefined ? {} : { project }), ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS });
-		// A memory from before 2.162.0 passes over the tag, and gives everything.
-		if (!found.tag) throw new OldMemoryError();
-		known = found.tag;
+		const asked = { part, tag, project, since, until, after: after ?? undefined };
+		const found = await api<Page & { tag?: string; since?: string; until?: string }>(config, `/x/export?${new URLSearchParams(Object.entries(asked).filter((e): e is [string, string] => e[1] !== undefined))}`, { timeoutMs: TIMEOUT_MS });
+		// A memory from before 2.162.0 passes over the tag, and one from before 2.178.0 over the time, and gives everything.
+		if ((tag !== undefined && !found.tag) || (since !== undefined && !found.since) || (until !== undefined && !found.until)) throw new OldMemoryError();
+		({ tag, since, until } = found); // "7d ago" is the same moment for every page
 		return found;
 	};
-	if ((await page("events", null)).rows.length === 0) throw new FileError(`No session ${project === undefined ? "" : `of project ${project} `}has the tag #${known}, so there is no file.\nSee all tags with: extra-memory tag`);
+	const empty = (await page("events", null)).rows.length === 0, day = (ts: string) => `${ts.slice(0, 16).replace("T", " ")} UTC`;
+	const which = [...(project === undefined ? [] : [`of project ${project}`]), ...(tag ? [`with the tag #${tag}`] : []), ...(since ? [`with work since ${day(since)}`] : []), ...(until ? [`${since ? "and " : "with work "}before ${day(until)}`] : [])].join(" ");
+	if (empty) throw new FileError(`There is no session ${which}, so there is no file.${tag ? "\nSee all tags with: extra-memory tag" : ""}`);
 	const { events } = await writeExport(file, page, [], password);
-	return { data: { file, tag: known, ...(project === undefined ? {} : { project }), encrypted: password !== undefined, events }, text: `Saved the sessions with #${known}, ${events} events, to ${file}\n${howSafe(password !== undefined)}` };
+	return { data: { file, ...(tag ? { tag } : {}), ...(project === undefined ? {} : { project }), ...(since ? { since } : {}), ...(until ? { until } : {}), encrypted: password !== undefined, events }, text: `Saved the sessions ${which}, ${events} events, to ${file}\n${howSafe(password !== undefined)}` };
 }
 
 const BATCH = 1000;

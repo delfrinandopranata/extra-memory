@@ -36,7 +36,7 @@ import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
 import { lostFiles, recover, recoverInto } from "./recover";
 import { changedFiles, checkTag, codeGiven, fileHistory, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
-import { FileError, exportName, exportProject, exportTag, exportTo, importFrom } from "./files";
+import { FileError, exportName, exportProject, exportSessions, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
 import { pick, resume, resumeCommand, resumeIn } from "./resume";
 import { csvOf, everyPage, type Page } from "./sessions";
@@ -828,24 +828,25 @@ export const COMMANDS: Record<string, Command> = {
 		run: async () => { await serve(); return { data: { ok: true }, text: "Stopped." }; },
 	},
 	export: {
-		summary: "Save the whole memory, one project or the sessions with one tag, to one file",
+		summary: "Save the whole memory, one project, or the sessions of a tag or a time, to one file",
 		usage: "export [file]",
-		examples: ["export", "export ~/memory.jsonl.gz", "export --project shop", "export --tag acme acme.jsonl.gz", "export ~/Documents/memory --markdown", "export --password-file ~/memory-password"],
-		flags: { project: "Only this project (default: the whole memory)", tag: "Only sessions with this tag, without to-do lists and pins", markdown: "Write each session as a Markdown file into a folder, to read or search elsewhere", force: "Replace the file if it exists. With --markdown: write every file again", "password-file": "Encrypt with the password in this file" },
+		examples: ["export", "export ~/memory.jsonl.gz", "export --project shop", "export --tag acme acme.jsonl.gz", "export --since 2026-12-01 --until 2027-01-01 december.jsonl.gz", "export ~/Documents/memory --markdown", "export --password-file ~/memory-password"],
+		flags: { project: "Only this project (default: the whole memory)", tag: "Only sessions with this tag, without to-do lists and pins", since: "Only sessions with work since this time, in full: today, yesterday, 12h, 7d or 2w ago, or a UTC date such as 2026-12-01. Without to-do lists and pins", until: "Only sessions that began before this time, written like --since", markdown: "Write each session as a Markdown file into a folder, to read or search elsewhere", force: "Replace the file if it exists. With --markdown: write every file again", "password-file": "Encrypt with the password in this file" },
 		args: [0, 1],
 		run(config, [given], values) {
 			const tag = values.tag?.trim();
 			if (tag === "") throw new UsageError("--tag must name a tag");
+			const time = { ...(values.since === undefined ? {} : { since: values.since }), ...(values.until === undefined ? {} : { until: values.until }) };
 			if (values.markdown) {
 				if (!given?.trim()) throw new UsageError("--markdown needs a folder: extra-memory export <folder> --markdown");
 				if (values["password-file"] !== undefined) throw new UsageError("--markdown writes files that can be read, so --password-file does not apply");
 				const only = values.project?.trim();
 				if (only === "") throw new UsageError("--project must name a project");
-				return exportMarkdown(config, given, only === "*" ? undefined : only, values.force === true, tag);
+				return exportMarkdown(config, given, only === "*" ? undefined : only, values.force === true, tag, time);
 			}
 			const file = given ?? `${exportName()}${passwordFile(values) ? ".enc" : ""}`, { project } = values;
 			if (project?.trim() === "") throw new UsageError("--project must name a project");
-			if (tag !== undefined) return exportTag(config, tag, project === "*" ? undefined : project?.trim(), file, values.force === true, passwordFile(values));
+			if (tag !== undefined || values.since !== undefined || values.until !== undefined) return exportSessions(config, { ...time, ...(tag === undefined ? {} : { tag }), ...(project === undefined || project === "*" ? {} : { project: project.trim() }) }, file, values.force === true, passwordFile(values));
 			if (project === undefined || project === "*") return exportTo(config, file, values.force === true, passwordFile(values));
 			return exportProject(config, project.trim(), file, values.force === true, passwordFile(values));
 		},
