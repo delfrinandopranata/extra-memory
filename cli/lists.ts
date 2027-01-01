@@ -116,3 +116,25 @@ export async function importList(config: ClientConfig, where: { project: string;
 	}
 	return { data: { project, list: name, dry_run: dryRun, ...counts }, text: `${dryRun ? "Would add" : "Added"} ${counts.added} and ${dryRun ? "change" : "changed"} ${counts.changed} in list "${name}" of project ${project}.${counts.same ? ` Already the same: ${counts.same}.` : ""}${counts.closed ? ` Finished, and not in the list: ${counts.closed}, passed over.` : ""}` };
 }
+
+const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
+
+/** A moment as --since and --until name it, for what this command filters itself. */
+function momentOf(given: string, flag: string, now: Date): number {
+	const text = given.trim(), ago = text.match(/^(\d{1,5})([mhdw])$/), day = text.match(/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?)?(Z|[+-]\d\d:\d\d)?$/);
+	// Without a zone it is UTC, as for the API.
+	const at = ago ? now.getTime() - Number(ago[1]) * UNIT_MS[ago[2]!]! : day ? Date.parse(day[1] && !day[4] ? `${text}Z` : text) : Number.NaN;
+	if (Number.isNaN(at)) throw new UsageError(`--${flag} must be like today, 7d or 2026-12-01, not "${given}"`);
+	return at;
+}
+
+/** The items that were finished in a time, by day, the newest first. An item has the day of its last change. */
+export async function finishedItems(config: ClientConfig, where: { project: string; cwd?: string }, time: { since?: string; until?: string }, list?: string, now = new Date()) {
+	const from = momentOf(time.since ?? "7d", "since", now), to = time.until === undefined ? Number.POSITIVE_INFINITY : momentOf(time.until, "until", now);
+	const { project, lists } = await api<{ project: string | null; lists: List[] }>(config, `/x/work-state?${new URLSearchParams({ ...where, ...(list ? { list } : {}), include_closed: "true" })}`, { timeoutMs: TIMEOUT_MS });
+	const items = lists.flatMap((l) => l.items.filter((i) => String(i.status).toLowerCase() === "done").map((i) => ({ project: l.project ?? project ?? "", list: l.list, task: String(i.task), at: Date.parse(String(i.updated)) })))
+		.filter((i) => i.at >= from && i.at < to).sort((a, b) => b.at - a.at).map(({ at, ...i }) => ({ ...i, finished: new Date(at).toISOString(), day: dayOf(new Date(at)) }));
+	const data = { project, since: new Date(from).toISOString(), until: to === Number.POSITIVE_INFINITY ? null : new Date(to).toISOString(), finished: items };
+	if (items.length === 0) return { data, text: `No item was finished in that time in ${project === null ? "any project" : `project ${project}`}.` };
+	return { data, text: [...Map.groupBy(items, (i) => i.day)].map(([day, done]) => [`${day}  ${done.length} finished`, ...done.map((i) => `  ${project === null ? `${line(i.project, 100)}  ` : ""}${line(i.list, 100)}: ${line(i.task, 200)}`)].join("\n")).join("\n\n") };
+}
