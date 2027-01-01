@@ -172,14 +172,14 @@ export const COMMANDS: Record<string, Command> = {
 		summary: "Search past prompts, replies and tool calls, newest first",
 		usage: "search <words...>",
 		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search 'deploy*' --kind prompt --client codex", "search timeout --session 0b9c2f6e", "search --exact 'retry(3, {'", "search -- tunnel -docker   (leaves out docker)"],
-		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", tool: "Only calls of this tool, such as Bash or WebFetch", ...RANGE_FLAGS, exact: "Find the words as one text, with its punctuation and capitals", relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
+		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", tool: "Only calls of this tool, such as Bash or WebFetch", tag: "Only sessions with this tag", ...RANGE_FLAGS, exact: "Find the words as one text, with its punctuation and capitals", relevance: "Best match first, not newest first", limit: "How many results, 1 to 50 (default 20)" },
 		args: [1, Infinity],
 		async run(config, args, values) {
 			const limit = limitOf(values, 20, 50), { session } = values;
 			if (session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
 			if (values.exact && values.relevance) throw new UsageError("an exact search is always newest first, so --relevance does not apply");
-			const data = await api<{ project?: string | null; session?: string | null; exact?: boolean; tool?: string; results: Hit[]; try?: string }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
-				body: { query: args.join(" "), session, ...(session === undefined ? projectFilter(values) : {}), kind: kindOf(values), tool: values.tool, limit,
+			const data = await api<{ project?: string | null; session?: string | null; exact?: boolean; tool?: string; tag?: string; results: Hit[]; try?: string }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
+				body: { query: args.join(" "), session, ...(session === undefined ? projectFilter(values) : {}), kind: kindOf(values), tool: values.tool, tag: values.tag, limit,
 					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : undefined, exact: values.exact } });
 			// A memory from before 2.40.0 passes over the session, and searches every project.
 			if (session !== undefined && !data.session) throw new OldMemoryError();
@@ -187,6 +187,7 @@ export const COMMANDS: Record<string, Command> = {
 			if (values.exact && !data.exact) throw new OldMemoryError();
 			// And one from before 2.62.0 finds more than the calls of one tool.
 			if (values.tool?.trim() && !data.tool) throw new OldMemoryError();
+			if (values.tag?.trim() && !data.tag) throw new OldMemoryError(); // before 2.104.0
 			const text = data.results.length === 0
 				? session !== undefined ? `No matches in session ${data.session}.` : `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
 				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
@@ -392,10 +393,10 @@ export const COMMANDS: Record<string, Command> = {
 		summary: "Show what was done on each day, as Markdown",
 		usage: "recap",
 		examples: ["recap", "recap --since today", "recap --project shop --since 2026-12-01 --until 2027-01-01 > december.md"],
-		flags: { project: "Only this project (default: every project)", ...RANGE_FLAGS, since: `${SINCE_HELP} (default: today and the 6 days before)` },
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default: today and the 6 days before)` },
 		args: [0, 0],
 		run: (config, _args, values) => recap(config, { project: values.project === "*" ? undefined : values.project, machine: values.machine,
-			client: values.client, since: values.since, until: values.until }),
+			client: values.client, tag: values.tag, since: values.since, until: values.until }),
 	},
 	stats: {
 		summary: "Count stored sessions and events, also per day",
@@ -424,12 +425,12 @@ export const COMMANDS: Record<string, Command> = {
 	hours: {
 		summary: "Show how long was worked on each day and project",
 		usage: "hours",
-		examples: ["hours", "hours --since 30d", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
-		flags: { project: "Only this project (default: every project)", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, csv: "Print a table for a spreadsheet, as comma-separated values" },
+		examples: ["hours", "hours --since 30d", "hours --tag acme --since 30d", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, csv: "Print a table for a spreadsheet, as comma-separated values" },
 		args: [0, 0],
 		run(config, _args, values) {
 			if (values.csv && values.json) throw new UsageError("give --csv or --json, not both");
-			return hours(config, { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, since: values.since, until: values.until }, values.csv ?? false);
+			return hours(config, { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until }, values.csv ?? false);
 		},
 	},
 	projects: {

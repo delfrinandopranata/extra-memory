@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
+import { hours } from "./hours";
+import { recap } from "./recap";
 import { tag, tags } from "./tag";
 
 let dir: string, sql: Db;
@@ -34,6 +36,17 @@ test("tags group sessions of every project, each tag once", async () => {
 test("a tag is no work in the session", async () => {
 	expect((await get("/x/sessions?unfinished=true")).sessions.map((s: any) => s.session_id)).toEqual(["bbbb-1"]);
 	expect((await get("/x/hours?since=2026-01-01")).seconds).toBe(120);
+});
+test("search, recap and hours count only the sessions with a tag", async () => {
+	const found = async (more: object) => (await (await fetch(`${config.url}/x/search`, { method: "POST", body: JSON.stringify({ query: "prompt", kind: "prompt", ...more }) })).json() as any);
+	for (const way of [{}, { exact: true }, { sort: "relevance" }]) {
+		expect((await found({ tag: "billing", ...way })).results.map((r: any) => r.uuid)).toEqual(["aaaa-1-1"]);
+		expect((await found({ tag: "release", ...way })).results).toHaveLength(2);
+		expect(await found({ tag: "none", ...way })).toMatchObject({ tag: "none", results: [] });
+	}
+	expect((await found({ tag: "two words" })).error).toContain("one word");
+	expect((await recap(config, { since: "2026-01-01", tag: "billing" } as any)).data.entries.map((e) => e.session_id)).toEqual(["aaaa-1"]);
+	expect((await hours(config, { since: "2026-01-01", tag: "#Billing" }, false)).data).toMatchObject({ tag: "billing", seconds: 60 });
 });
 test("tags come back from an export, also in another order", async () => {
 	const { rows } = await get("/x/export?part=events");
