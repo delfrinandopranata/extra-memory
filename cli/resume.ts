@@ -10,14 +10,14 @@ import { InputError, UsageError } from "./usage";
 
 /** The program and its arguments, for a session id. */
 const TOOLS: Record<string, (id: string) => string[]> = {
-	"claude-code": (id) => ["claude", "--resume", id], codebuddy: (id) => ["codebuddy", "--resume", id], droid: (id) => ["droid", "--resume", id], crush: (id) => ["crush", "--session", id], goose: (id) => ["goose", "session", "--resume", "--session-id", gooseOwnId(id)], gptme: (id) => ["gptme", "--name", id], cline: (id) => ["cline", "--id", id], codex: (id) => ["codex", "resume", id], copilot: (id) => ["copilot", `--resume=${id}`],
+	"claude-code": (id) => ["claude", "--resume", id], codebuddy: (id) => ["codebuddy", "--resume", id], deepagents: (id) => ["dcode", "-r", id], droid: (id) => ["droid", "--resume", id], crush: (id) => ["crush", "--session", id], goose: (id) => ["goose", "session", "--resume", "--session-id", gooseOwnId(id)], gptme: (id) => ["gptme", "--name", id], cline: (id) => ["cline", "--id", id], codex: (id) => ["codex", "resume", id], copilot: (id) => ["copilot", `--resume=${id}`],
 	gemini: (id) => ["gemini", "--resume", id], opencode: (id) => ["opencode", "--session", id], kilo: (id) => ["kilo", "--session", id], qwen: (id) => ["qwen", "--resume", id],
 	hermes: (id) => ["hermes", "--resume", id], "grok-build": (id) => ["grok", "--resume", id], interpreter: (id) => ["interpreter", "resume", id], kimi: (id) => ["kimi", "--session", id], letta: (id) => ["letta", ...lettaResume(id)], llxprt: (id) => ["llxprt", "--continue", id], mastracode: (id) => ["mastracode", "resume", id], nanobot: (id) => ["nanobot", "agent", "-s", nanobotKey(id)], nanocoder: (id) => ["nanocoder", "--resume", id], omp: (id) => ["omp", "--resume", id], pi: (id) => ["pi", "--session", id], openhands: (id) => ["openhands", "--resume", id], vibe: (id) => ["vibe", "--resume", id],
 };
 /** How a tool starts in its own interface with a first prompt. Cline, Crush, Hermes Agent, Kimi Code, Letta Code, nanobot and Nanocoder cannot, or only without their interface. */
 const plain = (program: string) => (prompt: string) => [program, prompt], flagged = (program: string, flag: string) => (prompt: string) => [program, flag, prompt];
 const STARTS: Record<string, (prompt: string) => string[]> = {
-	"claude-code": plain("claude"), codebuddy: plain("codebuddy"), codex: plain("codex"), copilot: flagged("copilot", "-i"), droid: plain("droid"), gemini: flagged("gemini", "-i"), goose: (prompt) => ["goose", "run", "-s", "-t", prompt],
+	"claude-code": plain("claude"), codebuddy: plain("codebuddy"), codex: plain("codex"), copilot: flagged("copilot", "-i"), deepagents: flagged("dcode", "-m"), droid: plain("droid"), gemini: flagged("gemini", "-i"), goose: (prompt) => ["goose", "run", "-s", "-t", prompt],
 	gptme: plain("gptme"), "grok-build": plain("grok"), interpreter: plain("interpreter"), kilo: flagged("kilo", "--prompt"), llxprt: flagged("llxprt", "-i"), mastracode: (prompt) => ["mastracode", "--new", "--tui-prompt", prompt], omp: plain("omp"), opencode: flagged("opencode", "--prompt"), openhands: flagged("openhands", "-t"), pi: plain("pi"), qwen: flagged("qwen", "-i"), vibe: plain("vibe"),
 };
 /** An id comes from the memory and ends up in a command: anything else than these characters gets none. */

@@ -10,6 +10,7 @@ import { interpreterDir } from "../client/codex";
 import { callsUs, kiloDir, kiloPlugin, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
 import { disconnected, setDisconnected } from "../client/disconnected";
+import { deepagentsDir } from "../client/deepagents";
 import { droidDir } from "../client/droid";
 import { gooseConfig, gooseHooks, goosePluginDir } from "../client/goose";
 import { gptmeConfig, gptmePlugin, gptmePluginDir } from "../client/gptme";
@@ -51,6 +52,7 @@ export const PARTS: Record<string, () => Parts> = {
 	omp: () => ({ files: [ompExtension()], server: [join(ompDir(), "mcp.json"), "mcpServers"] }),
 	cline: () => ({ files: [clinePlugin()], server: [clineMcp(), "mcpServers"] }),
 	codebuddy: () => ({ server: [join(codebuddyDir(), ".mcp.json"), "mcpServers"] }),
+	deepagents: () => ({ server: [join(deepagentsDir(), ".mcp.json"), "mcpServers"] }),
 	droid: () => ({ server: [join(droidDir(), "mcp.json"), "mcpServers"] }),
 	aider: () => ({ other: [aiderConfig(), withoutAider] }),
 	crush: () => ({ server: [CLIENTS.crush.hooks!.file(), "mcp"] }),

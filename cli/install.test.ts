@@ -53,7 +53,7 @@ const bare = (value: any): any => (value === null || typeof value !== "object" |
 	.filter(([key]) => key !== "extra-memory" && key !== "claude-extra-mem").map(([key, v]) => [key, bare(v)]).filter(([key, v]) => key !== "version" && !(typeof v === "object" && v !== null && Object.keys(v).length === 0))));
 const run = async (args: string[], env: Record<string, string> = {}, command = "install") => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), command, ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", GPTME_LOGS_HOME: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", HERMES_HOME: "", MASTRA_APP_DATA_DIR: "", MASTRA_DB_PATH: "", LLXPRT_CONFIG_HOME: "", LLXPRT_LOG_HOME: "", XDG_STATE_HOME: "", XUM_ROOT: "", MUX_ROOT: "", NANOCODER_CONFIG_DIR: "", NANOCODER_DATA_DIR: "", XDG_DATA_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", GPTME_LOGS_HOME: "", DEEPAGENTS_HOME: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", HERMES_HOME: "", MASTRA_APP_DATA_DIR: "", MASTRA_DB_PATH: "", LLXPRT_CONFIG_HOME: "", LLXPRT_LOG_HOME: "", XDG_STATE_HOME: "", XUM_ROOT: "", MUX_ROOT: "", NANOCODER_CONFIG_DIR: "", NANOCODER_DATA_DIR: "", XDG_DATA_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -95,6 +95,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".openhands/mcp.json"), '{"mcpServers":{"extra-memory":{"command":"old","env":{"XM_URL":"u"}}}}');
 	await Bun.write(file(".config/goose/config.yaml"), "GOOSE_MODEL: m # mine\nextensions:\n  developer:\n    enabled: true\n");
 	await Bun.write(file(".config/gptme/config.toml"), "# mine\n[user]\nname = \"Me\"\n\n[plugins]\npaths = [\"/p\"] # my own\nenabled = [\"mine\"]\n\n[env]\nMODEL = \"m\"\n");
+	await Bun.write(file(".deepagents/hooks.json"), '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"./x.sh"}]}]}}');
 	await Bun.write(file(".nanobot/config.json"), '{"agents":{"defaults":{"model":"m"}},"tools":{"exec":{"timeout":9}}}');
 	await Bun.write(file(".hermes/config.yaml"), "model: m # mine\nhooks:\n  on_session_end:\n  - command: ./x.sh\nmcp_servers: {}\n");
 	await Bun.write(file(".aider.conf.yml"), "# mine\ndark-mode: true\n");
@@ -135,6 +136,9 @@ test("without names, every tool that is found is connected, and other settings s
 	expect(gptme).toStartWith(`# mine\n[user]\nname = "Me"\n\n[plugins]\npaths = ["${gptmePlugin}", "/p"] # my own\nenabled = ["extra_memory", "mine"]\n\n[env]\n`);
 	expect(Bun.TOML.parse(gptme)).toMatchObject({ env: { MODEL: "m" }, mcp: { enabled: true, servers: [{ name: "extra-memory", command: process.execPath, env: { XM_CLIENT: "gptme" } }] } });
 	expect(await Bun.file(join(gptmePlugin, "hooks", "__init__.py")).text()).toContain("client/gptme-plugin.py");
+	const deepagents = await file(".deepagents/hooks.json").json();
+	expect(deepagents.hooks.Stop.map((g: { hooks: { command: string }[] }) => g.hooks[0]!.command)).toEqual(["./x.sh", expect.stringContaining("stop --client deepagents")]);
+	expect((await file(".deepagents/.mcp.json").json()).mcpServers["extra-memory"]).toMatchObject({ command: process.execPath, env: { XM_CLIENT: "deepagents", XM_CWD: "${DEEPAGENTS_CODE_SERVER_CWD:-}" } });
 	expect(await file(".nanobot/config.json").json()).toMatchObject({ agents: { defaults: { model: "m" } }, tools: { exec: { timeout: 9 }, mcpServers: { "extra-memory": { command: process.execPath, env: { XM_CLIENT: "nanobot" } } } } });
 	expect(await file(".nanobot/workspace/skills/extra-memory/SKILL.md").text()).toContain('metadata: {"nanobot":{"always":true}}');
 	const mastra = await file(".mastracode/plugins/plugins.json").json();

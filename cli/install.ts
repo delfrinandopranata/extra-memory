@@ -20,6 +20,7 @@ import { openclawDir, openclawLinked, openclawPluginDir } from "../client/opencl
 import { interpreterDir } from "../client/codex";
 import { lettaDir, lettaMod } from "../client/letta";
 import { llxprtDir, llxprtSettings } from "../client/llxprt";
+import { deepagentsDir } from "../client/deepagents";
 import { mastracodeDir, mastracodePlugin, mastracodePlugins } from "../client/mastracode";
 import { nanobotConfig, nanobotDir, nanobotSkill } from "../client/nanobot";
 import { nanocoderDir, nanocoderSettings } from "../client/nanocoder";
@@ -61,7 +62,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "aider" | "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "grok-build" | "hermes" | "interpreter" | "kimi" | "llxprt" | "nanocoder" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** The setting that holds "hooks", where it is not at the top of the file. */ within?: string; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+export interface HookSet { hooks: Hooks; client?: "aider" | "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "deepagents" | "droid" | "gemini" | "goose" | "grok-build" | "hermes" | "interpreter" | "kimi" | "llxprt" | "nanocoder" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** The setting that holds "hooks", where it is not at the top of the file. */ within?: string; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
 
 type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
@@ -519,6 +520,7 @@ const openhandsHookSet = { hooks: { UserPromptSubmit: "prompt", Stop: "stop" } a
 const nanocoderHooks = { hooks: { "session-start": "session-start", "user-prompt-submit": "prompt", "pre-compact": "stop", "session-end": "stop" } as Hooks, client: "nanocoder" as const, timeout: 5000, flat: true, within: "nanocoder", file: nanocoderSettings };
 /** What its hooks at a session's start say does not reach the model, so the first prompt brings that too. on_session_end comes after every answer. */
 const hermesHooks = { hooks: { pre_llm_call: "prompt", on_session_end: "stop" } as Hooks, client: "hermes" as const, timeout: 5, flat: true, file: hermesConfig };
+const deepagentsHooks = { hooks: CLAUDE_HOOKS, client: "deepagents" as const, timeout: 5, file: () => join(deepagentsDir(), "hooks.json") };
 const droidHooks = { hooks: CLAUDE_HOOKS, client: "droid" as const, timeout: 5, file: () => join(droidDir(), "settings.json") };
 const qwenHooks = { hooks: CLAUDE_HOOKS, client: "qwen" as const, timeout: 5000, file: () => join(qwenDir(), "settings.json") };
 /** Not ~/.kimi, which belongs to the older kimi-cli. */
@@ -676,6 +678,13 @@ export const CLIENTS: Record<string, Client> = {
 		hooks: codebuddyHooks,
 		install: async (dryRun) => [...await editJson(codebuddyHooks.file(), dryRun, (s) => withHooks(s, codebuddyHooks, BUN, REPO).settings),
 			...await editJson(join(codebuddyDir(), ".mcp.json"), dryRun, (s) => withServer(s, "mcpServers", { type: "stdio", ...STDIO }))],
+	},
+	deepagents: {
+		label: "Deep Agents Code",
+		found: () => has("dcode") || has("deepagents-code") || existsSync(deepagentsDir()),
+		hooks: deepagentsHooks,
+		install: async (dryRun) => [...await editJson(deepagentsHooks.file(), dryRun, (s) => withHooks(s, deepagentsHooks, BUN, REPO).settings),
+			...await editJson(join(deepagentsDir(), ".mcp.json"), dryRun, (s) => withServer(s, "mcpServers", { ...STDIO, env: { XM_CLIENT: "deepagents", XM_CWD: "${DEEPAGENTS_CODE_SERVER_CWD:-}" } }))],
 	},
 	droid: {
 		label: "Factory droid",

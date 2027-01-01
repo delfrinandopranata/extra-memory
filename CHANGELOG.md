@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.111.0
+
+### Added
+
+- [Deep Agents Code](docs/reference/supported-tools.md) is supported: `extra-memory install deepagents` adds its hooks and the MCP server.
+  Its chats are stored with their tool calls and subagents, past work is recalled, and `resume` opens a chat again.
+- The MCP tools that only read say so, so an AI tool that asks before each call can run them without a question.
+
 ## 2.110.0
 
 ### Changed

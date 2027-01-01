@@ -2,6 +2,7 @@
  * extra-memory MCP server (stdio, MCP 2026-07-28 and the older versions with a handshake, no dependencies, no AI), for any AI tool that supports MCP. Default project = the session's cwd (same rule as the hooks).
  * Registered by `cli/main.ts install`.
  */
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { api, currentAccount, dayStart, loadConfig, MACHINE, projectAt, projectOf, type ClientConfig } from "../client/common";
 import { clip, MAX_PROMPT, type XmEvent } from "../client/events";
@@ -132,6 +133,10 @@ const TOOLS = [
 	},
 ];
 
+/** Tells an AI tool which tools only read, so that it can run them without a question. Nothing here reaches beyond the memory. */
+const WRITES: Record<string, object> = { remember: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }, work_state_write: { readOnlyHint: false, destructiveHint: false, idempotentHint: false } };
+const LISTED = TOOLS.map((tool) => ({ ...tool, annotations: { ...(WRITES[tool.name] ?? { readOnlyHint: true }), openWorldHint: false } }));
+
 /** What a person can choose in the AI tool, often as a command that begins with `/`. */
 const PROMPTS: { name: string; description: string; arguments: { name: string; description: string; required?: boolean }[]; text: (config: ClientConfig, given: string) => string | Promise<string> }[] = [
 	{ name: "continue", description: "Go on with an earlier session, of any AI tool and machine", arguments: [{ name: "session", description: "Its id, or the first characters of it. Without one: the newest session of this project before this one" }],
@@ -169,7 +174,8 @@ const promptList = () => PROMPTS.map(({ text: _, ...shown }) => shown);
 /** Set by `initialize`: a stdio server has one client for its whole life. */
 let clientName: string | null = null;
 /** The folder of the session. Xum works in copies of a project, and knows which project each belongs to. */
-const here = () => (clientName?.toLowerCase() === "xum" ? xumProject(process.cwd()) : null) ?? process.cwd();
+/** Deep Agents Code starts us in a folder of its own, so its settings pass on the one of the session. */
+const here = () => (process.env.XM_CWD && existsSync(process.env.XM_CWD) ? process.env.XM_CWD : null) ?? (clientName?.toLowerCase() === "xum" ? xumProject(process.cwd()) : null) ?? process.cwd();
 let noteSession = `mcp:${crypto.randomUUID()}`;
 
 const instructions = () => ["Shared memory of the user's past AI sessions, from every machine and AI tool.",
@@ -307,7 +313,7 @@ export async function handle(config: ClientConfig, req: Rpc): Promise<unknown | 
 		case "server/discover": // The instructions depend on the client and on this machine.
 			return done({ supportedVersions: [MODERN, ...LEGACY], capabilities: { tools: {}, prompts: {} }, instructions: instructions(), ttlMs: 0, cacheScope: "private" });
 		case "tools/list":
-			return done({ tools: TOOLS, ttlMs: 3_600_000, cacheScope: "public" });
+			return done({ tools: LISTED, ttlMs: 3_600_000, cacheScope: "public" });
 		case "prompts/list":
 			return done({ prompts: promptList(), ttlMs: 3_600_000, cacheScope: "public" });
 		case "prompts/get":
@@ -332,7 +338,7 @@ async function answer(config: ClientConfig, req: Rpc): Promise<object> {
 		case "ping":
 			return {};
 		case "tools/list":
-			return { tools: TOOLS };
+			return { tools: LISTED };
 		case "prompts/list":
 			return { prompts: promptList() };
 		case "prompts/get":

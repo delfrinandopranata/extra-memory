@@ -95,7 +95,7 @@ Go on with this session: cd /Users/me/app && claude --resume 0b9c2f6e-6c0b-4a57-
 ```
 
 It works on the machine where the session ran, as long as the AI tool still keeps it there. Sessions of Claude Code, Codex CLI,
-CodeBuddy Code, Cline, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, gptme, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Letta Code, LLxprt Code, Mastra Code, Mistral Vibe, nanobot, Nanocoder, Oh My Pi, Open Interpreter, opencode, OpenHands CLI, Pi and Qwen Code have this line. Sessions of Aider, Cursor, OpenClaw, Xum and Zed do not. A session of VS Code's Copilot agent is
+CodeBuddy Code, Cline, Copilot CLI, Crush, Deep Agents Code, Factory droid, Gemini CLI, goose, gptme, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Letta Code, LLxprt Code, Mastra Code, Mistral Vibe, nanobot, Nanocoder, Oh My Pi, Open Interpreter, opencode, OpenHands CLI, Pi and Qwen Code have this line. Sessions of Aider, Cursor, OpenClaw, Xum and Zed do not. A session of VS Code's Copilot agent is
 stored as `copilot`, so its line can name a session that Copilot CLI does not have. With `--json` the command is in `resume`,
 or null. `--markdown` and `--html` leave it out.
 
@@ -136,7 +136,7 @@ session, its last prompts and its last reply, and says how to read the rest. It 
 works for a session of any tool and any machine. The tool starts in the folder of the session, or in the current folder when the
 session ran on another machine. Your AI provider then gets these texts, as with any prompt.
 
-`--in` takes the [name](supported-tools.md) of Claude Code, CodeBuddy Code, Codex CLI, Copilot CLI, Factory droid, Gemini CLI,
+`--in` takes the [name](supported-tools.md) of Claude Code, CodeBuddy Code, Codex CLI, Copilot CLI, Deep Agents Code, Factory droid, Gemini CLI,
 goose, gptme, Grok Build, Hermes Agent, Kilo Code, LLxprt Code, Mastra Code, Mistral Vibe, Nanocoder, Oh My Pi, Open Interpreter, opencode, OpenHands CLI, Pi or Qwen Code. The other tools
 cannot be started with a prompt.
 
@@ -751,7 +751,7 @@ Each one except `encrypt.ts` prints its usage with `--help`.
 
 | Script | Purpose |
 |---|---|
-| `bun client/ingest.ts` | Store sessions of Claude Code, Codex CLI, Copilot CLI, Aider, Cline, CodeBuddy Code, Factory droid, Crush, goose, gptme, Grok Build, Hermes Agent, Qwen Code, Kimi Code, Letta Code, LLxprt Code, Mastra Code, Mistral Vibe, nanobot, Nanocoder, Oh My Pi, Open Interpreter, OpenClaw, OpenHands CLI, Pi, Xum and Zed by hand |
+| `bun client/ingest.ts` | Store sessions of Claude Code, Codex CLI, Copilot CLI, Aider, Cline, CodeBuddy Code, Deep Agents Code, Factory droid, Crush, goose, gptme, Grok Build, Hermes Agent, Qwen Code, Kimi Code, Letta Code, LLxprt Code, Mastra Code, Mistral Vibe, nanobot, Nanocoder, Oh My Pi, Open Interpreter, OpenClaw, OpenHands CLI, Pi, Xum and Zed by hand |
 | `./status.sh` | Docker setup: health of the host on one screen |
 | `./backup.sh` | Docker setup: back up the database, or schedule that with `--schedule` |
 | `bun server/encrypt.ts` | Encrypt or decrypt a file, such as an encrypted backup of `backup.sh` |
