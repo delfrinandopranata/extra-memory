@@ -17,6 +17,7 @@ import { demo } from "./demo";
 import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
+import { aroundOf, withAround } from "./around";
 import { budgetOf, comparedHours, GROUPINGS, hours, hoursBy, pauseOf, PERIODS, rateOf, withBudget } from "./hours";
 import { idleOf, overview } from "./overview";
 import { report } from "./report";
@@ -91,6 +92,7 @@ const OPTIONS = {
 	by: { type: "string" },
 	idle: { type: "string" },
 	open: { type: "boolean" },
+	around: { type: "string" },
 	new: { type: "boolean" },
 	often: { type: "boolean" },
 	pick: { type: "boolean" },
@@ -211,11 +213,11 @@ export const COMMANDS: Record<string, Command> = {
 	search: {
 		summary: "Search past prompts, replies and tool calls, newest first",
 		usage: "search <words...>",
-		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search 'deploy*' --kind prompt --client codex", "search timeout --session 0b9c2f6e", "search --exact 'retry(3, {'", "search --oldest redis   (when it first came up)", "search --per session redis   (one result for each session)", "search -- tunnel -docker   (leaves out docker)"],
-		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", tool: "Only calls of this tool, such as Bash or WebFetch", tag: "Only sessions with this tag", ...RANGE_FLAGS, exact: "Find the words as one text, with its punctuation and capitals", relevance: "Best match first, not newest first", oldest: "Oldest first, to see when something first came up", per: "session: one result for each session, with the number of its matches", limit: "How many results, 1 to 50 (default 20)" },
+		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search 'deploy*' --kind prompt --client codex", "search timeout --session 0b9c2f6e", "search --exact 'retry(3, {'", "search --oldest redis   (when it first came up)", "search --per session redis   (one result for each session)", "search --around 2 redis   (with what came before and after)", "search -- tunnel -docker   (leaves out docker)"],
+		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", tool: "Only calls of this tool, such as Bash or WebFetch", tag: "Only sessions with this tag", ...RANGE_FLAGS, exact: "Find the words as one text, with its punctuation and capitals", relevance: "Best match first, not newest first", oldest: "Oldest first, to see when something first came up", per: "session: one result for each session, with the number of its matches", around: "Also show this many events before and after each result, 1 to 10", limit: "How many results, 1 to 50 (default 20)" },
 		args: [1, Infinity],
 		async run(config, args, values) {
-			const limit = limitOf(values, 20, 50), { session } = values;
+			const limit = limitOf(values, 20, 50), { session } = values, around = values.around === undefined ? 0 : aroundOf(values.around);
 			if (session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
 			if (values.exact && values.relevance) throw new UsageError("an exact search is sorted by time, so --relevance does not apply");
 			if (values.oldest && values.relevance) throw new UsageError("give --oldest or --relevance, not both");
@@ -232,11 +234,13 @@ export const COMMANDS: Record<string, Command> = {
 			if (values.tool?.trim() && !data.tool) throw new OldMemoryError();
 			if (values.tag?.trim() && !data.tag) throw new OldMemoryError(); // before 2.104.0
 			if (values.per && !data.per) throw new OldMemoryError(); // before 2.159.0
+			const near = around === 0 ? undefined : await withAround(config, data.results, around, TIMEOUT_MS);
+			const beside = (events: Event[] | undefined) => (events ?? []).map((e) => `  | ${what(e)}  ${oneLine(e.text, 200)}\n`).join("");
 			const text = data.results.length === 0
 				? session !== undefined ? `No matches in session ${data.session}.` : `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
-				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}${h.matches === undefined ? "" : `, ${h.matches} match${h.matches === 1 ? "" : "es"}`}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
+				: data.results.map((h, i) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n${beside(near?.[i].before)}  ${oneLine(h.text, 200)}\n${beside(near?.[i].after)}  session ${h.session_id}${h.matches === undefined ? "" : `, ${h.matches} match${h.matches === 1 ? "" : "es"}`}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
 			const wider = data.try ? `\nThis wider search has matches: ${data.try}\nPut it in single quotes, with the same flags.` : "";
-			return { data, text: text + wider };
+			return { data: near ? { ...data, results: near } : data, text: text + wider };
 		},
 	},
 	show: {
