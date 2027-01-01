@@ -44,7 +44,7 @@ test("lists the changed files, with their project only when there can be several
 	const file = { path: "src/a.ts", project: "shop", changes: 2, sessions: 1, last_ts: "2026-01-01T10:20:00Z", session_id: "s1", event: "e1" };
 	let answer: object = { project: "shop", session: null, total: 30, truncated: true, files: [file] };
 	const server = Bun.serve({ port: 0, fetch: () => Response.json(answer) });
-	const text = async () => (await changedFiles({ url: `http://127.0.0.1:${server.port}`, token: "x" }, {})).text;
+	const text = async (words: string[] = []) => (await changedFiles({ url: `http://127.0.0.1:${server.port}`, token: "x" }, words, {})).text;
 	try {
 		expect(await text()).toBe("2026-01-01 10:20  src/a.ts  2 changes in 1 session\n1 of 30 files. Show more with --limit, up to 100.\nOnly the newest 5,000 changes were counted. Use --until to see older ones.");
 		answer = { project: null, session: null, total: 1, truncated: false, files: [file] };
@@ -53,6 +53,7 @@ test("lists the changed files, with their project only when there can be several
 		expect(await text()).toBe("2026-01-01 10:20  src/a.ts  2 changes");
 		answer = { project: null, session: "s1", total: 0, truncated: false, files: [] };
 		expect(await text()).toBe("No file was changed in session s1.");
+		expect(await text(["src", "test"])).toBe('No file with "src test" was changed in session s1.');
 	} finally { server.stop(true); }
 });
 

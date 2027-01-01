@@ -22,6 +22,8 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 	if (pathname === "/x/stats") return Response.json({ since: "2026-01-01T00:00:00Z", totals: { sessions: 2, prompts: 3, events: 9 }, projects: [], machines: [], tools: [{ tool: "Bash", calls: 4 }],
 		...(search.includes("machine=older") ? {} : { days: [{ day: "2026-01-02", sessions: 2, prompts: 3, events: 9 }], day_count: 3 }) });
 	if (pathname === "/x/work-state") return Response.json({ error: "list not found" }, { status: 404 });
+	if (["/x/files", "/x/commands", "/x/links"].includes(pathname)) return Response.json({ project: "p", session: null, total: 0, truncated: false, files: [], commands: [], links: [],
+		...(search.includes("machine=older") ? {} : { sort: "often" }) });
 	if (pathname === "/x/redact") {
 		const { after, text } = await requests.at(-1)!.body;
 		return Response.json({ ...(text === "older" ? {} : { chosen: text !== undefined }), scanned: 10, events: 1, list_entries: after ? 0 : 1, next: after ? null : "u1" });
@@ -111,6 +113,16 @@ test("search sends its filters, and the API's reason for a 400 is shown", async 
 	expect([since, until].map((t) => t.slice(11))).toEqual(["17:00:00.000Z", "17:00:00.000Z"]);
 	expect(Date.parse(until) - Date.parse(since)).toBe(86_400_000);
 	expect(await cli(["sessions", "--since", "soon"])).toMatchObject({ code: 1, err: expect.stringContaining("since must be like 7d") });
+});
+
+test("--often sorts a list by how often, and says so when the memory is too old for that", async () => {
+	for (const list of ["files", "commands", "links"]) {
+		expect((await cli([list, "a", "b", "-p", "p", "--often"])).code).toBe(0);
+		expect(requests.at(-1)?.path).toBe(`/x/${list}?project=p&sort=often&limit=20&query=a+b`);
+		expect(await cli([list, "-p", "p", "--machine", "older", "--often"])).toMatchObject({ code: 1, out: "", err: expect.stringContaining("extra-memory update") });
+		expect((await cli([list, "-p", "p", "--machine", "older"])).code).toBe(0);
+	}
+	expect((await cli(["files", "a", "-p", "p", "--machine", "older"])).code).toBe(1);
 });
 
 test("search stays in one session, and says so when the memory is too old for that", async () => {

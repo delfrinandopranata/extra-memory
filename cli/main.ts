@@ -59,6 +59,7 @@ const OPTIONS = {
 	until: { type: "string" },
 	before: { type: "string" },
 	relevance: { type: "boolean" },
+	often: { type: "boolean" },
 	exact: { type: "boolean" },
 	tool: { type: "string" },
 	changed: { type: "boolean" },
@@ -270,26 +271,32 @@ export const COMMANDS: Record<string, Command> = {
 	},
 	files: {
 		summary: "List the files that were changed, latest first",
-		usage: "files",
-		examples: ["files", "files --since yesterday", "files --session 0b9c2f6e", "files --project '*' --client codex"],
-		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", ...RANGE_FLAGS, limit: "How many files, 1 to 100 (default 20)" },
-		args: [0, 0],
-		run(config, _args, values) {
+		usage: "files [words]",
+		examples: ["files", "files --since yesterday", "files test --often", "files --session 0b9c2f6e", "files --project '*' --client codex"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", ...RANGE_FLAGS, often: "Most changed first, not latest first", limit: "How many files, 1 to 100 (default 20)" },
+		args: [0, Infinity],
+		async run(config, words, values) {
 			if (values.session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
-			return changedFiles(config, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
-				since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) });
+			const found = await changedFiles(config, words, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
+				since: values.since, until: values.until, sort: values.often ? "often" : undefined, limit: String(limitOf(values, 20, 100)) });
+			// A memory from before 2.85.0 passes over both.
+			if ((values.often || words.length > 0) && !found.data.sort) throw new OldMemoryError();
+			return found;
 		},
 	},
 	commands: {
 		summary: "List the shell commands that were run, latest first",
 		usage: "commands [words]",
-		examples: ["commands", "commands docker build", "commands --session 0b9c2f6e", "commands ssh --project '*' --since 30d"],
-		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", ...RANGE_FLAGS, limit: "How many commands, 1 to 100 (default 20)" },
+		examples: ["commands", "commands docker build", "commands --often", "commands --session 0b9c2f6e", "commands ssh --project '*' --since 30d"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", ...RANGE_FLAGS, often: "Most run first, not latest first", limit: "How many commands, 1 to 100 (default 20)" },
 		args: [0, Infinity],
-		run(config, words, values) {
+		async run(config, words, values) {
 			if (values.session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
-			return ranCommands(config, words, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
-				since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) });
+			const found = await ranCommands(config, words, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
+				since: values.since, until: values.until, sort: values.often ? "often" : undefined, limit: String(limitOf(values, 20, 100)) });
+			// A memory from before 2.85.0 lists the latest first.
+			if (values.often && !found.data.sort) throw new OldMemoryError();
+			return found;
 		},
 	},
 	follow: {
@@ -316,13 +323,16 @@ export const COMMANDS: Record<string, Command> = {
 	links: {
 		summary: "List the web addresses in past work, latest first",
 		usage: "links [words]",
-		examples: ["links", "links github issues", "links --session 0b9c2f6e", "links docs --project '*' --since 30d"],
-		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", ...RANGE_FLAGS, limit: "How many addresses, 1 to 100 (default 20)" },
+		examples: ["links", "links github issues", "links --often", "links --session 0b9c2f6e", "links docs --project '*' --since 30d"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", ...RANGE_FLAGS, often: "Most frequent first, not latest first", limit: "How many addresses, 1 to 100 (default 20)" },
 		args: [0, Infinity],
-		run(config, words, values) {
+		async run(config, words, values) {
 			if (values.session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
-			return webLinks(config, words, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
-				since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) });
+			const found = await webLinks(config, words, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
+				since: values.since, until: values.until, sort: values.often ? "often" : undefined, limit: String(limitOf(values, 20, 100)) });
+			// A memory from before 2.85.0 lists the latest first.
+			if (values.often && !found.data.sort) throw new OldMemoryError();
+			return found;
 		},
 	},
 	browse: {

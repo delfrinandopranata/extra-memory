@@ -514,7 +514,7 @@ const CHANGE_POOL = 5000;
 interface Listed { uuid: string; session_id: string; ts: string; text: string; cwd: string | null; project: string; machine: string }
 
 /** The newest events that a list is made of: calls of some tools, or texts that hold a part. The parameters say of which session or project, machine, tool and time. */
-async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string | null): Promise<{ project: string | null; session: string | null; limit: number; rows: Listed[] } | null> {
+async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string | null): Promise<{ project: string | null; session: string | null; limit: number; sort: string; rows: Listed[] } | null> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
 	const given = param("session");
 	if (given !== null && param("project") !== null) throw new BadRequest("give a session or a project, not both");
@@ -523,7 +523,8 @@ async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string 
 	const session: string | null = found?.session_id ?? null;
 	const project = session === null ? await projectParam(sql, param("project"), param("cwd")) : null, machine = param("machine"), client = param("client");
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
-	const limit = clampLimit(param("limit"), 20, 100), names = tools && JSON.stringify(tools);
+	const limit = clampLimit(param("limit"), 20, 100), names = tools && JSON.stringify(tools), sort = param("sort") ?? "recent";
+	if (sort !== "recent" && sort !== "often") throw new BadRequest("sort must be recent or often");
 	const rows: Listed[] = await sql`SELECT uuid, session_id, ts, text, cwd, project, machine FROM xm.events
 		WHERE (${names}::text IS NULL OR (kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${names}::text::jsonb))))
 		  AND (${part}::text IS NULL OR strpos(text, ${part}) > 0)
@@ -534,18 +535,19 @@ async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string 
 		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 		  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CHANGE_POOL}`;
-	return { project, session, limit, rows };
+	return { project, session, sort, limit, rows };
 }
 
 /** Each thing once, with how often and in how many sessions it was there. The rows are the newest first, so the first sight of a thing is its latest. */
-function counted(rows: Listed[], things: (row: Listed) => string[]) {
+function counted(rows: Listed[], sort: string, things: (row: Listed) => string[]) {
 	const seen = new Map<string, { thing: string; row: Listed; times: number; sessions: Set<string> }>();
 	for (const row of rows) for (const thing of new Set(things(row))) {
 		const key = JSON.stringify([row.project, thing]), before = seen.get(key);
 		if (before) { before.times++; before.sessions.add(row.session_id); }
 		else seen.set(key, { thing, row, times: 1, sessions: new Set([row.session_id]) });
 	}
-	return [...seen.values()];
+	const all = [...seen.values()];
+	return sort === "often" ? all.sort((a, b) => b.times - a.times) : all; // sort keeps the order of equals: the latest first
 }
 
 const NO_SESSION = () => json(404, { error: "session not found" });
@@ -556,11 +558,11 @@ function wordFilter(url: URL): (text: string) => boolean {
 	return (text) => words.every((word) => text.toLowerCase().includes(word));
 }
 
-/** The files that edit tools changed, the latest first. What a shell command changed is not known. */
+/** The files that edit tools changed, the latest or the most often changed first. What a shell command changed is not known. */
 async function files(sql: Db, url: URL): Promise<Response> {
-	const found = await newestOf(sql, url, EDIT_TOOLS, null);
+	const wanted = wordFilter(url), found = await newestOf(sql, url, EDIT_TOOLS, null);
 	if (!found) return NO_SESSION();
-	const { rows, limit, ...about } = found, all = counted(rows, (row) => editedPaths(row.text).map((p) => pathInProject(p, row.cwd, row.project)));
+	const { rows, limit, ...about } = found, all = counted(rows, about.sort, (row) => editedPaths(row.text).map((p) => pathInProject(p, row.cwd, row.project)).filter(wanted));
 	return json(200, { ...about, total: all.length, truncated: rows.length === CHANGE_POOL,
 		files: all.slice(0, limit).map((f) => ({ path: f.thing, project: f.row.project, changes: f.times, ...latest(f) })) });
 }
@@ -618,20 +620,20 @@ async function related(sql: Db, url: URL): Promise<Response> {
 
 const MAX_COMMAND = 2000;
 
-/** The shell commands that an AI ran, each one once, the latest first. */
+/** The shell commands that an AI ran, each one once, the latest or the most often run first. */
 async function commands(sql: Db, url: URL): Promise<Response> {
 	const wanted = wordFilter(url), found = await newestOf(sql, url, SHELL_TOOLS, null);
 	if (!found) return NO_SESSION();
-	const { rows, limit, ...about } = found, all = counted(rows, (row) => [shellCommand(row.text)].filter((c): c is string => c !== null && wanted(c)));
+	const { rows, limit, ...about } = found, all = counted(rows, about.sort, (row) => [shellCommand(row.text)].filter((c): c is string => c !== null && wanted(c)));
 	return json(200, { ...about, total: all.length, truncated: rows.length === CHANGE_POOL,
 		commands: all.slice(0, limit).map((c) => ({ command: c.thing.length > MAX_COMMAND ? `${c.thing.slice(0, MAX_COMMAND)}…` : c.thing, project: c.row.project, runs: c.times, ...latest(c) })) });
 }
 
-/** The web addresses in prompts, replies and tool calls, each one once, the latest first. */
+/** The web addresses in prompts, replies and tool calls, each one once, the latest or the most frequent first. */
 async function links(sql: Db, url: URL): Promise<Response> {
 	const wanted = wordFilter(url), found = await newestOf(sql, url, null, "://");
 	if (!found) return NO_SESSION();
-	const { rows, limit, ...about } = found, all = counted(rows, (row) => webAddresses(row.text).filter(wanted));
+	const { rows, limit, ...about } = found, all = counted(rows, about.sort, (row) => webAddresses(row.text).filter(wanted));
 	return json(200, { ...about, total: all.length, truncated: rows.length === CHANGE_POOL,
 		links: all.slice(0, limit).map((l) => ({ url: l.thing, project: l.row.project, times: l.times, ...latest(l) })) });
 }
