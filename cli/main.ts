@@ -24,7 +24,7 @@ import { webPage } from "./page";
 import { name } from "./name";
 import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
-import { changedFiles, fileHistory, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
+import { changedFiles, codeGiven, fileHistory, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
 import { resume, resumeCommand, resumeIn } from "./resume";
@@ -70,6 +70,8 @@ const OPTIONS = {
 	unfinished: { type: "boolean" },
 	diff: { type: "boolean" },
 	csv: { type: "boolean" },
+	raw: { type: "boolean" },
+	language: { type: "string" },
 	markdown: { type: "boolean" },
 	html: { type: "boolean" },
 	offset: { type: "string" },
@@ -343,6 +345,19 @@ export const COMMANDS: Record<string, Command> = {
 		args: [0, Infinity],
 		run: (config, words, values) => repeatedPrompts(config, words, { ...projectFilter(values), machine: values.machine, client: values.client,
 			since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) }),
+	},
+	code: {
+		summary: "List the code that an AI gave in its replies, latest first",
+		usage: "code [words]",
+		examples: ["code", "code retry --language python", "code --session 0b9c2f6e", "code nginx --project '*' --raw > nginx.conf"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", language: "Only this language, such as python or bash", ...RANGE_FLAGS, often: "Most frequent first, not latest first", raw: "Print only the code of the first match", limit: "How many blocks, 1 to 100 (default 5)" },
+		args: [0, Infinity],
+		run(config, words, values) {
+			if (values.session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
+			if (values.raw && (values.json || values.limit !== undefined)) throw new UsageError("--raw prints one block of code, so --json and --limit do not apply");
+			return codeGiven(config, words, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), language: values.language, machine: values.machine, client: values.client,
+				since: values.since, until: values.until, sort: values.often ? "often" : undefined, limit: values.raw ? "1" : String(limitOf(values, 5, 100)) }, values.raw ?? false);
+		},
 	},
 	links: {
 		summary: "List the web addresses in past work, latest first",

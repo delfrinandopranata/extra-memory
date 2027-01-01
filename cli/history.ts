@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { api, type ClientConfig } from "../client/common";
 import { changedLine } from "../client/hook";
 import { fileDiff } from "./changes";
-import { UsageError } from "./usage";
+import { InputError, UsageError } from "./usage";
 
 interface Found { session_id: string; project: string; machine: string; client: string | null; last_ts: string; calls: number; changes: number; event: string; first_prompt: string | null }
 
@@ -79,6 +79,24 @@ export async function ranCommands(config: ClientConfig, words: string[], filter:
 }
 
 interface Link { url: string; project: string; times: number; sessions: number; last_ts: string; session_id: string; event: string }
+
+interface Block { language: string | null; code: string; project: string; times: number; last_ts: string; event: string }
+
+/** The blocks of code that an AI gave, the latest first. `raw` prints only the first one. */
+export async function codeGiven(config: ClientConfig, words: string[], filter: Record<string, string | undefined>, raw: boolean) {
+	const given = words.join(" ").trim(), query = new URLSearchParams(Object.entries({ ...filter, query: given || undefined }).filter((e): e is [string, string] => e[1] !== undefined));
+	const data = await api<{ project: string | null; session: string | null; total: number; truncated: boolean; blocks: Block[] }>(config, `/x/code?${query}`, { timeoutMs: 60_000 });
+	if (data.blocks.length === 0) {
+		const none = `No ${filter.language ? `${filter.language} ` : ""}code ${given ? `with "${given}" ` : ""}is stored in ${data.session ? `session ${data.session}` : data.project === null ? "any project" : `project ${data.project}. Look in every project with --project '*'`}.`;
+		if (raw) throw new InputError(none); // a script must not take this for code
+		return { data, text: none };
+	}
+	if (raw) return { data, text: data.blocks[0]!.code };
+	const lines = data.blocks.map((b) => `${b.last_ts.slice(0, 16).replace("T", " ")}  ${b.project}  ${b.language ?? "text"}${b.times > 1 ? `  (${b.times} times)` : ""}\n  event ${b.event}\n\n${b.code.replace(/^(?=.)/gm, "    ")}\n`);
+	if (data.total > data.blocks.length) lines.push(`${data.blocks.length} of ${data.total} blocks. Show more with --limit, up to 100.`);
+	if (data.truncated) lines.push("Only the newest 5,000 replies with code were read. Use --until to see older ones.");
+	return { data, text: lines.join("\n").trimEnd() };
+}
 
 /** The web addresses in the memory, the latest first. */
 export async function webLinks(config: ClientConfig, words: string[], filter: Record<string, string | undefined>) {

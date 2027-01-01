@@ -8,6 +8,7 @@ import type { Db, Query } from "./db";
 import { webAddresses } from "./link";
 import { SHELL_TOOLS, shellCommand } from "./command";
 import { type IngestEvent, validEvent } from "./event";
+import { codeBlocks, languageOf } from "./code";
 import { cleanPath, EDIT_TOOLS, editedPaths, editPattern, pathInProject } from "./file";
 import { isAutomatic, isPrivate, privateFolder, projectFolder, projectOf } from "./project";
 import { redact } from "./redact";
@@ -514,7 +515,7 @@ const CHANGE_POOL = 5000;
 interface Listed { uuid: string; session_id: string; ts: string; text: string; cwd: string | null; project: string; machine: string }
 
 /** The newest events that a list is made of: calls of some tools, or texts that hold a part. The parameters say of which session or project, machine, tool and time. */
-async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string | null): Promise<{ project: string | null; session: string | null; limit: number; sort: string; rows: Listed[] } | null> {
+async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string | null, kind: string | null = null): Promise<{ project: string | null; session: string | null; limit: number; sort: string; rows: Listed[] } | null> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
 	const given = param("session");
 	if (given !== null && param("project") !== null) throw new BadRequest("give a session or a project, not both");
@@ -527,7 +528,7 @@ async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string 
 	if (sort !== "recent" && sort !== "often") throw new BadRequest("sort must be recent or often");
 	const rows: Listed[] = await sql`SELECT uuid, session_id, ts, text, cwd, project, machine FROM xm.events
 		WHERE (${names}::text IS NULL OR (kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${names}::text::jsonb))))
-		  AND (${part}::text IS NULL OR strpos(text, ${part}) > 0)
+		  AND (${part}::text IS NULL OR strpos(text, ${part}) > 0) AND (${kind}::text IS NULL OR kind = ${kind})
 		  AND (${session}::text IS NULL OR session_id = ${session})
 		  AND (${project}::text IS NULL OR project = ${project})
 		  AND (${machine}::text IS NULL OR machine = ${machine})
@@ -636,6 +637,19 @@ async function links(sql: Db, url: URL): Promise<Response> {
 	const { rows, limit, ...about } = found, all = counted(rows, about.sort, (row) => webAddresses(row.text).filter(wanted));
 	return json(200, { ...about, total: all.length, truncated: rows.length === CHANGE_POOL,
 		links: all.slice(0, limit).map((l) => ({ url: l.thing, project: l.row.project, times: l.times, ...latest(l) })) });
+}
+
+/** The blocks of code in the replies of the AI. */
+async function code(sql: Db, url: URL): Promise<Response> {
+	const given = optional(url.searchParams.get("language"), "language"), language = given === null ? null : languageOf(given);
+	const wanted = wordFilter(url), found = await newestOf(sql, url, null, "```", "reply");
+	if (!found) return NO_SESSION();
+	const { rows, limit, ...about } = found, all = counted(rows, about.sort, (row) => codeBlocks(row.text)
+		.filter((b) => (language === null || b.language === language) && wanted(b.code)).map((b) => JSON.stringify([b.language, b.code])));
+	return json(200, { ...about, language, total: all.length, truncated: rows.length === CHANGE_POOL, blocks: all.slice(0, limit).map((b) => {
+		const [name, text] = JSON.parse(b.thing);
+		return { language: name, code: text, project: b.row.project, times: b.times, ...latest(b) };
+	}) });
 }
 
 const CLIPPED = 600;
@@ -1345,6 +1359,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/files" && request.method === "GET") return files(sql, url);
 	if (pathname === "/x/related" && request.method === "GET") return related(sql, url);
 	if (pathname === "/x/prompts" && request.method === "GET") return prompts(sql, url);
+	if (pathname === "/x/code" && request.method === "GET") return code(sql, url);
 	if (pathname === "/x/links" && request.method === "GET") return links(sql, url);
 	if (pathname === "/x/events" && request.method === "GET") return events(sql, url);
 	if (pathname === "/x/commands" && request.method === "GET") return commands(sql, url);

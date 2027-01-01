@@ -243,6 +243,26 @@ instructions of your AI tool, such as `AGENTS.md`, or in a command of its own. C
 | `--since <time>`, `--until <time>` | As for `sessions` |
 | `-n`, `--limit <n>` | 1 to 100 prompts, default 20 |
 
+## code
+
+`extra-memory code` lists the blocks of code in past replies, the latest first and each once. `extra-memory code retry --language python`
+lists only Python that contains the word, or the part of a word. Files that an AI wrote itself are not in this list: see
+[`changes`](#changes) and [`file`](#file). The newest 5,000 replies with code are read, and of each reply the first 8,000 characters are stored.
+
+`extra-memory code nginx --raw > nginx.conf` prints only the code of the first match, to save it or to copy it.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--session <id>` | Only this session, in any project. The first characters of its id are enough, from 4 on |
+| `--language <name>` | Only code that the AI marked with this language. Short names count as the long ones, such as `ts` as `typescript` |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `sessions` |
+| `--often` | Most frequent first, not latest first |
+| `--raw` | Print only the code of the first match |
+| `-n`, `--limit <n>` | 1 to 100 blocks, default 5 |
+
 ## links
 
 `extra-memory links` lists the web addresses in past prompts, replies and tool calls, the latest first and each once.
