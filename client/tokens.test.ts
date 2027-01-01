@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ingestFile } from "./ingest";
 import type { TokenCount } from "../server/event";
-import { claudeTokens, codexTokens, sendTokens } from "./tokens";
+import { claudeTokens, codebuddyTokens, codexTokens, piTokens, qwenTokens, sendTokens } from "./tokens";
 
 const ts = "2027-01-01T10:00:00.000Z";
 // As Claude Code 2.1.358 and Codex CLI 0.180.0 write them, without the fields that are not read.
@@ -30,6 +30,27 @@ test("Codex names the model before its counts, and its input holds what the cach
 	expect(codexTokens(codex(100, 100), meta, model).count!.uuid).toBe(count!.uuid); // repeated, as the limits changed
 	expect(codexTokens(codex(100, 200), meta, model).count!.uuid).not.toBe(count!.uuid);
 	expect(codexTokens(JSON.stringify({ timestamp: ts, type: "event_msg", payload: { type: "token_count", info: null } }), meta, model)).toEqual({ count: null, model });
+});
+// The lines below are those of Pi 1.12.0, Oh My Pi 19.9.1, Qwen Code 0.36.0 and CodeBuddy Code, for an answer of 7 tokens to 100, of which 60 came from the cache.
+const sums = { ts, model: "m", input: 40, output: 7, cache_read: 60, cache_write: 0 };
+test("Pi and Oh My Pi", () => {
+	const line = (role: string, usage: object) => JSON.stringify({ type: "message", id: "9b0831d0", timestamp: ts, message: { role, content: [], model: "m", usage } });
+	const usage = { input: 40, output: 7, cacheRead: 60, cacheWrite: 0, reasoning: 2, totalTokens: 107 };
+	expect(piTokens(line("assistant", usage), { session: "s", client: "omp" })).toEqual({ uuid: `omp:9b0831d0:${Date.parse(ts)}`, session_id: "s", ...sums });
+	expect(piTokens(line("user", usage), { session: "s", client: "pi" })).toBeNull();
+	expect(piTokens(line("assistant", { input: 0, output: 0 }), { session: "s", client: "pi" })).toBeNull();
+});
+test("Qwen Code, whether its output has the thinking in it or not", () => {
+	const line = (candidatesTokenCount: number) => JSON.stringify({ uuid: "a5b5", sessionId: "s", timestamp: ts, type: "assistant", model: "m", message: { parts: [] },
+		usageMetadata: { promptTokenCount: 100, candidatesTokenCount, thoughtsTokenCount: 2, totalTokenCount: 107, cachedContentTokenCount: 60 } });
+	for (const candidates of [7, 5]) expect(qwenTokens(line(candidates))).toEqual({ uuid: "qwen:a5b5", session_id: "s", ...sums });
+});
+test("CodeBuddy Code, also for a subagent", () => {
+	const line = (usage?: object) => JSON.stringify({ id: "x", sessionId: "s", timestamp: Date.parse(ts), type: "function_call", name: "Bash", providerData: { messageId: "01a2", model: "m", usage } });
+	const usage = { requests: 1, inputTokens: 100, outputTokens: 7, totalTokens: 107, inputTokensDetails: [{ cached_tokens: 60 }] };
+	expect(codebuddyTokens(line(usage), undefined)).toEqual({ uuid: "codebuddy:01a2", session_id: "s", ...sums });
+	expect(codebuddyTokens(line(usage), "parent")).toMatchObject({ session_id: "parent" });
+	expect(codebuddyTokens(line(), undefined)).toBeNull();
 });
 
 let dir: string, old = false;

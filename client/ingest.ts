@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { clineEvents, clineFiles, isClineFile, isClineSubagent } from "./cline";
-import { codebuddyEvents, codebuddySessions, isCodebuddyFile } from "./codebuddy";
+import { codebuddyEvents, codebuddyParent, codebuddySessions, isCodebuddyFile } from "./codebuddy";
 import { codexEvents, codexMeta, codexSessions, interpreterSessions, isCodexFile } from "./codex";
 import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } from "./common";
 import { copilotEvents, copilotMeta, copilotSessions, isCopilotFile } from "./copilot";
@@ -38,7 +38,7 @@ import { isPiFile, ompSessions, piEvents, piMeta, piSessions } from "./pi";
 import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
 import { isVibeSession, vibeChanged, vibeEvents, vibeSessions } from "./vibe";
 import type { TokenCount } from "../server/event";
-import { claudeTokens, codexTokens, sendTokens } from "./tokens";
+import { claudeTokens, codebuddyTokens, codexTokens, piTokens, qwenTokens, sendTokens } from "./tokens";
 import { isXumFile, xumEvents, xumFiles } from "./xum";
 import { QUIET_MS, zedEvents, zedRows, zedThreads } from "./zed";
 
@@ -149,6 +149,18 @@ async function readerOf(path: string): Promise<((raw: string) => XmEvent[]) | nu
 	return claudeReader;
 }
 
+/** How to count the tokens in one line of this file. Null for a tool whose files do not say it, or not in a known way. `model` is the one named last, for Codex. */
+async function counterOf(path: string, model: string | null): Promise<{ count: (raw: string) => TokenCount | null; model?: () => string | null } | null> {
+	if (isCodexFile(path)) {
+		const meta = await codexMeta(path);
+		return meta && { count(raw) { const read = codexTokens(raw, meta, model); model = read.model; return read.count; }, model: () => model };
+	}
+	if (isPiFile(path)) { const meta = await piMeta(path); return meta && { count: (raw) => piTokens(raw, meta) }; }
+	if (isCodebuddyFile(path)) return { count: (raw) => codebuddyTokens(raw, codebuddyParent(path)) };
+	if (isQwenFile(path)) return { count: qwenTokens };
+	return await readerOf(path) === claudeReader ? { count: claudeTokens } : null;
+}
+
 /** Sends the new complete lines of one file; returns events sent. State advances only after the API accepted them. */
 export async function ingestFile(config: ClientConfig, path: string, state: State, own = false, account: string | null = null): Promise<number> {
 	if (SKIP_DIRS.test(path)) return 0;
@@ -157,16 +169,9 @@ export async function ingestFile(config: ClientConfig, path: string, state: Stat
 	if (size < offset) offset = 0; // file was rewritten
 	const parse = await readerOf(path);
 	if (parse === null) return 0;
-	const codex = isCodexFile(path) ? await codexMeta(path) : null, counts = codex !== null || parse === claudeReader;
+	const counter = await counterOf(path, state[path]?.model ?? null);
 	let counted = state[path]?.counted ?? true;
-	if (counts && state[path]?.counted === undefined) offset = 0; // read before tokens were counted: the API leaves out the events that it has
-	let model = state[path]?.model ?? null;
-	const tokensIn = (raw: string): TokenCount | null => {
-		if (codex === null) return counts ? claudeTokens(raw) : null;
-		const read = codexTokens(raw, codex, model);
-		model = read.model;
-		return read.count;
-	};
+	if (counter && state[path]?.counted === undefined) offset = 0; // read before tokens were counted: the API leaves out the events that it has
 	let sent = 0, length = CHUNK_BYTES;
 	while (offset < size) {
 		// Offsets are counted in raw bytes: decoding first would shift them on invalid UTF-8 (each bad byte becomes 3).
@@ -182,13 +187,13 @@ export async function ingestFile(config: ClientConfig, path: string, state: Stat
 		for (const raw of complete.split("\n")) {
 			if (!raw.trim()) continue;
 			try { events.push(...parse(raw).map((e) => (own ? { ...e, account } : e))); } catch { /* corrupt line: skip, never block the file */ }
-			try { const count = tokensIn(raw); if (count) found.push(count); } catch { /* the same */ }
+			try { const count = counter?.count(raw); if (count) found.push(count); } catch { /* the same */ }
 		}
 		sent += await sendEvents(config, events, own);
 		if (!await sendTokens(config, found)) counted = false;
 		offset += end + 1;
 		length = CHUNK_BYTES;
-		state[path] = { offset, size, ...(model === null ? {} : { model }), ...(counts ? { counted } : {}) };
+		state[path] = { offset, size, ...(counter?.model?.() ? { model: counter.model()! } : {}), ...(counter ? { counted } : {}) };
 	}
 	return sent;
 }
