@@ -1077,7 +1077,7 @@ async function space(sql: Db, url: URL): Promise<Response> {
 }
 
 /** A longer time without an event is a pause. */
-const PAUSE_MINUTES = 15, MAX_PAUSE_MINUTES = 240;
+const MAX_SESSIONS_SHOWN = 100, PAUSE_MINUTES = 15, MAX_PAUSE_MINUTES = 240;
 
 /** How long was worked per day and project: the time between events that follow each other, without the pauses. Sessions at the same time count once. */
 /** In which days, weeks or months something came up. The time from the first match to the last one chooses which. */
@@ -1127,7 +1127,7 @@ async function hours(sql: Db, url: URL): Promise<Response> {
 	const zone = timeZone(param("timezone")) ?? "UTC";
 	// Inside one stretch as long as a pause, every gap counts, so its first and last moment say as much as all its events. That leaves few rows to sort.
 	const by = param("by");
-	if (by !== null && !["tag", "client", "machine"].includes(by)) throw new BadRequest("by must be tag, client or machine");
+	if (by !== null && !["tag", "client", "machine", "session"].includes(by)) throw new BadRequest("by must be tag, client, machine or session");
 	const asked = param("pause"), minutes = asked === null ? PAUSE_MINUTES : Number(asked);
 	if (asked !== null && (!/^\d{1,3}$/.test(asked) || minutes < 1 || minutes > MAX_PAUSE_MINUTES)) throw new BadRequest(`pause must be a whole number of minutes from 1 to ${MAX_PAUSE_MINUTES}`);
 	const pause = minutes * 60;
@@ -1156,18 +1156,20 @@ async function hours(sql: Db, url: URL): Promise<Response> {
 			  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
 			GROUP BY 1, 2, 3, 4),
 		tags AS (SELECT DISTINCT session_id, text AS tag FROM xm.events WHERE ${by}::text = 'tag' AND tool = 'session_tag'),
-		named AS (SELECT CASE ${by}::text WHEN 'tag' THEN t.tag WHEN 'client' THEN e.client ELSE e.machine END AS name, e.* FROM e LEFT JOIN tags t USING (session_id)),
+		named AS (SELECT CASE ${by}::text WHEN 'tag' THEN t.tag WHEN 'client' THEN e.client WHEN 'session' THEN e.session_id ELSE e.machine END AS name, e.* FROM e LEFT JOIN tags t USING (session_id)),
 		parts AS (SELECT name, part, min(first) AS first, max(last) AS last FROM named GROUP BY 1, 2),
 		steps AS (SELECT name, last - first AS inside, first - lag(last) OVER (PARTITION BY name ORDER BY first) AS gap FROM parts),
 		worked AS (SELECT name, sum(inside + CASE WHEN gap <= ${pause}::int * interval '1 second' THEN gap ELSE interval '0' END) AS time FROM steps GROUP BY 1),
 		counts AS (SELECT name, count(DISTINCT session_id)::int AS sessions, sum(prompts)::int AS prompts FROM named GROUP BY 1)
-		SELECT w.name, round(extract(epoch FROM w.time))::int AS seconds, sessions, prompts FROM worked w JOIN counts c ON c.name IS NOT DISTINCT FROM w.name ORDER BY w.name IS NULL, seconds DESC, 1`;
+		SELECT w.name, round(extract(epoch FROM w.time))::int AS seconds, sessions, prompts FROM worked w JOIN counts c ON c.name IS NOT DISTINCT FROM w.name ORDER BY w.name IS NULL, seconds DESC, 1 LIMIT ${by === "session" ? MAX_SESSIONS_SHOWN : 10_000}`;
+	const about = by !== "session" || groups.length === 0 ? [] : await sql`SELECT session_id, project, left(coalesce(title, first_prompt), 240) AS title FROM xm.sessions WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(groups.map((g: { name: string }) => g.name))}::text::jsonb)))`;
+	const known = new Map(about.map((s: { session_id: string; project: string; title: string | null }) => [s.session_id, { project: s.project, title: s.title }]));
 	const days = new Map<string, number>(), projects = new Map<string, number>();
 	for (const r of rows) {
 		days.set(r.day, r.together);
 		projects.set(r.project, (projects.get(r.project) ?? 0) + r.seconds);
 	}
-	return json(200, { ...(tag === null ? {} : { tag }), ...(by === null ? {} : { by, groups }), since, until, timezone: zone, pause_minutes: minutes, seconds: [...days.values()].reduce((a, b) => a + b, 0),
+	return json(200, { ...(tag === null ? {} : { tag }), ...(by === null ? {} : { by, groups: groups.map((g: { name: string }) => ({ ...g, ...known.get(g.name) })) }), since, until, timezone: zone, pause_minutes: minutes, seconds: [...days.values()].reduce((a, b) => a + b, 0),
 		days: [...days].map(([day, seconds]) => ({ day, seconds })), projects: [...projects].map(([name, seconds]) => ({ project: name, seconds })).sort((a, b) => b.seconds - a.seconds),
 		entries: rows.map(({ together: _, ...r }: Record<string, unknown>) => r) });
 }

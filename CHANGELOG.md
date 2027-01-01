@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.198.0
+
+### Added
+
+- `extra-memory hours --by session` shows [the sessions that took the most time](docs/reference/cli.md#hours), also with `--rate` and `--csv`. AI tools give `by: "session"` to `hours`.
+
 ## 2.197.0
 
 ### Added

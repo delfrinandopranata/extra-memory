@@ -128,7 +128,7 @@ const TOOLS = [
 			compare: { type: "boolean", description: "Also say how much more or less it is than in the time just before, as long as this one, default false" },
 			pause: { type: "integer", minimum: 1, maximum: 240, description: "The longest pause that still counts as work, in minutes. Default 15" },
 			budget: { type: "number", description: "Also say how much of this many agreed hours is used, and what is left" },
-			by: { ...str, enum: [...GROUPINGS], description: "Show one line for each tag, client (AI tool) or machine in place of the days. Not with per, compare or budget" },
+			by: { ...str, enum: [...GROUPINGS], description: "Show one line for each tag, client (AI tool), machine or session (the 100 longest) in place of the days. Not with per, compare or budget" },
 		} },
 	},
 	{
