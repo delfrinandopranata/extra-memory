@@ -18,13 +18,17 @@ beforeAll(() => {
 		if (pathname === "/x/search") return Response.json({ results: [{ ...event, ...session, uuid: "e:1", text: EVIL }] });
 		if (pathname === "/x/sessions") return Response.json({ sessions: [session, { ...session, session_id: "s2", first_prompt: " " }] });
 		if (pathname === "/x/context") return Response.json({ work_state: [{ list: "todo", items: [{ task: EVIL }] }] });
-		if (pathname === "/x/work-state") return Response.json({ lists: [{ project: EVIL, list: EVIL, state: {}, items: [{ task: EVIL }] }, { project: "shop", list: "release", state: {}, items: [{ task: "tag it", status: "doing" }] }] });
+		if (pathname === "/x/work-state") return Response.json({ lists: [{ project: EVIL, list: EVIL, state: {}, items: [{ task: EVIL }] }, { project: "shop", list: "release", state: {}, items: [{ task: "tag it", status: "doing" }, { task: "pay", due: "2020-01-31" }] }] });
 		if (pathname === "/x/recap") return Response.json({ truncated: false, entries: [{ ...session, day: "2026-01-01", prompts: 1, files_changed: 2, files: ["a", "b"] }, { ...session, session_id: "s2", day: "2025-12-31", prompts: 2 }] });
 		if (pathname === "/x/files") return Response.json({ total: 140, truncated: true, files: [{ path: "src/a.ts", project: "shop", changes: 1, sessions: 2, last_ts: session.last_ts, event: "e:1" }, { path: EVIL, project: EVIL, changes: 3, sessions: 1, last_ts: session.last_ts, event: "e:2" }] });
 		if (pathname === "/x/file") return Response.json({ truncated: false, sessions: [{ ...session, calls: 4, changes: 2, event: "e:1" }, { ...session, calls: 1, changes: 0, event: "e:2" }] });
 		if (search.includes("id=diff")) {
 			const edit = (uuid: string, file_path: string, old_string: string, new_string: string) => { const text = JSON.stringify({ file_path, old_string, new_string }); return { ...event, uuid, kind: "tool", tool: "Edit", text, length: text.length }; };
 			return Response.json({ session: { ...session, cwd: "/w/shop" }, total: 2, offset: 0, next_offset: null, events: [edit("e:7", "/w/shop/src/a.ts", `same\n${EVIL}`, "same\nnew"), edit("e:8", "/w/shop/b.ts", "", "b")] });
+		}
+		if (search.includes("kind=tool") && search.includes("id=s1") && search.includes("limit=200")) {
+			const write = JSON.stringify({ file_path: "/w/shop/src/a.ts", content: `\n${EVIL}\nend\n` });
+			return Response.json({ session: { ...session, cwd: "/w/shop" }, total: 1, offset: 0, next_offset: null, events: [{ ...event, kind: "tool", tool: "Write", text: write, length: write.length }] });
 		}
 		if (search.includes("id=none")) return Response.json({ error: "session not found" }, { status: 404 });
 		if (search.includes("id=broken")) return new Response("oops", { status: 500 });
@@ -50,7 +54,7 @@ test("only the browser that opened the address gets in, and only once", async ()
 	expect((await read("/")).status).toBe(200);
 });
 test("stored text never becomes markup, and no page holds a script or the token", async () => {
-	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", `/file?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
+	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
 		const page = await read(path), text = await page.text();
 		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
 		expect(text).not.toContain("<script");
@@ -88,7 +92,7 @@ test("the lists of every project are on one page", async () => {
 	const text = await (await read("/lists")).text();
 	expect(asked.map((a) => a.path)).toEqual(["/x/work-state?project=*"]);
 	expect(text).toContain('<h2><a href="/?project=shop">shop</a></h2>');
-	expect(text).toContain("doing: tag it");
+	expect(text).toMatch(/todo: pay \(overdue since 2020-01-31\)[^]*doing: tag it/);
 });
 test("changed files lead to the sessions that changed them, and those to the change", async () => {
 	const all = await (await read("/files?project=shop&since=7d")).text();
@@ -135,4 +139,14 @@ test("the changes of a session are shown as a diff, all or of one file", async (
 	expect(await (await read("/session?id=s1")).text()).toContain('href="/changes?id=s1"');
 	expect((await (await read("/file?path=src/a.ts")).text()).match(/href="\/changes\?id=s1&#38;path=src%2Fa\.ts"/g)).toHaveLength(1);
 	expect((await read("/changes?id=none")).status).toBe(404);
+});
+test("a file leads to its text, put together from the changes", async () => {
+	expect(await (await read("/file?path=src/a.ts&project=shop")).text()).toContain('<a href="/text?path=src%2Fa.ts&#38;project=shop">The text of the file');
+	const found = await read("/text?path=src/a.ts&project=shop"), text = await found.text();
+	expect(found.status).toBe(200);
+	expect(asked.findLast((a) => a.path.startsWith("/x/file"))?.path).toBe("/x/file?path=src%2Fa.ts&changed=true&limit=100&project=shop");
+	expect(text).toMatch(/mac:\/w\/shop\/src\/a\.ts, as of 2026-01-01 10:00[^]*<pre>\n\n&#60;script&#62;[^<]*\nend\n<\/pre>/);
+	const none = await read("/text?path=src/b.ts");
+	expect(none.status).toBe(404);
+	expect(await none.text()).toContain("cannot be put together");
 });

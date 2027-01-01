@@ -3,7 +3,8 @@
  * Registered by `cli/main.ts install`.
  */
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
+import { pathInRepository } from "../cli/history";
 import { recover } from "../cli/recover";
 import { render, transcript, type Entry } from "../cli/transcript";
 import { why } from "../cli/why";
@@ -232,11 +233,14 @@ const queryOf = (args: Args) => new URLSearchParams(Object.entries(args)
 /** Only Claude Code names its account in a file that this can read. */
 const accountOf = async () => (clientName !== null && !/^claude/i.test(clientName) ? null : currentAccount());
 
+/** An AI gives the path from the root of the repository, in whatever folder this server runs, or the full one. */
+const fromRoot = (path: string) => (isAbsolute(path.trim()) ? pathInRepository(path.trim()) : path.trim().replace(/^(?:\.\/+)+/, ""));
+
 /** As `extra-memory why`, with texts that fit an answer. */
 async function wroteLine(config: ClientConfig, path: string, line: string, filter: { project?: string; cwd?: string }): Promise<unknown> {
 	if (!path.trim()) throw new Error("path is required");
 	if (!line.trim() || line.trim().includes("\n")) throw new Error("line must be the text of one line, such as: const TIMEOUT_MS = 10_000;");
-	const { data: { line: _, prompt, reply, ...found } } = await why(config, path, line, filter), short = (e: typeof prompt) => e && { ...e, text: clip(e.text, 2000) };
+	const { data: { line: _, prompt, reply, ...found } } = await why(config, path, line, filter, fromRoot(path)), short = (e: typeof prompt) => e && { ...e, text: clip(e.text, 2000) };
 	return { ...found, prompt: short(prompt), reply: short(reply), ...(found.change ? {} : { note: "No stored change added this line. It may be older than the memory, written by hand or by a shell command, or lie beyond the part of a long change that is stored." }) };
 }
 
@@ -245,7 +249,7 @@ const MAX_FILE = 50_000;
 /** As `extra-memory recover`. */
 async function fileText(config: ClientConfig, path: string, filter: { project?: string; cwd?: string; [name: string]: string | undefined }): Promise<unknown> {
 	if (!path.trim()) throw new Error("path is required");
-	const { data: { text, ...about }, notes } = await recover(config, path, filter);
+	const { data: { text, ...about }, notes } = await recover(config, path, filter, fromRoot(path));
 	const long = text.length > MAX_FILE;
 	return { ...about, complete: about.complete && !long, notes: [...notes, ...(long ? [`Only the first ${MAX_FILE} of ${text.length} characters are here. For all of it, run: extra-memory recover ${path} > <new file>`] : [])], text: clip(text, MAX_FILE) };
 }

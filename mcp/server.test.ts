@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { join } from "node:path";
 import { version } from "../package.json";
 import { handle, passDue } from "./server";
 
@@ -248,4 +249,21 @@ test("file with recover gives the text that the changes left", async () => {
 		expect(long).toMatchObject({ complete: false, notes: [expect.any(String), expect.stringContaining("first 50000 of 50010")] });
 		for (const args of [{ path: "" }, { path: "none.ts", project: "shop" }]) expect(await ask(args)).toMatchObject({ isError: true });
 	} finally { await memory.stop(true); }
+});
+
+test("file takes the path from the root of the repository, in whatever folder the server runs", async () => {
+	const asked: string[] = [], here = process.cwd();
+	const memory = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
+		const url = new URL(request.url);
+		if (url.pathname === "/x/file") asked.push(url.searchParams.get("path")!);
+		return Response.json({ sessions: [], results: [] });
+	} });
+	const ask = async (args: Record<string, unknown>) => (await handle({ url: `http://127.0.0.1:${memory.port}`, token: "t" }, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "file", arguments: { project: "shop", ...args } } }) as any).content[0].text;
+	try {
+		process.chdir(import.meta.dir);
+		await ask({ path: "./src/a.ts", recover: true });
+		await ask({ path: join(import.meta.dir, "server.ts"), recover: true });
+		expect(asked).toEqual(["src/a.ts", "mcp/server.ts"]);
+		expect(JSON.parse(await ask({ path: "src/a.ts", line: "a = 1;" }))).toMatchObject({ path: "src/a.ts", change: null });
+	} finally { process.chdir(here); await memory.stop(true); }
 });

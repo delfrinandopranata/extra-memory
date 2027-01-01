@@ -40,9 +40,9 @@ async function lineOf(given: string, text: string): Promise<{ path: string; numb
 	return { path, number, line };
 }
 
-export async function why(config: ClientConfig, given: string, text: string, filter: { project?: string; cwd?: string }) {
+export async function why(config: ClientConfig, given: string, text: string, filter: { project?: string; cwd?: string }, fromRoot?: string) {
 	const { path: typed, number, line } = await lineOf(given.trim(), text.trim());
-	const path = pathInRepository(typed), wanted = isFile(path), place = `${path}${number === null ? "" : `:${number}`}`;
+	const path = fromRoot ?? pathInRepository(typed), wanted = isFile(path), place = `${path}${number === null ? "" : `:${number}`}`;
 	const { results } = await api<{ results: { uuid: string }[] }>(config, "/x/search", { body: { query: line, exact: true, kind: "tool", limit: POOL, suggest: false, ...filter }, timeoutMs: TIMEOUT_MS });
 	const pages = await Promise.all(results.map((r) => api<Page>(config, `/x/session?${new URLSearchParams({ around: r.uuid, limit: "1" })}`, { timeoutMs: TIMEOUT_MS })));
 	const made: (Made & { session: Session })[] = pages.flatMap(({ session, events }) => events.flatMap((e) => madeBy(session, e)).filter((c) => wanted(c.path)).map((c) => ({ ...c, session })));

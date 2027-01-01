@@ -5,10 +5,13 @@
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { api, dayStart, type ClientConfig } from "../client/common";
+import { byDue, dueNote } from "../client/due";
 import { isFile, sessionChanges } from "./changes";
 import type { List } from "./lists";
 import { plain, warn } from "./print";
 import type { Entry } from "./recap";
+import { recover } from "./recover";
+import { InputError } from "./usage";
 
 interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
 interface Event { uuid: string; ts: string; kind: string; tool: string | null; text: string; length?: number }
@@ -81,7 +84,7 @@ ${since}
 <button type="submit">Search</button></form>`;
 }
 
-const openLists = (lists: List[]) => html`<ul>${lists.map((l) => html`<li><p>${l.list}</p>${l.items.map((i) => html`<p dir="auto">${String(i.status ?? "todo")}: ${short(String(i.task), 300)}</p>`)}</li>`)}</ul>`;
+const openLists = (lists: List[]) => html`<ul>${lists.map((l) => html`<li><p>${l.list}</p>${byDue(l.items).map((i) => html`<p dir="auto">${String(i.status ?? "todo")}: ${short(String(i.task), 300)}${dueNote(i)}</p>`)}</li>`)}</ul>`;
 
 async function home(get: Get, q: URLSearchParams): Promise<Response> {
 	const words = q.get("q")?.trim(), project = q.get("project") || undefined, kind = q.get("kind") || undefined;
@@ -142,9 +145,21 @@ async function files(get: Get, q: URLSearchParams): Promise<Response> {
 async function file(get: Get, q: URLSearchParams): Promise<Response> {
 	const path = q.get("path") ?? "", project = q.get("project") || undefined;
 	const data = await get<{ truncated: boolean; sessions: Found[] }>(link("/x/file", { path, project, limit: 100 }));
-	return page(label(path, "File"), [html`<p class="soft">${project ? `Project ${project}` : "Every project"}</p><h2>${data.sessions.length === 0 ? "No session changed or named it" : data.sessions.length === 100 ? "The latest 100 sessions" : count(data.sessions.length, "session")}</h2>
+	return page(label(path, "File"), [html`<p class="soft">${project ? `Project ${project}` : "Every project"}</p>${data.sessions.some((s) => s.changes > 0) && html`<p><a href="${link("/text", { path, project })}">The text of the file, as the AI tools left it</a></p>`}<h2>${data.sessions.length === 0 ? "No session changed or named it" : data.sessions.length === 100 ? "The latest 100 sessions" : count(data.sessions.length, "session")}</h2>
 <ul>${data.sessions.map((s) => html`<li><p dir="auto"><a href="${link("/session", { around: s.event })}#hit">${label(s.first_prompt, s.session_id)}</a></p><p class="soft">${s.changes > 0 ? `Changed it ${count(s.changes, "time")}` : `Named it in ${count(s.calls, "call")}`}, ${when(s.last_ts)}, ${place(s)}</p>${s.changes > 0 && html`<p><a href="${link("/changes", { id: s.session_id, path })}">What changed on ${when(s.last_ts)}</a></p>`}</li>`)}</ul>`,
 		data.truncated && html`<p>Only the newest 2,000 calls that name this file were counted.</p>`]);
+}
+
+/** The text of one file, put together from its stored changes. */
+async function text(config: ClientConfig, q: URLSearchParams): Promise<Response> {
+	const path = q.get("path") ?? "", project = q.get("project") || undefined, back = html`<p><a href="${link("/file", { path, project })}">Back to its history</a></p>`;
+	try {
+		const { data, notes } = await recover(config, path, { project }, path);
+		return page(`Text of ${label(path, "a file")}`, [back, notes.map((n) => html`<p class="soft">${n}</p>`), html`<pre>\n${data.text}</pre>`]);
+	} catch (error) {
+		if (error instanceof InputError) return page(`No text of ${label(path, "a file")}`, [back, html`<p>${error.message.split("\n")[0]}</p>`], 404);
+		throw error;
+	}
 }
 
 const CHANGES = 100;
@@ -202,6 +217,7 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 			if (url.pathname === "/lists") return await lists(get);
 			if (url.pathname === "/files") return await files(get, url.searchParams);
 			if (url.pathname === "/file") return await file(get, url.searchParams);
+			if (url.pathname === "/text") return await text(config, url.searchParams);
 			return page("Not found", "There is no such page.", 404);
 		} catch (error) {
 			const answer = String((error as Error).message).match(/^\/\S* (400|404): (?:.*"error":"(.*?)")?/);
