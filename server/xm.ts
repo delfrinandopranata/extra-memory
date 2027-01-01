@@ -327,7 +327,7 @@ const MAX_QUERY = 2000;
  * it reads in steps and stops as soon as there are enough matches.
  */
 async function searchUnspaced(sql: Db, query: string, groups: { web: string; has: string[]; not: string[] }[], f: { limit: number; session: string | null; project: string | null; machine: string | null;
-	client: string | null; kind: string | null; tool: string | null; since: string | null; until: string | null; relevance: boolean }) {
+	client: string | null; kind: string | null; tool: string | null; tag: string | null; since: string | null; until: string | null; relevance: boolean }) {
 	const wants = JSON.stringify(groups);
 	const words = JSON.stringify([...new Set(groups.flatMap((g) => g.has))]);
 	// Most texts hold none of the words. One plain comparison leaves those out, far faster than the exact check below. These scripts have no upper case.
@@ -345,6 +345,7 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 		  AND (${f.client}::text IS NULL OR lower(client) = lower(${f.client}))
 		  AND (${f.kind}::text IS NULL OR kind = ${f.kind})
 		  AND (${f.tool}::text IS NULL OR lower(tool) = lower(${f.tool}))
+		  AND (${f.tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${f.tag}))
 		  AND EXISTS (SELECT 1 FROM jsonb_to_recordset(${wants}::text::jsonb) AS g(web text, has jsonb, "not" jsonb)
 			WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.has) w WHERE strpos(lower(e.text), w) = 0)
 			  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g."not") w WHERE strpos(lower(e.text), w) > 0)
@@ -357,7 +358,7 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 	return rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) }));
 }
 
-interface Filter { limit: number; session: string | null; project: string | null; machine: string | null; client: string | null; kind: string | null; tool: string | null; since: string | null; until: string | null }
+interface Filter { limit: number; session: string | null; project: string | null; machine: string | null; client: string | null; kind: string | null; tool: string | null; tag: string | null; since: string | null; until: string | null }
 
 /** Finds a text as it stands, with its punctuation and capitals, which the index does not hold. The input of a tool is JSON, so there the text is also looked for as JSON writes it. */
 async function searchExact(sql: Db, wanted: string, f: Filter) {
@@ -374,6 +375,7 @@ async function searchExact(sql: Db, wanted: string, f: Filter) {
 		  AND (${f.client}::text IS NULL OR lower(client) = lower(${f.client}))
 		  AND (${f.kind}::text IS NULL OR kind = ${f.kind})
 		  AND (${f.tool}::text IS NULL OR lower(tool) = lower(${f.tool}))
+		  AND (${f.tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${f.tag}))
 		ORDER BY ts DESC LIMIT ${f.limit}`;
 	const newest = await match(5000);
 	const rows = newest.length === f.limit ? newest : await match(null);
@@ -395,8 +397,8 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const session: string | null = found?.session_id ?? null;
 	const project = session === null ? await projectParam(sql, body.project, body.cwd) : null;
 	const machine = optional(body.machine, "machine"), client = optional(body.client, "client");
-	const kind = kindOf(body.kind), tool = optional(body.tool, "tool");
-	const about = { project, session, ...(tool === null ? {} : { tool }) };
+	const kind = kindOf(body.kind), tool = optional(body.tool, "tool"), tag = oneTag(body.tag);
+	const about = { project, session, ...(tool === null ? {} : { tool }), ...(tag === null ? {} : { tag }) };
 	const since = parseTime(body.since, "since");
 	const until = parseTime(body.until, "until");
 	const sort = optional(body.sort, "sort") ?? "recent";
@@ -404,18 +406,18 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	if (body.exact !== undefined && typeof body.exact !== "boolean") throw new BadRequest("exact must be true or false");
 	if (body.exact === true) {
 		if (sort === "relevance") throw new BadRequest("an exact search is always newest first");
-		return json(200, { ...about, exact: true, results: await searchExact(sql, query, { limit, session, project, machine, client, kind, tool, since, until }) });
+		return json(200, { ...about, exact: true, results: await searchExact(sql, query, { limit, session, project, machine, client, kind, tool, tag, since, until }) });
 	}
 	const web = toWebQuery(query);
 	const unspaced = unspacedQuery(query);
-	if (unspaced) return json(200, { ...about, results: await searchUnspaced(sql, query, unspaced, { limit, session, project, machine, client, kind, tool, since, until, relevance: sort === "relevance" }) });
+	if (unspaced) return json(200, { ...about, results: await searchUnspaced(sql, query, unspaced, { limit, session, project, machine, client, kind, tool, tag, since, until, relevance: sort === "relevance" }) });
 	const [{ terms }] = await sql`SELECT regexp_replace(websearch_to_tsquery('simple', ${web})::text, ${STAR_END}, ${BEGINS}, 'g') AS terms`;
 	const relevance = sort === "relevance";
 	const wanted = relevance ? RANK_POOL : limit;
 	// A common word is in most events, so the newest ones hold enough matches. For a rare word they do not, and the
 	// full-text index finds its few matches fast. Asking that index for a common word would read most of the table.
 	const newest = await sql`SELECT uuid FROM (
-			SELECT uuid, ts, fts, machine, client, kind, tool FROM xm.events
+			SELECT uuid, session_id, ts, fts, machine, client, kind, tool FROM xm.events
 			WHERE (${session}::text IS NULL OR session_id = ${session})
 			  AND (${project}::text IS NULL OR project = ${project})
 			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
@@ -426,6 +428,7 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
 		  AND (${kind}::text IS NULL OR kind = ${kind})
 		  AND (${tool}::text IS NULL OR lower(tool) = lower(${tool}))
+		  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
 		ORDER BY ts DESC LIMIT ${wanted}`;
 	// "+ interval '0'" keeps the planner from walking through all events by time, which is slow when nothing matches.
 	const pool = newest.length === wanted ? newest : await sql`SELECT uuid FROM xm.events
@@ -436,6 +439,7 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
 		  AND (${kind}::text IS NULL OR kind = ${kind})
 		  AND (${tool}::text IS NULL OR lower(tool) = lower(${tool}))
+		  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
 		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 		  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 		ORDER BY ts + interval '0' DESC LIMIT ${wanted}`;
@@ -885,7 +889,7 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
 	const limit = clampLimit(url.searchParams.get("limit"), 20, 100), offset = Number(param("offset") ?? 0);
 	if (!Number.isSafeInteger(offset) || offset < 0) throw new BadRequest("offset must be a whole number, 0 or more");
-	const tag = param("tag")?.replace(/^#/, "").toLowerCase() ?? null;
+	const tag = oneTag(param("tag"));
 	const ended = param("unfinished") ?? "false";
 	if (ended !== "true" && ended !== "false") throw new BadRequest("unfinished must be true or false");
 	const unfinished = ended === "true";
@@ -966,14 +970,15 @@ const PAUSE_MINUTES = 15;
 /** How long was worked per day and project: the time between events that follow each other, without the pauses. Sessions at the same time count once. */
 async function hours(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
-	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client"), tag = oneTag(param("tag"));
 	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until");
 	const zone = timeZone(param("timezone")) ?? "UTC";
 	const rows = await sql`WITH e AS MATERIALIZED (SELECT session_id, project, kind, ts, (ts AT TIME ZONE ${zone})::date AS day FROM xm.events
 			WHERE ts >= ${since}::timestamptz AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 			  AND client IS DISTINCT FROM 'note' AND coalesce(tool, '') NOT IN (SELECT jsonb_array_elements_text(${ABOUT}::text::jsonb))
 			  AND (${project}::text IS NULL OR project = ${project}) AND (${machine}::text IS NULL OR machine = ${machine})
-			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))),
+			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+			  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))),
 		gaps AS (SELECT *, ts - lag(ts) OVER (PARTITION BY project ORDER BY ts) AS own, ts - lag(ts) OVER (ORDER BY ts) AS any_project FROM e)
 		SELECT to_char(day, 'YYYY-MM-DD') AS day, project, count(DISTINCT session_id)::int AS sessions, (count(*) FILTER (WHERE kind = 'prompt'))::int AS prompts,
 			coalesce(round(extract(epoch FROM sum(own) FILTER (WHERE own <= ${PAUSE_MINUTES}::int * interval '1 minute'))), 0)::int AS seconds,
@@ -984,7 +989,7 @@ async function hours(sql: Db, url: URL): Promise<Response> {
 		days.set(r.day, (days.get(r.day) ?? 0) + r.together);
 		projects.set(r.project, (projects.get(r.project) ?? 0) + r.seconds);
 	}
-	return json(200, { since, until, timezone: zone, pause_minutes: PAUSE_MINUTES, seconds: [...days.values()].reduce((a, b) => a + b, 0),
+	return json(200, { ...(tag === null ? {} : { tag }), since, until, timezone: zone, pause_minutes: PAUSE_MINUTES, seconds: [...days.values()].reduce((a, b) => a + b, 0),
 		days: [...days].map(([day, seconds]) => ({ day, seconds })), projects: [...projects].map(([name, seconds]) => ({ project: name, seconds })).sort((a, b) => b.seconds - a.seconds),
 		entries: rows.map(({ together: _, ...r }: Record<string, unknown>) => r) });
 }
@@ -992,7 +997,7 @@ async function hours(sql: Db, url: URL): Promise<Response> {
 /** What was done on each day: one row per day and session, with the first prompt and the last reply of that day. */
 async function recap(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
-	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client"), tag = oneTag(param("tag"));
 	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until");
 	const zone = timeZone(param("timezone")) ?? "UTC";
 	// The sessions narrow it down first: events have no index on time alone.
@@ -1006,6 +1011,7 @@ async function recap(sql: Db, url: URL): Promise<Response> {
 		  AND (${project}::text IS NULL OR e.project = ${project})
 		  AND (${machine}::text IS NULL OR s.machine = ${machine})
 		  AND (${client}::text IS NULL OR lower(s.client) = lower(${client}))
+		  AND (${tag}::text IS NULL OR e.session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
 		GROUP BY 1, 2, 3, 4, 5 HAVING count(*) FILTER (WHERE e.kind = 'prompt') > 0
 		ORDER BY 1 DESC, 2, 6, 3 LIMIT ${RECAP_LIMIT + 1}`;
 	const entries: { day: string; project: string; session_id: string }[] = rows.slice(0, RECAP_LIMIT);
@@ -1022,7 +1028,7 @@ async function recap(sql: Db, url: URL): Promise<Response> {
 		for (const path of editedPaths(edit.text)) paths.add(pathInProject(path, edit.cwd, edit.project));
 		changed.set(key, paths);
 	}
-	return json(200, { since, until, timezone: zone, truncated: rows.length > RECAP_LIMIT, files_truncated: edits.length === CHANGE_POOL, entries: entries.map((e) => {
+	return json(200, { ...(tag === null ? {} : { tag }), since, until, timezone: zone, truncated: rows.length > RECAP_LIMIT, files_truncated: edits.length === CHANGE_POOL, entries: entries.map((e) => {
 		const paths = [...changed.get(keyOf(e)) ?? []];
 		return { ...e, files_changed: paths.length, files: paths.slice(0, RECAP_FILES) };
 	}) });
@@ -1248,6 +1254,9 @@ function tagsOf(value: unknown, name: string): string[] {
 		return tag;
 	}))];
 }
+
+/** The tag that a list is asked for, or null. */
+const oneTag = (value: unknown) => { const given = optional(value, "tag"); return given === null ? null : tagsOf([given], "tag")[0]!; };
 
 /** Gives a session tags or takes some off. `remove: true` takes off every one. */
 async function tagSession(sql: Db, body: Record<string, unknown>): Promise<Response> {

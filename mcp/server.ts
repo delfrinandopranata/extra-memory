@@ -28,7 +28,7 @@ const TOOLS = [
 		description: "Full-text search over past AI sessions on every machine and in every AI tool (prompts, replies, tool calls). Newest first unless sort is relevance. Any part of a file path matches. Without results, `try` is a wider query that has some. A hit shows at most 400 characters: open it with `session`, passing its uuid as `around`.",
 		inputSchema: { type: "object", required: ["query"], properties: {
 			query: { ...str, description: "Words or a phrase; supports \"quotes\", OR, -exclude, and begin* for every word that begins so" },
-			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
+			tag: { ...str, description: "only sessions that the user gave this tag" }, project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			session: { ...str, description: "Only this session: its session_id, or its first characters. Not together with project" },
 			only: { ...ONLY, description: "Only prompts, replies or tool calls" },
 			tool: { ...str, description: "Only calls of this tool, by its name, such as Bash or WebFetch" },
@@ -195,11 +195,12 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 	const args = { ...given, kind: given.only ?? given.kind, since: dayStart(given.since), until: dayStart(given.until) } as Args;
 	switch (name) {
 		case "search": {
-			const { query, session, kind, tool, limit, machine, client, since, until, sort, exact } = args;
-			const found = await api<{ session?: string | null; exact?: boolean; tool?: string }>(config, "/x/search", { body: { query, session, ...(session ? { project: args.project } : projectFilter(args)), kind, tool, limit, machine, client, since, until, sort, exact } });
+			const { query, session, kind, tool, tag, limit, machine, client, since, until, sort, exact } = args;
+			const found = await api<{ session?: string | null; exact?: boolean; tool?: string; tag?: string }>(config, "/x/search", { body: { query, session, ...(session ? { project: args.project } : projectFilter(args)), kind, tool, tag, limit, machine, client, since, until, sort, exact } });
 			// A memory from before 2.40.0 passes over the session, and searches every project.
 			if (session && !found.session) throw new Error("The memory is too old to search one session. On the host, run: extra-memory update");
 			if (exact === true && !found.exact) throw new Error("The memory is too old for an exact search. On the host, run: extra-memory update");
+			if (tag && !found.tag) throw new Error("The memory is too old to search by tag. On the host, run: extra-memory update");
 			if (tool && !found.tool) throw new Error("The memory is too old to search the calls of one tool. On the host, run: extra-memory update");
 			return found;
 		}

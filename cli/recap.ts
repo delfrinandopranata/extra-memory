@@ -1,5 +1,6 @@
 /** What was done on each day, as Markdown. Put together from stored text, without AI. */
 import { api, type ClientConfig } from "../client/common";
+import { OldMemoryError } from "./usage";
 
 export interface Entry {
 	day: string; project: string; session_id: string; machine: string; client: string | null;
@@ -37,13 +38,14 @@ export function render(entries: Entry[], timeZone: string): string {
 	return out.join("\n").trimEnd();
 }
 
-export async function recap(config: ClientConfig, { since, ...filter }: Record<"project" | "machine" | "client" | "since" | "until", string | undefined>) {
+export async function recap(config: ClientConfig, { since, ...filter }: Record<"project" | "machine" | "client" | "since" | "until", string | undefined> & { tag?: string }) {
 	const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const start = new Date();
 	start.setHours(0, 0, 0, 0);
 	start.setDate(start.getDate() - 6);
 	const query = new URLSearchParams(Object.entries({ ...filter, since: since ?? start.toISOString(), timezone }).filter((e): e is [string, string] => e[1] !== undefined));
-	const data = await api<{ entries: Entry[]; truncated: boolean; files_truncated?: boolean }>(config, `/x/recap?${query}`, { timeoutMs: 60_000 });
+	const data = await api<{ tag?: string; entries: Entry[]; truncated: boolean; files_truncated?: boolean }>(config, `/x/recap?${query}`, { timeoutMs: 60_000 });
+	if (filter.tag?.trim() && !data.tag) throw new OldMemoryError();
 	const text = data.entries.length === 0 ? "No sessions match." : `# Recap\n\n${render(data.entries, timezone)}`;
 	const less = "Use --since, --until or --project to see less at once.";
 	if (data.truncated) return { data, text: `${text}\n\nThere is more. ${less}` };

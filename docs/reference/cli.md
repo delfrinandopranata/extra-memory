@@ -46,6 +46,7 @@ reads the texts themselves, so it is slower in a large memory.
 | `-p`, `--project <name>` | Search this project, or every project with `'*'` |
 | `--session <id>` | Only this session, in any project. The first characters of its id are enough, from 4 on |
 | `--kind <kind>` | Only `prompt`, `reply` or `tool` |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
 | `--since <time>`, `--until <time>` | `today` or `yesterday`, from midnight on this machine, a time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
@@ -312,6 +313,7 @@ It is put together without AI. At most 1,000 sessions are shown.
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project. Default: every project |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | `today`, `yesterday`, a time ago (`1d`, `2w`) or a UTC date. Default: today and the 6 days before |
@@ -343,6 +345,7 @@ without an AI tool is not in it, and a single command of more than 15 minutes co
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
@@ -386,7 +389,8 @@ in [`browse`](#browse) and for a new AI session too. The first characters of the
 ## tag
 
 `extra-memory tag <id> release billing` gives a session the tags `release` and `billing`, and `extra-memory sessions --tag release --project '*'`
-lists every session with one, in any project and from any machine. `extra-memory tag` lists all tags with the number of sessions. The first
+lists every session with one, in any project and from any machine. `extra-memory tag` lists all tags with the number of sessions.
+[`search`](#search), [`recap`](#recap) and [`hours`](#hours) take `--tag` too, for example to count the hours for one client over several projects. The first
 characters of the id are enough.
 
 A tag is one word of at most 50 letters, digits, `-`, `_`, `.` or `/`. Capitals make no difference. Exports and backups keep the tags.
