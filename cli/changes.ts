@@ -1,0 +1,115 @@
+/** `extra-memory changes`: what a session changed in the files, as a diff, read from the input of its edit tools. */
+import type { ClientConfig } from "../client/common";
+import { EDIT_TOOLS, pathInProject } from "../server/file";
+import { type Entry, transcript } from "./transcript";
+
+export interface Change { path: string; lines: string[] }
+type Input = Record<string, unknown>;
+
+/** The clients cut the input of a tool and end it with this. */
+const CUT = /…$/;
+const CONTEXT = 3, MAX_CELLS = 4_000_000;
+
+/** JSON that stops anywhere, read as far as it goes. */
+export function readPartial(text: string): unknown {
+	const close: string[] = [];
+	let inString = false, end = text.length;
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (inString) {
+			if (c === "\\") { if (i + (text[i + 1] === "u" ? 5 : 1) >= text.length) { end = i; break; } i++; } else if (c === '"') inString = false;
+		} else if (c === '"') inString = true;
+		else if (c === "{" || c === "[") close.push(c === "{" ? "}" : "]");
+		else if (c === "}" || c === "]") close.pop();
+	}
+	const start = text.slice(0, end) + (inString ? '"' : ""), rest = close.reverse().join("");
+	// What stands at the end can be a key without a value, or half a word such as tru.
+	for (const body of [start, start.replace(/,?\s*(?:"(?:[^"\\]|\\.)*"\s*:?)?\s*[\w.+-]*$/, "")]) {
+		try { return JSON.parse(body + rest); } catch { /* the next one */ }
+	}
+	return null;
+}
+
+const split = (text: string) => { const lines = text.replace(/\r\n/g, "\n").split("\n"); if (lines.at(-1) === "") lines.pop(); return lines; };
+
+/** The lines of both texts: "-" only in the old one, "+" only in the new one, " " in both, of which only those near a change stay. */
+export function diffLines(before: string, after: string): string[] {
+	const a = split(before), b = split(after);
+	let top = 0, bottom = 0;
+	while (top < a.length && top < b.length && a[top] === b[top]) top++;
+	while (bottom < a.length - top && bottom < b.length - top && a[a.length - 1 - bottom] === b[b.length - 1 - bottom]) bottom++;
+	const x = a.slice(top, a.length - bottom), y = b.slice(top, b.length - bottom), middle: string[] = [];
+	if (x.length * y.length > MAX_CELLS) middle.push(...x.map((l) => `-${l}`), ...y.map((l) => `+${l}`));
+	else {
+		// The longest common subsequence: same[i][j] is its length for the lines from i and from j on.
+		const same = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
+		for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) same[i]![j] = x[i] === y[j] ? same[i + 1]![j + 1]! + 1 : Math.max(same[i + 1]![j]!, same[i]![j + 1]!);
+		for (let i = 0, j = 0; i < x.length || j < y.length;) {
+			if (i < x.length && j < y.length && x[i] === y[j]) { middle.push(` ${x[i]}`); i++; j++; }
+			else if (i < x.length && (j === y.length || same[i + 1]![j]! >= same[i]![j + 1]!)) middle.push(`-${x[i++]}`);
+			else middle.push(`+${y[j++]}`);
+		}
+	}
+	const all = [...a.slice(0, top).map((l) => ` ${l}`), ...middle, ...a.slice(a.length - bottom).map((l) => ` ${l}`)];
+	const near = all.map((_, i) => all.slice(Math.max(0, i - CONTEXT), i + CONTEXT + 1).some((l) => l[0] !== " "));
+	return all.flatMap((line, i) => (near[i] ? [line] : near[i - 1] && near.indexOf(true, i) > 0 ? ["@@"] : []));
+}
+
+/** A patch of Codex CLI (`*** Update File:`) or Oh My Pi (`@@:open`), one change per file. */
+function patchChanges(patch: string): Change[] {
+	const changes: Change[] = [];
+	let sign = "";
+	for (const line of split(patch)) {
+		const header = line.match(/^(?:\*\*\* (?:Add|Update|Delete) File:|@@:open) (.+)$/);
+		if (header) { changes.push({ path: header[1]!.trim(), lines: line.startsWith("*** Delete") ? ["(the file was deleted)"] : [] }); sign = ""; continue; }
+		const to = changes.at(-1);
+		if (!to) continue;
+		const moved = line.match(/^\*\*\* Move to: (.+)$/);
+		if (moved) to.lines.push(`(moved to ${moved[1]!.trim()})`);
+		else if (/^@@:/.test(line)) sign = /^@@:find/.test(line) ? "-" : /^@@:rep/.test(line) ? "+" : "";
+		else if (!/^\*\*\* /.test(line)) to.lines.push(sign + line);
+	}
+	return changes;
+}
+
+const textOf = (input: Input, ...names: string[]): string | undefined => {
+	for (const name of names) {
+		const value = input[name];
+		if (typeof value === "string") return value;
+		if (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string")) return value.join("\n");
+	}
+};
+
+/** What the input of an edit tool does to files. The AI tools give the same things different names. */
+export function changesOf(tool: string, text: string): Change[] {
+	const whole = text.trim(), input = (/^[[{"]/.test(whole) ? readPartial(whole.replace(CUT, "")) : whole) as unknown;
+	if (typeof input === "string") return patchChanges(input);
+	if (typeof input !== "object" || input === null) return [];
+	const given = input as Input, path = textOf(given, "file_path", "filePath", "path", "notebook_path", "notebookPath", "target_file", "filename");
+	const patch = textOf(given, "patch", "input", "patchText", "patch_text", "diff");
+	if (path === undefined) return patch === undefined ? [] : patchChanges(patch);
+	if (/^(?:view|undo_edit)$/.test(String(given.command))) return [];
+	if (tool.toLowerCase() === "delete_file") return [{ path, lines: ["(the file was deleted)"] }];
+	const lines = [given, ...(Array.isArray(given.edits) ? given.edits as Input[] : [])].flatMap((edit, n) => {
+		if (typeof edit !== "object" || edit === null) return [];
+		const before = textOf(edit, "old_string", "oldString", "old_str", "oldText", "old_text"), after = textOf(edit, "new_string", "newString", "new_str", "newText", "new_text", "content", "contents", "file_text", "code_edit", "new_source", "insert_text");
+		return before === undefined && after === undefined ? [] : [...(n > 1 ? ["@@"] : []), ...diffLines(before ?? "", after ?? "")];
+	});
+	return [{ path, lines: lines.length > 0 || patch === undefined ? lines : split(patch) }];
+}
+
+const minute = (ts: string) => ts.slice(0, 16).replace("T", " ");
+
+export async function sessionChanges(config: ClientConfig, id: string, words: string[]) {
+	const { session, events } = (await transcript(config, id, "tool")).data as { session: Record<string, any>; events: (Entry & { uuid: string })[] };
+	const wanted = words.map((w) => w.toLowerCase());
+	const changes = events.filter((e) => EDIT_TOOLS.includes(String(e.tool).toLowerCase())).flatMap((e) => changesOf(e.tool!, e.text)
+		.map((c) => ({ ts: e.ts, event: e.uuid, tool: e.tool, path: pathInProject(c.path, session.cwd, session.project), cut: CUT.test(e.text), diff: c.lines.join("\n") })))
+		.filter((c) => wanted.every((w) => c.path.toLowerCase().includes(w)));
+	const data = { session_id: session.session_id as string, project: session.project as string, changes };
+	if (changes.length === 0) return { data, text: `Session ${session.session_id} changed no file${words.length > 0 ? ` with "${words.join(" ")}" in its path` : " with an edit tool"}.` };
+	const files = new Set(changes.map((c) => c.path)).size, cut = changes.filter((c) => c.cut).length;
+	return { data, text: [`Session ${session.session_id}, project ${session.project}: ${changes.length} ${changes.length === 1 ? "change" : "changes"} in ${files} ${files === 1 ? "file" : "files"}`,
+		...changes.flatMap((c) => ["", `${minute(c.ts)}  ${c.path}`, ...(c.diff ? [c.diff] : []), ...(c.cut ? ["(the rest was not stored)"] : [])]),
+		...(cut > 0 ? ["", `The memory stores the first 1,500 characters of each tool call: ${cut} of these changes ${cut === 1 ? "is" : "are"} longer.`] : [])].join("\n") };
+}
