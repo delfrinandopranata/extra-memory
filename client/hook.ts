@@ -9,6 +9,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { byDue, dueNote } from "./due";
 import { clineManifest, clineSession, clineSessionFiles } from "./cline";
 import { isFromChannel } from "./codebuddy";
 import { aiderFileOf } from "./aider";
@@ -102,7 +103,7 @@ export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 	for (const [i, l] of ctx.work_state.entries()) {
 		const state = Object.entries(l.state).map(([k, v]) => `${k}=${oneLine(String(v), 80)}`).join(", ");
 		const block = [`- ${l.list}${state ? `: ${oneLine(state, 240)}` : ""}`,
-			...l.items.slice(0, MAX_ITEMS).map((item) => `  - [${item.status ?? "todo"}] ${oneLine(String(item.task), 140)}`)];
+			...byDue(l.items).slice(0, MAX_ITEMS).map((item) => `  - [${item.status ?? "todo"}] ${oneLine(String(item.task), 140)}${dueNote(item)}`)];
 		if (l.items.length > MAX_ITEMS) block.push(`  - … ${l.items.length - MAX_ITEMS} more`);
 		const blockSize = block.join("\n").length + 1;
 		if (size + blockSize > max) { lists.push(`- … ${ctx.work_state.length - i} more lists (work_state_read)`); break; }

@@ -22,7 +22,7 @@ The server speaks MCP 2026-07-28, in which every request names its version, and 
 | `context` | `project`, `limit` | Pinned sessions, recent sessions with the files they changed, and open lists |
 | `remember` | `text`, `request`, `project` | Stores a note as a session of its own, labelled with the AI tool. For tools without hooks |
 | `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
-| `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open |
+| `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open. An item can have a day in `due`, such as `2027-01-31` |
 
 In `search`, `sessions`, `file`, `files`, `commands`, `recap`, `stats` and `work_state_read`, `project: "*"` means every project.
 

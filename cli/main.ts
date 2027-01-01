@@ -34,7 +34,8 @@ import { CLIENTS, install } from "./install";
 import { resume, resumeCommand, resumeIn } from "./resume";
 import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
-import { changeList, ListError, type List } from "./lists";
+import { changeList, dueDay, ListError, type List } from "./lists";
+import { byDue, dueNote, dueOf } from "../client/due";
 import { editNote, note, notes } from "./note";
 import { printResult, warn } from "./print";
 import { endOf, pin } from "./pin";
@@ -60,6 +61,7 @@ const OPTIONS = {
 	kind: { type: "string" },
 	session: { type: "string" },
 	list: { type: "string" },
+	due: { type: "string" },
 	all: { type: "boolean", short: "a" },
 	machine: { type: "string" },
 	client: { type: "string" },
@@ -160,7 +162,7 @@ function limitOf(values: Values, fallback: number, max: number): number {
 function renderLists(lists: List[]): string[] {
 	return lists.flatMap((l) => {
 		const state = Object.entries(l.state).map(([k, v]) => `${k}=${oneLine(String(v), 80)}`).join(", ");
-		return [`${l.project === undefined ? "" : `${l.project}: `}${l.list}${state ? ` (${state})` : ""}`, ...l.items.map((i) => `  [${i.status ?? "todo"}] ${oneLine(String(i.task), 160)}`)];
+		return [`${l.project === undefined ? "" : `${l.project}: `}${l.list}${state ? ` (${state})` : ""}`, ...byDue(l.items).map((i) => `  [${i.status ?? "todo"}] ${oneLine(String(i.task), 160)}${dueNote(i)}`)];
 	});
 }
 
@@ -577,19 +579,24 @@ export const COMMANDS: Record<string, Command> = {
 	lists: {
 		summary: "Show to-do lists, and change their items",
 		usage: "lists [add|start|done|drop <list> <task>]",
-		examples: ["lists", "lists --list release --all", "lists --project '*'", "lists add release Test on a Mac", "lists done release mac   (words that only one item contains)"],
-		flags: { project: `${PROJECT_HELP}; '*' shows the lists of every project`, list: "Only this list", all: "Include finished lists and items" },
+		examples: ["lists", "lists --list release --all", "lists --project '*'", "lists add release Test on a Mac --due 2027-01-31", "lists --due 7d --project '*'   (what is due in the next 7 days, or overdue)", "lists done release mac   (words that only one item contains)"],
+		flags: { project: `${PROJECT_HELP}; '*' shows the lists of every project`, list: "Only this list", all: "Include finished lists and items", due: "With add or start: the day by which the item is due (today, tomorrow, 3d, 2w or 2027-01-31), or none. Otherwise: only open items due by that day" },
 		args: [0, Infinity],
 		async run(config, args, values) {
 			if (args.length > 0) {
 				if (values.list !== undefined || values.all) throw new UsageError("--list and --all only choose what is shown. Name the list after the action: lists done <list> <task>");
-				const { data, change } = await changeList(config, projectIn(values), args);
+				const { data, change } = await changeList(config, projectIn(values), args, values.due);
 				return { data, text: [change, ...(data.lists.length === 0 ? [`Nothing is open in this list of project ${data.project} any more.`] : renderLists(data.lists))].join("\n") };
 			}
-			const query = new URLSearchParams(projectIn(values));
+			if (values.due !== undefined && values.all) throw new UsageError("--due shows only open items, so --all does not apply");
+			const by = values.due === undefined ? undefined : dueDay(values.due), query = new URLSearchParams(projectIn(values));
 			if (values.list) query.set("list", values.list);
 			if (values.all) query.set("include_closed", "true");
 			const data = await api<{ project: string | null; lists: List[] }>(config, `/x/work-state?${query}`, { timeoutMs: TIMEOUT_MS });
+			if (by !== undefined) {
+				const lists = data.lists.map((l) => ({ ...l, items: l.items.filter((i) => (dueOf(i) ?? "9999") <= by) })).filter((l) => l.items.length > 0);
+				return { data: { ...data, due: by, lists }, text: lists.length === 0 ? `Nothing is due by ${by} in ${data.project === null ? "any project" : `project ${data.project}`}.` : renderLists(lists).join("\n") };
+			}
 			return { data, text: data.lists.length === 0 ? `No ${values.all ? "" : "open "}lists in ${data.project === null ? "any project" : `project ${data.project}`}.` : renderLists(data.lists).join("\n") };
 		},
 	},
