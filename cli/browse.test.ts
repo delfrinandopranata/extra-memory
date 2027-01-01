@@ -22,6 +22,7 @@ beforeAll(() => {
 		if (pathname === "/x/recap") return Response.json({ truncated: false, entries: [{ ...session, day: "2026-01-01", prompts: 1, files_changed: 2, files: ["a", "b"] }, { ...session, session_id: "s2", day: "2025-12-31", prompts: 2 }] });
 		if (pathname === "/x/files") return Response.json({ total: 140, truncated: true, files: [{ path: "src/a.ts", project: "shop", changes: 1, sessions: 2, last_ts: session.last_ts, event: "e:1" }, { path: EVIL, project: EVIL, changes: 3, sessions: 1, last_ts: session.last_ts, event: "e:2" }] });
 		if (pathname === "/x/commands") return Response.json(search.includes("query=none") ? { total: 0, truncated: false, commands: [] } : { total: 140, truncated: true, commands: [{ command: `cat <<E\n${EVIL}\nE`, project: EVIL, runs: 3, sessions: 1, last_ts: session.last_ts, machine: "mac", session_id: "s1", event: "e:2" }] });
+		if (pathname === "/x/related") return Response.json(search.includes("id=s2") ? { session: "s2", project: "shop", files_changed: 0, total: 0, truncated: false, sessions: [] } : { session: "s1", project: EVIL, files_changed: 3, total: 1, truncated: true, sessions: [{ ...session, session_id: "s3", files_shared: 3, files: ["src/a.ts", EVIL] }] });
 		if (pathname === "/x/file") return Response.json({ truncated: false, sessions: [{ ...session, calls: 4, changes: 2, event: "e:1" }, { ...session, calls: 1, changes: 0, event: "e:2" }] });
 		if (search.includes("id=diff")) {
 			const edit = (uuid: string, file_path: string, old_string: string, new_string: string) => { const text = JSON.stringify({ file_path, old_string, new_string }); return { ...event, uuid, kind: "tool", tool: "Edit", text, length: text.length }; };
@@ -55,7 +56,7 @@ test("only the browser that opened the address gets in, and only once", async ()
 	expect((await read("/")).status).toBe(200);
 });
 test("stored text never becomes markup, and no page holds a script or the token", async () => {
-	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
+	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/related?id=s1", "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
 		const page = await read(path), text = await page.text();
 		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
 		expect(text).not.toContain("<script");
@@ -185,4 +186,11 @@ test("the commands that ran are shown in full, and lead to their last run", asyn
 	expect(one).not.toContain('id="project"');
 	expect(await (await read("/commands?q=none")).text()).toContain("No command was run");
 	expect(await (await read("/session?id=s1")).text()).toContain('href="/commands?session=s1"');
+});
+test("a session says how to go on with it, and leads to the ones that changed the same files", async () => {
+	expect(await (await read("/session?id=s1")).text()).toMatch(/href="\/related\?id=s1"[^]*in a terminal on mac:<\/p><pre>\ncodex resume s1<\/pre>/);
+	const some = await (await read("/related?id=s1")).text();
+	expect(asked.at(-1)?.path).toBe("/x/related?id=s1&limit=50");
+	expect(some).toMatch(/<h2>1 session<\/h2>[^]*href="\/session\?id=s3"[^]*3 files in common: <a href="\/file\?path=src%2Fa\.ts[^]*<\/a> and 1 more/);
+	expect(await (await read("/related?id=s2")).text()).toContain("nothing to compare");
 });
