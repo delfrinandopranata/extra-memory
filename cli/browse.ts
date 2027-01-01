@@ -5,6 +5,7 @@
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { api, dayStart, type ClientConfig } from "../client/common";
+import { isFile, sessionChanges } from "./changes";
 import type { List } from "./lists";
 import { plain, warn } from "./print";
 import type { Entry } from "./recap";
@@ -34,15 +35,15 @@ const render = (part: Part): string => (part instanceof Safe ? part.text : Array
 	: part === null || part === undefined || part === false ? "" : escape(String(part)));
 const html = (strings: TemplateStringsArray, ...parts: Part[]) => new Safe(strings.reduce((out, s, i) => out + render(parts[i - 1]) + s));
 
-const STYLE = `:root{color-scheme:light dark;--bg:#fff;--text:#1f2328;--soft:#57606a;--line:#8c959f;--link:#0b5fa5;--box:#f6f8fa}
-@media (prefers-color-scheme:dark){:root{--bg:#111418;--text:#e6edf3;--soft:#a3adb8;--line:#6e7681;--link:#7cc0ff;--box:#1b2027}}
+const STYLE = `:root{color-scheme:light dark;--bg:#fff;--text:#1f2328;--soft:#57606a;--line:#8c959f;--link:#0b5fa5;--box:#f6f8fa;--add:#dafbe1;--del:#ffebe9}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--text:#e6edf3;--soft:#a3adb8;--line:#6e7681;--link:#7cc0ff;--box:#1b2027;--add:#12381f;--del:#4c1a1d}}
 *{box-sizing:border-box}body{margin:0 auto;max-width:60rem;padding:1rem;background:var(--bg);color:var(--text);font:1rem/1.5 system-ui,sans-serif}
 a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:2px}h1{font-size:1.5rem}h2{font-size:1.15rem;margin:1.5rem 0 .25rem}
 .skip{position:absolute;left:-99rem}.skip:focus{left:1rem;background:var(--bg);padding:.5rem}.soft{color:var(--soft);margin:0}
 form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}label{display:block}input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .6rem;min-height:2.75rem;max-width:100%}
 .words{flex:1 1 16rem}.words input{width:100%}ol,ul{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}li p{margin:.25rem 0}
 pre{background:var(--box);border:1px solid var(--line);border-radius:.4rem;padding:.75rem;white-space:pre-wrap;overflow-wrap:anywhere;font:.9rem/1.45 ui-monospace,monospace}pre.said{font:inherit}
-.hit pre{border:3px solid var(--link)}nav a{margin-right:1rem}a[aria-current]{font-weight:700;text-decoration:none}`;
+.add,.del{display:block}.add{background:var(--add)}.del{background:var(--del)}.hit pre{border:3px solid var(--link)}nav a{margin-right:1rem}a[aria-current]{font-weight:700;text-decoration:none}`;
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
 	"Content-Security-Policy": `default-src 'none'; style-src 'sha256-${new Bun.CryptoHasher("sha256").update(STYLE).digest("base64")}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'` };
 
@@ -142,8 +143,23 @@ async function file(get: Get, q: URLSearchParams): Promise<Response> {
 	const path = q.get("path") ?? "", project = q.get("project") || undefined;
 	const data = await get<{ truncated: boolean; sessions: Found[] }>(link("/x/file", { path, project, limit: 100 }));
 	return page(label(path, "File"), [html`<p class="soft">${project ? `Project ${project}` : "Every project"}</p><h2>${data.sessions.length === 0 ? "No session changed or named it" : data.sessions.length === 100 ? "The latest 100 sessions" : count(data.sessions.length, "session")}</h2>
-<ul>${data.sessions.map((s) => html`<li><p dir="auto"><a href="${link("/session", { around: s.event })}#hit">${label(s.first_prompt, s.session_id)}</a></p><p class="soft">${s.changes > 0 ? `Changed it ${count(s.changes, "time")}` : `Named it in ${count(s.calls, "call")}`}, ${when(s.last_ts)}, ${place(s)}</p></li>`)}</ul>`,
+<ul>${data.sessions.map((s) => html`<li><p dir="auto"><a href="${link("/session", { around: s.event })}#hit">${label(s.first_prompt, s.session_id)}</a></p><p class="soft">${s.changes > 0 ? `Changed it ${count(s.changes, "time")}` : `Named it in ${count(s.calls, "call")}`}, ${when(s.last_ts)}, ${place(s)}</p>${s.changes > 0 && html`<p><a href="${link("/changes", { id: s.session_id, path })}">What changed on ${when(s.last_ts)}</a></p>`}</li>`)}</ul>`,
 		data.truncated && html`<p>Only the newest 2,000 calls that name this file were counted.</p>`]);
+}
+
+const CHANGES = 100;
+/** A diff. The signs at the start of the lines say the same as the colours. */
+const diff = (text: string) => html`<pre>${text.split("\n").map((l) => (l[0] === "+" ? html`<span class="add">${l}</span>` : l[0] === "-" ? html`<span class="del">${l}</span>` : `${l}\n`))}</pre>`;
+
+/** What a session changed in the files, or in one of them. */
+async function changes(config: ClientConfig, q: URLSearchParams): Promise<Response> {
+	const path = q.get("path") || undefined, { data } = await sessionChanges(config, q.get("id") ?? "", []), wanted = path === undefined ? () => true : isFile(path);
+	const all = data.changes.filter((c) => wanted(c.path)), from = Math.max(0, Math.floor(Number(q.get("offset")) || 0)), some = all.slice(from, from + CHANGES);
+	const at = (offset: number) => link("/changes", { id: data.session_id, path, offset: offset || undefined });
+	const pages = all.length > CHANGES && html`<nav aria-label="Parts of the changes"><p>${some.length > 0 && `${from + 1} to ${from + some.length} of ${all.length}. `}${from > 0 && html`<a href="${at(Math.max(0, from - CHANGES))}">Earlier</a>`}${from + CHANGES < all.length && html`<a href="${at(from + CHANGES)}">Later</a>`}</p></nav>`;
+	return page(path === undefined ? "Changes of a session" : `Changes in ${label(path, "a file")}`, [html`<p><a href="${link("/session", { id: data.session_id })}">Back to the session</a>${path !== undefined && html` <a href="${link("/changes", { id: data.session_id })}">All changes of the session</a>`}</p>
+<p class="soft">${all.length === 0 ? "No edit tool changed a file here." : `${count(all.length, "change")} in ${count(new Set(all.map((c) => c.path)).size, "file")}, project ${data.project}`}</p>`, pages,
+	some.map((c) => html`<section><h2><a href="${link("/session", { around: c.event })}#hit">${label(c.path, "unnamed")}</a></h2><p class="soft">${when(c.ts)}</p>${c.diff && diff(c.diff)}${c.cut && html`<p class="soft">The rest was not stored.</p>`}</section>`), pages]);
 }
 
 const title = (e: Event) => (e.kind === "tool" ? `Tool: ${e.tool ?? "unknown"}` : e.kind === "prompt" ? "Prompt" : "Reply");
@@ -155,7 +171,7 @@ async function session(get: Get, q: URLSearchParams): Promise<Response> {
 	const s = data.session, at = (offset: number) => link("/session", { id: s.session_id, kind, offset: offset || undefined });
 	const pages = html`<nav aria-label="Parts of this session"><p>${data.events.length > 0 && `${data.offset + 1} to ${data.offset + data.events.length} of ${data.total}. `}${data.offset > 0 && html`<a href="${at(Math.max(0, data.offset - PAGE))}">Earlier</a>`}${data.next_offset !== null && html`<a href="${at(data.next_offset)}">Later</a>`}</p></nav>`;
 	return page(label(s.first_prompt, s.session_id), [html`<p class="soft">${place(s)}, ${when(s.first_ts)} to ${when(s.last_ts)}</p><p class="soft">Session ${s.session_id}</p>
-<nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav><p><a href="${link("/files", { session: s.session_id })}">Files changed in this session</a></p>`, pages,
+<nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav><p><a href="${link("/files", { session: s.session_id })}">Files changed in this session</a>, <a href="${link("/changes", { id: s.session_id })}">what changed in them</a></p>`, pages,
 	data.events.map((e) => html`<section${new Safe(e.uuid === around ? ' id="hit" class="hit"' : "")}><h2>${title(e)}</h2><p class="soft">${when(e.ts)}</p><pre dir="auto"${new Safe(e.kind === "tool" ? "" : ' class="said"')}>${e.text}</pre></section>`), pages]);
 }
 
@@ -181,6 +197,7 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 		try {
 			if (url.pathname === "/") return await home(get, url.searchParams);
 			if (url.pathname === "/session") return await session(get, url.searchParams);
+			if (url.pathname === "/changes") return await changes(config, url.searchParams);
 			if (url.pathname === "/days") return await days(get, url.searchParams);
 			if (url.pathname === "/lists") return await lists(get);
 			if (url.pathname === "/files") return await files(get, url.searchParams);
