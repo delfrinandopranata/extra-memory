@@ -53,7 +53,7 @@ The memory knows when you worked with an AI tool, on which project and on what. 
 
 ## What the hours are
 
-- They add up the time between stored prompts, replies and tool calls. A pause of more than 15 minutes is not counted, and work without an
+- They add up the time between stored prompts, replies and tool calls. A pause of more than 15 minutes, or than `--pause`, is not counted, and work without an
   AI tool is not in them. Check them before you bill them. [`hours`](../reference/cli.md#hours) has the details.
 - A date such as `2026-12-01` begins at midnight UTC.
 

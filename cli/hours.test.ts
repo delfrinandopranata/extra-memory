@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { amount, comparedHours, hours, length, periodOf, rateOf, timeBefore } from "./hours";
+import { amount, comparedHours, hours, length, pauseOf, periodOf, rateOf, timeBefore } from "./hours";
 
 let dir: string, sql: Db;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
@@ -34,6 +34,16 @@ test("days start at midnight of the given time zone, and filters apply", async (
 	expect((await get("project=shop")).days).toEqual([{ day: "2026-01-07", seconds: 600 }, { day: "2026-01-06", seconds: 0 }, { day: "2026-01-05", seconds: 1800 }]);
 	expect((await get("client=CODEX")).entries).toHaveLength(1);
 	expect((await get("timezone=%2B08")).error).toContain("timezone");
+});
+test("a longer or shorter pause can count as work", async () => {
+	const seconds = async (pause: string) => (await get(`until=2026-01-06&project=shop&pause=${pause}`)).seconds / 60;
+	expect([await seconds("5"), await seconds("9"), await seconds("10"), await seconds("39"), await seconds("40"), await seconds("240")]).toEqual([10, 10, 30, 30, 70, 70]);
+	for (const wrong of ["0", "241", "1.5", "-5", "x"]) { expect((await get(`pause=${wrong}`)).error).toContain("from 1 to 240"); expect(() => pauseOf(wrong)).toThrow("from 1 to 240"); }
+	const range = { since: "2026-01-05T09:00:00Z", until: "2026-01-05T12:00:00Z", project: "shop", pause: pauseOf("040") };
+	expect((await hours(config, range, false)).text).toStartWith("1h 10m on 1 day. Pauses of more than 40 minutes are not counted.");
+	expect((await comparedHours(config, range)).text).toContain("1h 10m more, it was 0h 00m");
+	const old = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json({ pause_minutes: 15, seconds: 0, days: [], projects: [], entries: [] }) });
+	try { await expect(hours({ url: `http://127.0.0.1:${old.port}`, token: "t" }, { pause: "40" }, false)).rejects.toThrow(); } finally { await old.stop(true); }
 });
 test("prints hours and minutes, or a table for a spreadsheet", async () => {
 	expect([0, 29, 31, 3599, 36_300].map(length)).toEqual(["0h 00m", "0h 00m", "0h 01m", "1h 00m", "10h 05m"]);

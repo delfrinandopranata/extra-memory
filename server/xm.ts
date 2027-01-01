@@ -1076,7 +1076,7 @@ async function space(sql: Db, url: URL): Promise<Response> {
 }
 
 /** A longer time without an event is a pause. */
-const PAUSE_MINUTES = 15;
+const PAUSE_MINUTES = 15, MAX_PAUSE_MINUTES = 240;
 
 /** How long was worked per day and project: the time between events that follow each other, without the pauses. Sessions at the same time count once. */
 /** In which days, weeks or months something came up. The time from the first match to the last one chooses which. */
@@ -1124,7 +1124,9 @@ async function hours(sql: Db, url: URL): Promise<Response> {
 	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until");
 	const zone = timeZone(param("timezone")) ?? "UTC";
 	// Inside one stretch as long as a pause, every gap counts, so its first and last moment say as much as all its events. That leaves few rows to sort.
-	const pause = PAUSE_MINUTES * 60;
+	const asked = param("pause"), minutes = asked === null ? PAUSE_MINUTES : Number(asked);
+	if (asked !== null && (!/^\d{1,3}$/.test(asked) || minutes < 1 || minutes > MAX_PAUSE_MINUTES)) throw new BadRequest(`pause must be a whole number of minutes from 1 to ${MAX_PAUSE_MINUTES}`);
+	const pause = minutes * 60;
 	const rows = await sql`WITH e AS MATERIALIZED (SELECT project, (ts AT TIME ZONE ${zone})::date AS day, floor(extract(epoch FROM ts) / ${pause}::int) AS part, session_id,
 				min(ts) AS first, max(ts) AS last, count(*) FILTER (WHERE kind = 'prompt') AS prompts FROM xm.events
 			WHERE ts >= ${since}::timestamptz AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
@@ -1146,7 +1148,7 @@ async function hours(sql: Db, url: URL): Promise<Response> {
 		days.set(r.day, r.together);
 		projects.set(r.project, (projects.get(r.project) ?? 0) + r.seconds);
 	}
-	return json(200, { ...(tag === null ? {} : { tag }), since, until, timezone: zone, pause_minutes: PAUSE_MINUTES, seconds: [...days.values()].reduce((a, b) => a + b, 0),
+	return json(200, { ...(tag === null ? {} : { tag }), since, until, timezone: zone, pause_minutes: minutes, seconds: [...days.values()].reduce((a, b) => a + b, 0),
 		days: [...days].map(([day, seconds]) => ({ day, seconds })), projects: [...projects].map(([name, seconds]) => ({ project: name, seconds })).sort((a, b) => b.seconds - a.seconds),
 		entries: rows.map(({ together: _, ...r }: Record<string, unknown>) => r) });
 }
