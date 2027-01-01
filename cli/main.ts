@@ -39,7 +39,7 @@ import { changedFiles, checkTag, codeGiven, fileHistory, ranCommands, relatedSes
 import { FileError, exportName, exportProject, exportTag, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
 import { pick, resume, resumeCommand, resumeIn } from "./resume";
-import { transcript } from "./transcript";
+import { transcript, withoutTags } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, checkboxes, dueDay, editItem, importList, moveItem, ListError, type List } from "./lists";
 import { byDue, dueNote, dueOf } from "../client/due";
@@ -256,8 +256,9 @@ export const COMMANDS: Record<string, Command> = {
 			if (!Number.isInteger(offset) || offset < 0) throw new UsageError(`--offset must be a whole number, 0 or more, not "${values.offset}"`);
 			const data = await api<{ session: Session; total: number; next_offset: number | null; events: Event[] }>(config, `/x/session?${queryOf({ id, limit, offset, kind })}`, { timeoutMs: TIMEOUT_MS });
 			const s = data.session;
-			const lines = [`Session ${s.session_id}, project ${s.project}, on ${where(s)}, ${time(s.first_ts)} to ${time(s.last_ts)} UTC`,
-				...data.events.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
+			const { work, tags } = withoutTags(data.events);
+			const lines = [`Session ${s.session_id}, project ${s.project}, on ${where(s)}, ${time(s.first_ts)} to ${time(s.last_ts)} UTC${tags.length > 0 ? `, ${tags.join(" ")}` : ""}`,
+				...work.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
 			if (data.next_offset != null) lines.push(`Events ${offset + 1} to ${data.next_offset} of ${data.total}. Read on with --offset ${data.next_offset}`);
 			const command = resumeCommand(s);
 			if (command) lines.push(`Go on with this session${s.machine === MACHINE ? "" : ` on ${s.machine}`}: ${command}`);

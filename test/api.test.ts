@@ -597,6 +597,16 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		for (const path of ["files", "file?path=a.ts", "commands", "code", "links", "prompts", "stats"]) expect((await call(`/x/${path}${path.includes("?") ? "&" : "?"}tag=two%20words`)).status).toBe(400);
 	});
 
+	test("a name and tags of a session are no events of work in counts and lists", async () => {
+		const mine = `about-${run}`;
+		await call("/x/ingest", { events: [{ uuid: `${mine}-1`, session_id: mine, project: mine, ts: new Date(Date.now() - 60_000).toISOString(), kind: "tool", tool: "Bash", text: "ls", machine: "m" }] });
+		await call("/x/session/tag", { id: mine, add: ["acme"] });
+		await call("/x/session/name", { id: mine, name: "a name" });
+		expect((await call(`/x/stats?project=${mine}`)).body).toMatchObject({ totals: { events: 1, sessions: 1 }, tools: [{ tool: "Bash", calls: 1 }], projects: [{ events: 1 }] });
+		expect((await call(`/x/stats?project=${mine}`)).body.tools).toHaveLength(1);
+		expect((await call(`/x/events?project=${mine}`)).body.events.map((e: any) => e.uuid)).toEqual([`${mine}-1`]);
+	});
+
 	test("the sessions with a tag are deleted together, and do not come back", async () => {
 		const mine = `deltag-${run}`, events = ["a", "b", "c"].map((s) => ({ uuid: `${mine}-${s}`, session_id: `${mine}-${s}`, project: s === "b" ? `${mine}-2` : mine, ts: "2026-01-01T00:00:00Z", kind: "prompt", text: s, machine: "m" }));
 		await call("/x/ingest", { events });
