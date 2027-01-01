@@ -550,7 +550,7 @@ async function file(sql: Db, url: URL): Promise<Response> {
 	const path = cleanPath(param("path") ?? "");
 	// A quote would end the phrase that is searched for.
 	if (!/[\p{L}\p{N}]/u.test(path) || path.includes('"') || path.length > 1000) throw new BadRequest("path must be a file name or path, such as src/main.ts");
-	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client"), tag = oneTag(param("tag"));
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
 	const changed = param("changed") ?? "false";
 	if (changed !== "true" && changed !== "false") throw new BadRequest("changed must be true or false");
@@ -561,6 +561,7 @@ async function file(sql: Db, url: URL): Promise<Response> {
 			  AND (${project}::text IS NULL OR project = ${project})
 			  AND (${machine}::text IS NULL OR machine = ${machine})
 			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+			  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
 			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 			  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 			ORDER BY ts + interval '0' DESC LIMIT ${FILE_POOL}),
@@ -573,7 +574,7 @@ async function file(sql: Db, url: URL): Promise<Response> {
 		FROM found f JOIN xm.sessions s USING (session_id)
 		WHERE NOT ${changed === "true"}::boolean OR f.changes > 0
 		ORDER BY f.last_ts DESC, session_id LIMIT ${limit}`;
-	return json(200, { project, path, truncated: rows[0]?.pool === FILE_POOL, sessions: rows.map(({ pool: _, ...r }: Record<string, unknown>) => r) });
+	return json(200, { project, ...(tag === null ? {} : { tag }), path, truncated: rows[0]?.pool === FILE_POOL, sessions: rows.map(({ pool: _, ...r }: Record<string, unknown>) => r) });
 }
 
 const CHANGE_POOL = 5000;
@@ -581,14 +582,14 @@ const CHANGE_POOL = 5000;
 interface Listed { uuid: string; session_id: string; ts: string; text: string; cwd: string | null; project: string; machine: string }
 
 /** The newest events that a list is made of: calls of some tools, or texts that hold a part. The parameters say of which session or project, machine, tool and time. */
-async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string | null, kind: string | null = null): Promise<{ project: string | null; session: string | null; limit: number; sort: string; rows: Listed[] } | null> {
+async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string | null, kind: string | null = null): Promise<{ project: string | null; session: string | null; tag?: string; limit: number; sort: string; rows: Listed[] } | null> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
 	const given = param("session");
 	if (given !== null && param("project") !== null) throw new BadRequest("give a session or a project, not both");
 	const found = given === null ? null : await findSession(sql, given);
 	if (given !== null && !found) return null;
 	const session: string | null = found?.session_id ?? null;
-	const project = session === null ? await projectParam(sql, param("project"), param("cwd")) : null, machine = param("machine"), client = param("client");
+	const project = session === null ? await projectParam(sql, param("project"), param("cwd")) : null, machine = param("machine"), client = param("client"), tag = oneTag(param("tag"));
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
 	const limit = clampLimit(param("limit"), 20, 100), names = tools && JSON.stringify(tools), sort = param("sort") ?? "recent";
 	if (sort !== "recent" && sort !== "often") throw new BadRequest("sort must be recent or often");
@@ -599,10 +600,11 @@ async function newestOf(sql: Db, url: URL, tools: string[] | null, part: string 
 		  AND (${project}::text IS NULL OR project = ${project})
 		  AND (${machine}::text IS NULL OR machine = ${machine})
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+		  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
 		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 		  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CHANGE_POOL}`;
-	return { project, session, sort, limit, rows };
+	return { project, session, ...(tag === null ? {} : { tag }), sort, limit, rows };
 }
 
 /** Each thing once, with how often and in how many sessions it was there. The rows are the newest first, so the first sight of a thing is its latest. */
@@ -637,20 +639,21 @@ async function files(sql: Db, url: URL): Promise<Response> {
 /** What was asked more than once, the most often asked first. Case, spaces and the end of the sentence make no difference. */
 async function prompts(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
-	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client"), tag = oneTag(param("tag"));
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until"), limit = clampLimit(param("limit"), 20, 100);
 	const words = (param("query") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
 	const rows = await sql`WITH asked AS (SELECT uuid, session_id, ts, project, machine, rtrim(lower(translate(left(text, 2000), E' \\n\\r\\t', '')), '.!?') AS same, lower(text) AS words
 			FROM xm.events WHERE kind = 'prompt' AND client IS DISTINCT FROM 'note'
 			  AND (${project}::text IS NULL OR project = ${project}) AND (${machine}::text IS NULL OR machine = ${machine})
 			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+			  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
 			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz) AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)),
 		often AS (SELECT count(*)::int AS times, count(DISTINCT session_id)::int AS sessions, count(DISTINCT project)::int AS projects, max(ts) AS last_ts, (array_agg(uuid ORDER BY ts DESC, uuid DESC))[1] AS event
 			FROM asked WHERE same <> '' AND words LIKE ALL (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(words.map((w) => `%${w.replace(/[\\%_]/g, "\\$&")}%`))}::text::jsonb)))
 			GROUP BY md5(same) HAVING count(*) > 1)
 		SELECT left(e.text, ${CLIPPED}) AS prompt, o.*, e.project, e.machine, e.session_id, (SELECT count(*)::int FROM often) AS total
 		FROM (SELECT * FROM often ORDER BY times DESC, last_ts DESC, event LIMIT ${limit}) o JOIN xm.events e ON e.uuid = o.event ORDER BY times DESC, last_ts DESC, event`;
-	return json(200, { project, total: rows[0]?.total ?? 0, prompts: rows.map(({ total: _, ...r }: Record<string, unknown>) => r) });
+	return json(200, { project, ...(tag === null ? {} : { tag }), total: rows[0]?.total ?? 0, prompts: rows.map(({ total: _, ...r }: Record<string, unknown>) => r) });
 }
 
 const RELATED_FILES = 10;
@@ -1019,7 +1022,7 @@ const STATS_DAYS = 31;
 /** Counts per project, machine, AI tool and tool call since a time (default 7 days), for one project or all. */
 async function stats(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
-	const project = param("project"), machine = param("machine"), client = param("client");
+	const project = param("project"), machine = param("machine"), client = param("client"), tag = oneTag(param("tag"));
 	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until");
 	// Days are counted only for who says where they start.
 	const zone = timeZone(param("timezone"));
@@ -1031,6 +1034,7 @@ async function stats(sql: Db, url: URL): Promise<Response> {
 			  AND (${project}::text IS NULL OR project = ${project})
 			  AND (${machine}::text IS NULL OR machine = ${machine})
 			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+			  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
 			GROUP BY 1, 2, 3, 4, 5, 6, 7)
 		SELECT
 			(SELECT json_build_object('events', coalesce(sum(n), 0), 'sessions', count(DISTINCT session_id),
@@ -1048,7 +1052,7 @@ async function stats(sql: Db, url: URL): Promise<Response> {
 			(SELECT count(DISTINCT day)::int FROM e) AS day_count`;
 	const { days, day_count, ...counts } = row;
 	const [{ bytes }] = await sql`SELECT pg_database_size(current_database())::float8 AS bytes`;
-	return json(200, { since, until, project, ...counts, database_bytes: bytes, ...(zone === null ? {} : { timezone: zone, days, day_count }) });
+	return json(200, { since, until, project, ...(tag === null ? {} : { tag }), ...counts, database_bytes: bytes, ...(zone === null ? {} : { timezone: zone, days, day_count }) });
 }
 
 const RECAP_LIMIT = 1000;

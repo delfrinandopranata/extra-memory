@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.168.0
+
+### Added
+
+- `--tag` in `commands`, `files`, `file`, `code`, `links`, `prompts` and `stats` shows only the work of [sessions with that tag](docs/reference/cli.md#tag), such as `extra-memory files --tag acme --project '*'`.
+
 ## 2.167.0
 
 ### Added

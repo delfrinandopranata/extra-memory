@@ -574,6 +574,29 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/project/tags", { project: mine, remove: true })).body.tags).toEqual([]);
 	});
 
+	test("files, commands, code, links, prompts and counts of the sessions with one tag", async () => {
+		const mine = `onetag-${run}`, tag = "acme";
+		const events = ["a", "b"].flatMap((s) => [
+			["p1", "prompt", null, "again"], ["p2", "prompt", null, "again"],
+			["e", "tool", "Write", JSON.stringify({ file_path: `/w/${s}/shared.ts`, content: "x" })], ["c", "tool", "Bash", JSON.stringify({ command: `make ${s}` })],
+			["r", "reply", null, `See https://${s}.test/page\n\`\`\`ts\nlet ${s}\n\`\`\``],
+		].map(([n, kind, tool, text]) => ({ uuid: `${mine}-${s}-${n}`, session_id: `${mine}-${s}`, project: mine, ts: "2026-01-01T00:00:00Z", kind, tool, text, machine: "m" })));
+		await call("/x/ingest", { events });
+		await call("/x/session/tag", { id: `${mine}-a`, add: [tag] });
+		const get = async (path: string) => (await call(`/x/${path}${path.includes("?") ? "&" : "?"}project=${mine}&tag=%23Acme`)).body;
+		const session_id = `${mine}-a`;
+		expect(await get("files")).toMatchObject({ tag, total: 1, files: [{ session_id }] });
+		expect(await get("file?path=shared.ts")).toMatchObject({ tag, sessions: [{ session_id }] });
+		expect((await get("file?path=shared.ts")).sessions).toHaveLength(1);
+		expect(await get("commands")).toMatchObject({ tag, total: 1, commands: [{ command: "make a" }] });
+		expect(await get("code")).toMatchObject({ tag, total: 1, blocks: [{ code: "let a" }] });
+		expect(await get("links")).toMatchObject({ tag, total: 1, links: [{ url: "https://a.test/page" }] });
+		expect(await get("prompts")).toMatchObject({ tag, total: 1, prompts: [{ times: 2, sessions: 1 }] });
+		expect(await get("stats?since=2025-12-01")).toMatchObject({ tag, totals: { sessions: 1, prompts: 2 } });
+		expect((await call(`/x/prompts?project=${mine}`)).body).toMatchObject({ prompts: [{ times: 4, sessions: 2 }] });
+		for (const path of ["files", "file?path=a.ts", "commands", "code", "links", "prompts", "stats"]) expect((await call(`/x/${path}${path.includes("?") ? "&" : "?"}tag=two%20words`)).status).toBe(400);
+	});
+
 	test("the sessions with a tag are deleted together, and do not come back", async () => {
 		const mine = `deltag-${run}`, events = ["a", "b", "c"].map((s) => ({ uuid: `${mine}-${s}`, session_id: `${mine}-${s}`, project: s === "b" ? `${mine}-2` : mine, ts: "2026-01-01T00:00:00Z", kind: "prompt", text: s, machine: "m" }));
 		await call("/x/ingest", { events });

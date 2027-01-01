@@ -246,6 +246,7 @@ patch is missed. The newest 2,000 calls that name the file are counted.
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
 | `--changed` | Only sessions that changed the file |
 | `--diff` | Show what each of these sessions changed in it |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
@@ -264,6 +265,7 @@ Only changes by an edit tool of the AI count, not those of a shell command. The 
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
 | `--session <id>` | Only this session, in any project. The first characters of its id are enough, from 4 on |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
@@ -286,6 +288,7 @@ command worked, so read the script before you run it. A command that was stored 
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
 | `--session <id>` | Only this session, in any project. The first characters of its id are enough, from 4 on |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
@@ -316,6 +319,7 @@ instructions of your AI tool, such as `AGENTS.md`, or in a command of its own. C
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project together with `'*'` |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
@@ -334,6 +338,7 @@ lists only Python that contains the word, or the part of a word. Files that an A
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
 | `--session <id>` | Only this session, in any project. The first characters of its id are enough, from 4 on |
 | `--language <name>` | Only code that the AI marked with this language. Short names count as the long ones, such as `ts` as `typescript` |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
@@ -351,6 +356,7 @@ itself, such as `localhost`, and of `example.com` are left out. The newest 5,000
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
 | `--session <id>` | Only this session, in any project. The first characters of its id are enough, from 4 on |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
@@ -434,6 +440,7 @@ The last line is the size of the whole database, whatever the flags.
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
