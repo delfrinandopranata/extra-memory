@@ -21,13 +21,14 @@ import { isFromLettaChannel, lettaCloudEvents, lettaFile, lettaId, lettaTyped, t
 import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInput, type GeminiTurn, type OpencodeMessages } from "./outbox";
 import { isFirstPrompt, openhandsConversation, openhandsSessions } from "./openhands";
 import { isRecallOff, keywords, recall, renderRecall } from "./recall";
+import { startSessions } from "./start";
 
 /** Open Interpreter is a fork of Codex. */
 const isCodex = (client: string) => client === "codex" || client === "interpreter";
 const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "grok-build", "interpreter", "kilo", "kimi", "letta", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages">, Pick<LettaTurn, "agent_id"> { /** What a turn of Letta begins with. */ content?: unknown; transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null; /** Grok: set in a subagent. */ subagentType?: string }
-interface ContextReply {
+export interface ContextReply {
 	project: string;
 	/** Missing from an API before 2.36.0. */
 	pinned?: { session_id: string; client?: string | null; last_ts: string; first_prompt: string | null; last_reply: string | null }[];
@@ -41,6 +42,8 @@ const oneLine = (s: string | null, n: number) => (s ?? "").replace(/\s+/g, " ").
 // Claude Code replaces SessionStart output over 10,000 characters with a short preview, which would drop the lists.
 // Codex cuts it at about 2,500 tokens. Grok cuts at 10,000 characters too, and gets what the prompt brings up with it.
 const MAX_CONTEXT = 9000, MAX_CONTEXT_CODEX = 7000;
+/** Room for the lines after the sessions. */
+const LAST_LINES = 250;
 const MAX_ITEMS = 6;
 /** Pins must leave room for the recent sessions and the lists. */
 const MAX_PINNED = 3000, MAX_PIN = 600;
@@ -76,12 +79,15 @@ export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 	const head = [`# extra-memory: recent work in ${ctx.project} (times UTC)`];
 	const pinned = ctx.pinned ?? [];
 	head.push(...renderPins(pinned));
+	let used = head.join("\n").length;
 	for (const s of ctx.sessions.filter((s) => !pinned.some((p) => p.session_id === s.session_id))) {
 		const who = [s.machine, s.client, s.account?.split("@")[0]].filter(Boolean).join(" · ");
-		head.push(`- ${s.last_ts.slice(0, 16).replace("T", " ")} [${who}] ${oneLine(s.first_prompt, 160)}`);
-		if (s.last_reply) head.push(`  last reply: ${oneLine(s.last_reply, 240)}`);
 		const changed = changedLine(s.files, s.files_changed);
-		if (changed) head.push(`  ${changed}`);
+		const block = [`- ${s.last_ts.slice(0, 16).replace("T", " ")} [${who}] ${oneLine(s.first_prompt, 160)}`,
+			...(s.last_reply ? [`  last reply: ${oneLine(s.last_reply, 240)}`] : []), ...(changed ? [`  ${changed}`] : [])];
+		used += block.join("\n").length + 1;
+		if (used > max - LAST_LINES) break;
+		head.push(...block);
 	}
 	const tail = ["", "Search past work with the extra-memory tools: search, then session for one session."];
 	let size = [...head, ...tail].join("\n").length;
@@ -124,8 +130,10 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 	if (mode === "tool") return client === "grok-build" ? takeForGrok(input.session_id ?? "") : null;
 	if (mode === "session-start") {
 		if (client === "kimi") ingest("--recent"); // `kimi -p` ends without a Stop hook: store what such runs left
+		const limit = startSessions();
+		if (limit === 0) return null;
 		const config = await loadConfig();
-		const ctx = await api<ContextReply>(config, `/x/context?${new URLSearchParams({ ...here, limit: "6" })}`, { timeoutMs: 3000 });
+		const ctx = await api<ContextReply>(config, `/x/context?${new URLSearchParams({ ...here, limit: String(limit) })}`, { timeoutMs: 3000 });
 		return ctx.sessions.length > 0 || (ctx.pinned ?? []).length > 0 || ctx.work_state.length > 0
 			? renderContext(ctx, isCodex(client) || client === "grok-build" ? MAX_CONTEXT_CODEX : MAX_CONTEXT) : null;
 	}

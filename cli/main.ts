@@ -17,6 +17,7 @@ import { compact } from "./compact";
 import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
+import { start } from "./start";
 import { webPage } from "./page";
 import { name } from "./name";
 import { exportMarkdown } from "./folder";
@@ -489,6 +490,17 @@ export const COMMANDS: Record<string, Command> = {
 			return { data, text: data.lists.length === 0 ? `No ${values.all ? "" : "open "}lists in ${data.project === null ? "any project" : `project ${data.project}`}.` : renderLists(data.lists).join("\n") };
 		},
 	},
+	start: {
+		summary: "Show what a new AI session gets from the memory, and set how much",
+		usage: "start [<number of sessions> | on | off]",
+		examples: ["start", "start 3", "start off", "start on"],
+		flags: { project: PROJECT_HELP },
+		args: [0, 1],
+		run(config, [wanted], values) {
+			if (wanted !== undefined && values.project !== undefined) throw new UsageError("the setting is for every project on this machine, so --project does not apply");
+			return start(config, wanted, projectIn(values));
+		},
+	},
 	recall: {
 		summary: "Show what a prompt brings up from memory, or turn that off",
 		usage: "recall [prompt...]",
@@ -657,7 +669,7 @@ export const COMMANDS: Record<string, Command> = {
 };
 
 /** What a shell can complete as the first word after a command. */
-const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], machines: ["rename"], private: ["add", "remove"], keep: ["forever"], copies: ["on", "off"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS) };
+const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], machines: ["rename"], private: ["add", "remove"], keep: ["forever"], start: ["on", "off"], copies: ["on", "off"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS) };
 
 const completable = () => Object.entries(COMMANDS).map(([name, c]) => ({ name, summary: c.summary, words: WORDS[name] ?? [],
 	flags: [...Object.entries(c.flags), ["json", "Print JSON"], ["help", "Show help"]].map(([flag, help]) => {

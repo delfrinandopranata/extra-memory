@@ -396,6 +396,19 @@ partly in this one: these stay.
 | `--list <name>` | Only show this list |
 | `-a`, `--all` | Include finished lists and items |
 
+## start
+
+`extra-memory start` shows the text that a new AI session in this folder gets from the memory, and its length: the [pinned](#pin)
+sessions, the 6 newest sessions and the open lists of the project, in at most about 9,000 characters. Codex CLI, Open Interpreter and Grok Build get at most about 7,000.
+
+`extra-memory start 3` gives new sessions on this machine only the 3 newest ones. The number is 1 to 15. `start off` gives them nothing,
+and `start on` goes back to 6. This is for every project and AI tool on the machine. What a prompt brings up is set with [`recall`](#recall),
+and everything is still stored.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Show the text of another project |
+
 ## recall
 
 Before each prompt, the hooks look for past sessions that share at least two distinctive words with it, and give up to 5 of

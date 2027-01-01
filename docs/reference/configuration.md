@@ -27,6 +27,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | `copies.json` | Says that this machine makes these copies, and the full path of the password file, if any |
 | `outbox/` | Turns of Gemini CLI, Cursor, opencode and Kilo Code that still have to be sent |
 | `recall-off` | While it exists, prompts bring up nothing on this machine. Made by `recall --off` |
+| `start` | How many recent sessions a new AI session on this machine gets, 0 for nothing at all. Made by `start <number>` and `start off` |
 | `recent.ok` | Start of the last catch-up pass without failures |
 | `recent.stamp` | Start of the last catch-up pass |
 | `serve-error.json` | The error that stopped the memory on this machine. Removed when it starts again |

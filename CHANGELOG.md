@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.90.0
+
+### Added
+
+- [`extra-memory start`](docs/reference/cli.md#start) shows what a new AI session gets from the memory, and its length.
+  `start 3` gives it fewer recent sessions, `start off` nothing.
+
 ## 2.89.0
 
 ### Added

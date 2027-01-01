@@ -34,6 +34,7 @@
 | `cli/doctor.ts` | Checks the connection, the hooks and what waits, and repairs it |
 | `cli/waiting.ts` | Finds sessions that are not stored yet, for `doctor` |
 | `cli/recall.ts` | What a prompt brings up, and the switch for it |
+| `cli/start.ts` | Shows what a new session gets, and sets how much |
 | `cli/browse.ts` | The memory as pages for a browser on this machine |
 | `cli/folder.ts` | Every session as a Markdown file in a folder |
 | `cli/page.ts` | A session as a web page |
@@ -51,6 +52,7 @@
 | `client/outbox.ts` | Keeps turns of Gemini CLI, Cursor, opencode and Kilo Code until they are sent |
 | `client/hook.ts` | Hooks of Claude Code, Codex CLI, Open Interpreter, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor |
 | `client/recall.ts` | Picks a prompt's words, builds the queries and ranks the matches |
+| `client/start.ts` | How much a new session gets |
 | `client/common.ts` | Client config, project names and API calls |
 | `mcp/client.ts` | Which AI tool runs the MCP server, and whether its sessions are stored already |
 | `mcp/server.ts` | MCP server, without dependencies |
