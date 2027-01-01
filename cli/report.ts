@@ -4,9 +4,10 @@ import { byDue, dayOf, dueNote } from "../client/due";
 import { length } from "./hours";
 import type { List } from "./lists";
 import { escape, page } from "./page";
+import { OldMemoryError } from "./usage";
 import { type Entry, line } from "./recap";
 
-interface Hours { since: string; seconds: number; days: { day: string }[]; projects: { project: string; seconds: number }[] }
+interface Hours { tag?: string; since: string; seconds: number; days: { day: string }[]; projects: { project: string; seconds: number }[] }
 interface Item { task: string; day: string }
 interface Open { task: string; note: string }
 interface Part { project: string; seconds: number; sessions: Map<string, { title: string; days: string[] }>; finished: Item[]; next: Open[] }
@@ -36,15 +37,17 @@ ${r.projects.map((p) => `<section><h2 dir="auto">${text(p.project)}${p.seconds >
 		"h2{font-size:1.2rem;border-bottom:1px solid var(--line)}h3{font-size:1rem;margin:.75rem 0 0}ul{margin:.25rem 0;padding-left:1.25rem}li,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}");
 }
 
-export async function report(config: ClientConfig, filter: { project?: string; since?: string; until?: string }, html = false, now = new Date()) {
+export async function report(config: ClientConfig, filter: { project?: string; tag?: string; since?: string; until?: string }, html = false, now = new Date()) {
 	const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const range = { since: filter.since ?? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).toISOString(), ...(filter.until === undefined ? {} : { until: filter.until }) };
-	const query = new URLSearchParams({ ...range, timezone, ...(filter.project === undefined ? {} : { project: filter.project }) });
+	const query = new URLSearchParams({ ...range, timezone, ...(filter.project === undefined ? {} : { project: filter.project }), ...(filter.tag === undefined ? {} : { tag: filter.tag }) });
 	const [recap, hours, work] = await Promise.all([
-		api<{ since: string; until: string | null; truncated: boolean; entries: Entry[] }>(config, `/x/recap?${query}`, { timeoutMs: TIMEOUT_MS }),
+		api<{ tag?: string; since: string; until: string | null; truncated: boolean; entries: Entry[] }>(config, `/x/recap?${query}`, { timeoutMs: TIMEOUT_MS }),
 		api<Hours>(config, `/x/hours?${query}`, { timeoutMs: TIMEOUT_MS }),
-		api<{ lists: List[] }>(config, `/x/work-state?${new URLSearchParams({ project: filter.project ?? "*", include_closed: "true" })}`, { timeoutMs: TIMEOUT_MS }),
+		// A to-do item has no tag, so it can't be said whose it is.
+		filter.tag !== undefined ? { lists: [] } : api<{ lists: List[] }>(config, `/x/work-state?${new URLSearchParams({ project: filter.project ?? "*", include_closed: "true" })}`, { timeoutMs: TIMEOUT_MS }),
 	]);
+	if (filter.tag?.trim() && (!recap.tag || !hours.tag)) throw new OldMemoryError();
 	const from = Date.parse(hours.since), to = recap.until ? Date.parse(recap.until) : Number.POSITIVE_INFINITY;
 	const first = dayOf(new Date(from)), last = dayOf(new Date(Math.min(to - 1, now.getTime())));
 	const projects = new Map<string, Part>();
@@ -68,7 +71,7 @@ export async function report(config: ClientConfig, filter: { project?: string; s
 	const parts = [...projects.values()].sort((a, b) => b.seconds - a.seconds || a.project.localeCompare(b.project))
 		.map((p) => ({ project: p.project, seconds: p.seconds, finished: p.finished.sort((a, b) => a.day.localeCompare(b.day)), sessions: [...p.sessions.values()], next: p.next }));
 	const data: Report = { from: first, to: last, seconds: hours.seconds, days: hours.days.length, truncated: recap.truncated, projects: parts };
-	if (parts.length === 0) return { data, text: `No work is stored from ${first} to ${last}.` };
+	if (parts.length === 0) return { data, text: `No work ${filter.tag === undefined ? "" : `with the tag #${recap.tag ?? filter.tag} `}is stored from ${first} to ${last}.` };
 	if (html) return { data, text: webReport(data) };
 	const list = (title: string, items: string[]) => (items.length === 0 ? [] : [title, "", ...items.map((i) => `- ${i}`), ""]);
 	return { data, text: [`# Work from ${first} to ${last}`, "", totals(data), "",

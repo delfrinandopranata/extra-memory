@@ -33,3 +33,19 @@ test("sums the work of a time up per project, the longest first", async () => {
 		expect((await report(config, {}, false, now)).text).toBe("No work is stored from 2027-01-04 to 2027-01-10.");
 	} finally { server.stop(true); }
 });
+test("a report with a tag has only its sessions, and no to-do items", async () => {
+	const queries: string[] = [];
+	let old = false;
+	const server = Bun.serve({ port: 0, fetch(req) {
+		const { pathname, searchParams } = new URL(req.url), tag = searchParams.get("tag")?.toLowerCase();
+		queries.push(`${pathname} ${tag}`);
+		return Response.json({ ...(old ? {} : { tag }), since: searchParams.get("since"), until: null, truncated: false, entries: [], seconds: 0, days: [], projects: [] });
+	} });
+	try {
+		const run = () => report({ url: `http://127.0.0.1:${server.port}`, token: "x" }, { tag: "Acme" }, false, new Date(2027, 0, 10, 12));
+		expect((await run()).text).toBe("No work with the tag #acme is stored from 2027-01-04 to 2027-01-10.");
+		expect(queries.sort()).toEqual(["/x/hours acme", "/x/recap acme"]);
+		old = true;
+		await expect(run()).rejects.toThrow();
+	} finally { server.stop(true); }
+});

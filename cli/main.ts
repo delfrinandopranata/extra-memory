@@ -492,10 +492,10 @@ export const COMMANDS: Record<string, Command> = {
 	report: {
 		summary: "Sum up the work of a week or a month as one text to send",
 		usage: "report",
-		examples: ["report", "report --project shop --since 2026-12-01 --until 2027-01-01 > december.md", "report --since 30d --html > report.html   (to print, or save as PDF)"],
-		flags: { project: "Only this project (default: every project)", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, html: "Print a web page instead of Markdown" },
+		examples: ["report", "report --project shop --since 2026-12-01 --until 2027-01-01 > december.md", "report --since 30d --html > report.html   (to print, or save as PDF)", "report --tag acme --since 30d   (one client, over several projects)"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, html: "Print a web page instead of Markdown" },
 		args: [0, 0],
-		run: (config, _args, values) => report(config, { project: values.project === "*" ? undefined : values.project, since: values.since, until: values.until }, values.html === true),
+		run: (config, _args, values) => report(config, { project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
 	},
 	overview: {
 		summary: "Show where every project stands: the last work and what is open",
