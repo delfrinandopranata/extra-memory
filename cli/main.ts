@@ -778,10 +778,13 @@ export const COMMANDS: Record<string, Command> = {
 	notes: {
 		summary: "List your notes, newest first",
 		usage: "notes [words]",
-		examples: ["notes", "notes port", "notes --tag acme --project '*'"],
-		flags: { project: `${PROJECT_HELP}; '*' lists every project`, tag: "Only notes with this tag", limit: "How many notes, 1 to 50 (default 20)" },
+		examples: ["notes", "notes port", "notes --tag acme --project '*'", "notes --during last-month", "notes --project '*' --markdown > notes.md"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, tag: "Only notes with this tag", machine: "Only notes written on this machine", since: SINCE_HELP, until: RANGE_FLAGS.until, markdown: "Print each note in full, as Markdown", limit: "How many notes, 1 to 50 (default 20). With --markdown and no words: 1 to 500 (default 500)" },
 		args: [0, Infinity],
-		run: (config, words, values) => notes(config, words, { ...projectFilter(values), tag: values.tag }, limitOf(values, 20, 50)),
+		run(config, words, values) {
+			const markdown = values.markdown === true, most = markdown && words.length === 0 ? 500 : 50;
+			return notes(config, words, { ...projectFilter(values), tag: values.tag, machine: values.machine, since: values.since, until: values.until }, limitOf(values, markdown ? most : 20, most), markdown);
+		},
 	},
 	pin: {
 		summary: "Show a session or note to every new session of its project",

@@ -832,13 +832,20 @@ has at most 20,000 characters. Known [secrets](../explanation/security-model.md)
 ## notes
 
 `extra-memory notes` lists the notes of a project, the newest first, each with its id and the first 600 characters.
+One that is longer says how to see all of it.
 `extra-memory notes port` lists those that [`search`](#search) finds with that word. What an AI tool stored with `remember` is not a note of yours: `search` finds it.
+
+`extra-memory notes --project '*' --markdown > notes.md` saves your notes as one Markdown file, each in full under its time and project.
 
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
 | `--tag <tag>` | Only notes with this [tag](#tag) |
-| `-n`, `--limit <n>` | 1 to 50 notes, default 20 |
+| `--machine <name>` | Only notes written on this machine |
+| `--since <time>`, `--until <time>` | As for `sessions` |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
+| `--markdown` | Print each note in full, as Markdown |
+| `-n`, `--limit <n>` | 1 to 50 notes, default 20. With `--markdown` and no words: 1 to 500, default 500 |
 
 ## pin
 

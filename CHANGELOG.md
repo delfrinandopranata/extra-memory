@@ -6,6 +6,18 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.186.0
+
+### Added
+
+- `extra-memory notes --during last-month` lists [the notes of a time](docs/reference/cli.md#notes), also with `--since`, `--until` and `--machine`.
+- `extra-memory notes --markdown > notes.md` saves your notes as one Markdown file, each in full.
+- `GET /x/events` takes `until` and `full`.
+
+### Changed
+
+- `extra-memory notes` says when a note goes on, and how to see all of it.
+
 ## 2.185.0
 
 ### Added

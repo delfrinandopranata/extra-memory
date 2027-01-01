@@ -52,3 +52,23 @@ test("a note gets tags at once, and its tags and name are no notes", async () =>
 	expect((await notes(config, [], { project: "bills", tag: "none" }, 20)).text).toContain("in project bills with the tag #none.");
 	await expect(note(config, ["x"], "bills", false, undefined, undefined, undefined, ["a+b"])).rejects.toThrow("The note is stored, but without the tag");
 });
+
+test("lists the notes of a time, and prints them in full as Markdown", async () => {
+	const long = `# Plan\n\n${"word ".repeat(200)}end`, at = (id: string, ts: string, text: string, machine = "mac") => ({ uuid: `note:${id}:0`, session_id: `note:${id}`, project: "times", ts, kind: "prompt", text, machine, client: "note" });
+	await fetch(`${config.url}/x/ingest`, { method: "POST", body: JSON.stringify({ events: [at("dec", "2025-12-10T10:00:00Z", long), at("jan", "2026-01-10T10:00:00Z", "new word", "box")] }) });
+	const ids = async (filter: Record<string, string>, words: string[] = []) => (await notes(config, words, { project: "times", ...filter }, 20)).data.notes.map((n) => n.session_id);
+	expect(await ids({})).toEqual(["note:jan", "note:dec"]);
+	expect(await ids({ until: "2026-01-01" })).toEqual(["note:dec"]);
+	expect(await ids({ since: "2026-01-01" }, ["word"])).toEqual(["note:jan"]);
+	expect(await ids({ machine: "box" })).toEqual(["note:jan"]);
+	expect((await notes(config, [], { project: "times", until: "2020-01-01" }, 20)).text).toStartWith("No note of that time in project times");
+	const { text } = await notes(config, [], { project: "times" }, 20);
+	expect(text).toContain("…\n  All of it: extra-memory show note:dec:0 --limit 1");
+	expect(text.match(/All of it/g)).toHaveLength(1);
+	const whole = `## 2025-12-10 10:00\n\n${long}`;
+	expect((await notes(config, [], { project: "times" }, 20, true)).text).toBe(`## 2026-01-10 10:00\n\nnew word\n\n${whole}`);
+	expect((await notes(config, ["plan"], { project: "times" }, 20, true)).text).toBe(whole);
+	expect((await notes(config, ["plan"], {}, 20, true)).text).toStartWith("## 2025-12-10 10:00, times\n");
+	const old = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json({ project: null, events: [] }) }), older = { url: `http://127.0.0.1:${old.port}`, token: "t" };
+	try { for (const [filter, markdown] of [[{ until: "1d" }, false], [{}, true]] as const) await expect(notes(older, [], filter, 20, markdown)).rejects.toThrow(); } finally { await old.stop(true); }
+});
