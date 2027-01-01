@@ -315,9 +315,10 @@ export async function ingestGoose(config: ClientConfig, file: string, state: Sta
 
 /** Sends what is new in one database of Hermes Agent. */
 export async function ingestHermes(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
-	const before = state[file]?.offset ?? 0, { events, newest } = hermesMessages(file, before - OVERLAP_MS);
+	const before = countedState(state, file)?.offset ?? 0, { events, counts, newest } = hermesMessages(file, before - OVERLAP_MS);
 	const sent = await sendEvents(config, events, own);
-	state[file] = { offset: Math.max(before, newest), size: 0 };
+	await sendTokens(config, counts);
+	state[file] = { offset: Math.max(before, newest), size: 0, counted: true };
 	return sent;
 }
 

@@ -3,8 +3,10 @@ import { Database } from "bun:sqlite";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { TokenCount } from "../server/event";
 import { projectOf } from "./common";
 import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { openclawCount } from "./tokens";
 
 export const hermesDir = () => process.env.HERMES_HOME || join(homedir(), ".hermes");
 export const hermesConfig = () => join(hermesDir(), "config.yaml");
@@ -74,7 +76,7 @@ function eventsOf(row: Row, nth: number, session: Session, top: Session): XmEven
 }
 
 /** What is new since then in the sessions of the person, oldest first within a session. */
-export function hermesMessages(file: string, since: number): { events: XmEvent[]; newest: number } {
+export function hermesMessages(file: string, since: number): { events: XmEvent[]; counts: TokenCount[]; newest: number } {
 	const db = new Database(file, { readonly: true });
 	try {
 		db.run("PRAGMA busy_timeout = 3000");
@@ -107,6 +109,13 @@ export function hermesMessages(file: string, since: number): { events: XmEvent[]
 				try { events.push(...eventsOf(row, nth, session, top)); } catch { /* one damaged message leaves the others */ }
 			}
 		}
-		return { events, newest };
+		// What each model took in a session so far. Older versions of Hermes have no such table.
+		const counted = !db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_model_usage'").get() ? [] : db.query(`SELECT session_id, model, max(last_seen) AS at, sum(input_tokens) AS input, sum(output_tokens) AS output, sum(cache_read_tokens) AS cacheRead, sum(cache_write_tokens) AS cacheWrite
+			FROM session_model_usage GROUP BY session_id, model HAVING max(last_seen) >= ?`).all(since / 1000) as (Record<string, unknown> & { session_id: string; model: string; at: number })[];
+		const counts = counted.flatMap((row) => {
+			const session = sessions.get(row.session_id), top = session && topOf(session), count = top && openclawCount({ id: `hermes:${row.session_id}:${row.model}`, at: row.at * 1000, model: row.model }, row);
+			return count ? [{ ...count, session_id: top.id }] : [];
+		});
+		return { events, counts, newest };
 	} finally { db.close(); }
 }

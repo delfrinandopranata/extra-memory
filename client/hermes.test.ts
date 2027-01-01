@@ -3,14 +3,17 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TokenCount } from "../server/event";
 import type { XmEvent } from "./events";
 import { hermesFiles, hermesMessages, isHermesFile, isLocalHermes } from "./hermes";
 import { ingestHermes } from "./ingest";
 
 const START = Date.parse("2026-12-01T10:00:00Z") / 1000, before = process.env.HERMES_HOME;
-let dir: string, file: string, received: XmEvent[] = [];
+let dir: string, file: string, received: XmEvent[] = [], counts: TokenCount[] = [];
 const server = Bun.serve({ port: 0, async fetch(req) {
-	received.push(...((await req.json()) as { events: XmEvent[] }).events);
+	const body = (await req.json()) as { events?: XmEvent[]; counts?: TokenCount[] };
+	received.push(...body.events ?? []);
+	counts.push(...body.counts ?? []);
 	return Response.json({ inserted: 0 });
 } });
 const config = { url: `http://127.0.0.1:${server.port}`, token: "t" };
@@ -26,7 +29,7 @@ beforeEach(async () => {
 	await clean();
 	process.env.HERMES_HOME = dir = await mkdtemp(join(tmpdir(), "xm-hermes-"));
 	file = join(dir, "state.db");
-	received = [];
+	received = []; counts = [];
 	const db = new Database(file, { create: true });
 	db.run("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, cwd TEXT)");
 	db.run("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, timestamp REAL)");
@@ -105,4 +108,24 @@ test("finds the database of each profile, and sends what is new", async () => {
 	put("s1", "user", "much later", 7200); received = [];
 	await ingestHermes(config, file, state);
 	expect(received.map((e) => e.text)).toEqual(["later", "much later"]);
+});
+test("the tokens of each model count once, for the session that the person sees", async () => {
+	session("s1", "cli"); session("a1", "subagent", "s1", null); session("t1", "telegram");
+	for (const id of ["s1", "a1", "t1"]) put(id, "user", "hi", 0);
+	const state: Parameters<typeof ingestHermes>[2] = {};
+	await ingestHermes(config, file, state); // a version without counts
+	expect(counts).toEqual([]);
+	delete state[file]!.counted; // as extra-memory before 2.185.0 left it
+	change((db) => db.run("CREATE TABLE session_model_usage (session_id TEXT, model TEXT, task TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, last_seen REAL)"));
+	const use = (id: string, model: string, task: string, output: number, at: number) => change((db) => db.query("INSERT INTO session_model_usage VALUES (?, ?, ?, 40, ?, 60, 5, ?)").run(id, model, task, output, START + at));
+	use("s1", "m", "", 7, 1); use("s1", "m", "title", 1, 2); use("s1", "n", "", 0, 1); use("a1", "", "", 3, 1); use("t1", "m", "", 9, 1);
+	received = [];
+	await ingestHermes(config, file, state);
+	expect(received).toHaveLength(2); // once more: the API leaves out what it has
+	expect(counts.sort((a, b) => a.uuid.localeCompare(b.uuid))).toEqual([
+		{ uuid: "hermes:a1:", session_id: "s1", ts: "2026-12-01T10:00:01.000Z", model: null, input: 40, output: 3, cache_read: 60, cache_write: 5 },
+		{ uuid: "hermes:s1:m", session_id: "s1", ts: "2026-12-01T10:00:02.000Z", model: "m", input: 80, output: 8, cache_read: 120, cache_write: 10 },
+		{ uuid: "hermes:s1:n", session_id: "s1", ts: "2026-12-01T10:00:01.000Z", model: "n", input: 40, output: 0, cache_read: 60, cache_write: 5 }]);
+	use("s1", "n", "more", 4, 3601);
+	expect(hermesMessages(file, (START + 3600) * 1000).counts.map((c) => [c.uuid, c.output])).toEqual([["hermes:s1:n", 4]]);
 });
