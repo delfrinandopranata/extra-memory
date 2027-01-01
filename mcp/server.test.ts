@@ -9,6 +9,10 @@ beforeAll(() => {
 	api = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
 		const url = new URL(request.url);
 		if (url.pathname === "/x/hours") return Response.json({ tag: url.searchParams.get("tag") ?? undefined, pause_minutes: 15, seconds: 5400, days: [{ day: "2026-12-07", seconds: 5400 }], projects: [{ project: url.searchParams.get("project") ?? "all", seconds: 5400 }], entries: [{ day: "2026-12-07", project: "shop", seconds: 5400, sessions: 1, prompts: 2 }] });
+		if (url.pathname === "/x/session/tag") {
+			const body = await request.json() as { id: string };
+			return body.id === "gone" ? Response.json({ error: "session not found" }, { status: 404 }) : Response.json({ session_id: body.id, asked: body });
+		}
 		return Response.json({ path: url.pathname, query: Object.fromEntries(url.searchParams), body: request.method === "POST" ? await request.json() : null, ...(url.searchParams.get("machine") === "older" ? {} : { sort: "recent", unfinished: true, tag: "release" }) });
 	} });
 });
@@ -21,11 +25,11 @@ const callTool = async (name: string, args: object = {}) => JSON.parse((await rp
 test("reports the package version and every tool", async () => {
 	expect((await rpc("initialize")).serverInfo).toEqual({ name: "extra-memory", version });
 	expect((await rpc("tools/list")).tools.map((t: { name: string }) => t.name)).toEqual(
-		["search", "session", "sessions", "file", "files", "commands", "stats", "recap", "hours", "context", "remember", "work_state_read", "work_state_write"]);
+		["search", "session", "sessions", "file", "files", "commands", "stats", "recap", "hours", "context", "remember", "tag", "work_state_read", "work_state_write"]);
 });
 test("the tools that only read say so", async () => {
 	const { tools } = await rpc("tools/list");
-	expect(tools.filter((t: { annotations: { readOnlyHint: boolean } }) => !t.annotations.readOnlyHint).map((t: { name: string }) => t.name)).toEqual(["remember", "work_state_write"]);
+	expect(tools.filter((t: { annotations: { readOnlyHint: boolean } }) => !t.annotations.readOnlyHint).map((t: { name: string }) => t.name)).toEqual(["remember", "tag", "work_state_write"]);
 });
 test("a tool that starts the server elsewhere passes on the folder of the session", async () => {
 	process.env.XM_CWD = "/tmp";
@@ -69,6 +73,15 @@ test("hours gives the time as text, also per week and with what it costs", async
 	expect((await callTool("hours", { project: "*", tag: "acme" })).hours).toContain("Mon 2026-12-07  1h 30m\n  1h 30m  shop  1 session, 2 prompts");
 	expect((await callTool("hours", { per: "week", rate: 90 })).hours).toStartWith("1h 30m on 1 day, 135.00 at 90 an hour.");
 	for (const [args, message] of [[{ per: "year" }, "week or month"], [{ rate: -1 }, "rate must be"]] as const) expect((await rpc("tools/call", { name: "hours", arguments: args })).content[0].text).toContain(message);
+});
+test("tag changes several sessions, and says which ids are wrong", async () => {
+	expect(await callTool("tag", { sessions: ["a", "gone", "b", "a"], add: ["acme"] })).toEqual({ sessions: [{ session_id: "a", asked: { id: "a", add: ["acme"] } }, { session_id: "b", asked: { id: "b", add: ["acme"] } }],
+		failed: [{ id: "gone", error: expect.stringContaining("session not found") }] });
+	expect((await callTool("tag", { sessions: ["a"], add: ["x"], remove: ["y"] })).sessions).toEqual([{ session_id: "a", asked: { id: "a", remove: ["y"] } }]);
+	for (const [args, message] of [[{ sessions: ["a"] }, "which tags"], [{ sessions: [], add: ["x"] }, "1 to 100"], [{ sessions: "a", add: ["x"] }, "list of texts"], [{ sessions: ["gone"], add: ["x"] }, "not found"]] as const) {
+		expect((await rpc("tools/call", { name: "tag", arguments: args }))).toMatchObject({ isError: true, content: [{ text: expect.stringContaining(message) }] });
+	}
+	expect((await rpc("tools/call", { name: "sessions", arguments: { untagged: true } })).content[0].text).toContain("too old");
 });
 test("recap covers every project, with the days of this machine", async () => {
 	expect((await callTool("recap", { project: "*", since: "1d" })).query).toEqual({ since: "1d", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });

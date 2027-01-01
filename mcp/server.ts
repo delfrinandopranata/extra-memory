@@ -63,6 +63,7 @@ const TOOLS = [
 		description: "List past sessions active in a time range, newest first, with first prompt and last reply. Use it for \"what was done yesterday\": since yesterday, until today. With unfinished: work that was cut off.",
 		inputSchema: { type: "object", properties: {
 			tag: { ...str, description: "Only sessions that the user gave this tag" },
+			untagged: { type: "boolean", description: "Only sessions without any tag, default false" },
 			unfinished: { type: "boolean", description: "Only sessions that stopped before the AI gave its last reply, default false" },
 			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			limit: { type: "number", description: "1-100, default 20" },
@@ -140,6 +141,15 @@ const TOOLS = [
 		} },
 	},
 	{
+		name: "tag",
+		description: "Give sessions tags, or take tags off, when the user asks for it. A tag groups sessions over projects, for example all work for one client. Find the ids with `sessions` or `search`.",
+		inputSchema: { type: "object", required: ["sessions"], properties: {
+			sessions: { type: "array", items: str, minItems: 1, maxItems: 100, description: "Ids of sessions" },
+			add: { type: "array", items: str, description: "Tags to give, each one word, such as acme" },
+			remove: { type: "array", items: str, description: "Tags to take off" },
+		} },
+	},
+	{
 		name: "work_state_read",
 		description: "Read to-do lists and working state for this project: open items per list, or one list; include_closed for done/dropped items.",
 		inputSchema: { type: "object", properties: { list: str, include_closed: { type: "boolean" }, project: { ...str, description: "Defaults to the current project. * reads the lists of every project" } } },
@@ -155,7 +165,7 @@ const TOOLS = [
 ];
 
 /** Tells an AI tool which tools only read, so that it can run them without a question. Nothing here reaches beyond the memory. */
-const WRITES: Record<string, object> = { remember: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }, work_state_write: { readOnlyHint: false, destructiveHint: false, idempotentHint: false } };
+const WRITES: Record<string, object> = { tag: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }, remember: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }, work_state_write: { readOnlyHint: false, destructiveHint: false, idempotentHint: false } };
 const LISTED = TOOLS.map((tool) => ({ ...tool, annotations: { ...(WRITES[tool.name] ?? { readOnlyHint: true }), openWorldHint: false } }));
 
 /** What a person can choose in the AI tool, often as a command that begins with `/`. */
@@ -292,9 +302,10 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			return api(config, `/x/session?${queryOf({ id, around, limit, offset, kind })}`);
 		}
 		case "sessions": {
-			const { tag, machine, client, since, until, limit } = args, unfinished = args.unfinished === true ? "true" : undefined;
-			const found = await api<{ unfinished?: boolean; tag?: string }>(config, `/x/sessions?${queryOf({ tag, unfinished, ...projectFilter(args), machine, client, since, until, limit })}`);
+			const { tag, machine, client, since, until, limit } = args, unfinished = args.unfinished === true ? "true" : undefined, untagged = args.untagged === true ? "true" : undefined;
+			const found = await api<{ unfinished?: boolean; untagged?: boolean; tag?: string }>(config, `/x/sessions?${queryOf({ tag, untagged, unfinished, ...projectFilter(args), machine, client, since, until, limit })}`);
 			if (tag && !found.tag) throw new Error("The memory is too old for tags. On the host, run: extra-memory update");
+			if (untagged && !found.untagged) throw new Error("The memory is too old to list sessions without a tag. On the host, run: extra-memory update");
 			if (unfinished && !found.unfinished) throw new Error("The memory is too old to list unfinished sessions. On the host, run: extra-memory update");
 			return found;
 		}
@@ -354,6 +365,28 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 				await api(config, "/x/ingest", { body: { cwd, events: events.map((e) => ({ ...e, session_id: noteSession })) } });
 			}
 			return { remembered: true, session_id: noteSession };
+		}
+		case "tag": {
+			const list = (value: unknown, name: string): string[] => {
+				if (value === undefined || value === null) return [];
+				if (!Array.isArray(value) || !value.every((v) => typeof v === "string" && v.trim())) throw new Error(`${name} must be a list of texts`);
+				return [...new Set(value.map((v: string) => v.trim()))];
+			};
+			const ids = list(args.sessions, "sessions"), add = list(args.add, "add"), remove = list(args.remove, "remove");
+			if (ids.length === 0 || ids.length > 100) throw new Error("sessions must hold 1 to 100 ids");
+			if (add.length + remove.length === 0) throw new Error("say which tags to add or to remove");
+			const changed: unknown[] = [], failed: { id: string; error: string }[] = [];
+			for (const id of ids) try {
+				let now: unknown;
+				for (const body of [...(add.length > 0 ? [{ id, add }] : []), ...(remove.length > 0 ? [{ id, remove }] : [])]) now = await api(config, "/x/session/tag", { body });
+				changed.push(now);
+			} catch (error) {
+				// One id that is wrong says nothing about the others.
+				if (!/ 40[04]: /.test(String(error))) throw error;
+				failed.push({ id, error: String((error as Error).message) });
+			}
+			if (changed.length === 0) throw new Error(failed[0]!.error);
+			return { sessions: changed, ...(failed.length > 0 ? { failed } : {}) };
 		}
 		case "work_state_read": {
 			const q = new URLSearchParams(projectArg(args));

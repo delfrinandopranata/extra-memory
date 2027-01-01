@@ -4,7 +4,7 @@
 
 The MCP server `mcp/server.ts` gives an AI tool these tools. `project` defaults to the project of the folder
 that the server was started in. Tools with a window, such as Cursor, may start it elsewhere: then the AI must name it, or the setting `XM_CWD` in
-the `env` of the server names the folder. All tools except `remember` and `work_state_write` are marked as read-only.
+the `env` of the server names the folder. All tools except `remember`, `tag` and `work_state_write` are marked as read-only.
 
 The server speaks MCP 2026-07-28, in which every request names its version, and the versions with a handshake: 2025-11-25,
 2025-06-18, 2025-03-26 and 2024-11-05.
@@ -13,7 +13,7 @@ The server speaks MCP 2026-07-28, in which every request names its version, and 
 |---|---|---|
 | `search` | `query`, `project` or `session`, `machine`, `client`, `only` (`prompt`, `reply` or `tool`, `tag`), `tool`, `since`, `until`, `sort`, `exact`, `per`, `limit` (1 to 50) | Matching prompts, replies and tool calls. With `per: "session"`, only the first of each session, with the number of its `matches`. `sort` is `recent` (default), `oldest` or `relevance`. Without a match, `try` can name a wider query that has some |
 | `session` | `id` or `around`, `limit` (up to 1000), `offset`, `only` | One session's events in order. The first characters of `id` are enough, each cut to 600 characters. If `next_offset` is not null, pass it as `offset` with `id` to read on. `around` is the `uuid` of a found event: it comes in full, with the events before and after it |
-| `sessions` | `tag`, `unfinished`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first. With `unfinished`, only those that stopped before the last reply |
+| `sessions` | `tag`, `untagged`, `unfinished`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions active in that time, newest first. With `unfinished`, only those that stopped before the last reply |
 | `file` | `path`, `line`, `recover`, `changed`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions that changed or named a file, newest first, with the first prompt. `event` opens with `session` as `around`. With `line`, the text of one line: the session that wrote it, with the prompt and the reply, as [`why`](cli.md#why) shows. With `recover`, the text of the file as the AI tools left it, up to 50,000 characters, as [`recover`](cli.md#recover) prints it: `until` gives an older one, and `notes` says what is missing |
 | `files` | `query`, `project` or `session`, `machine`, `client`, `since`, `until`, `sort`, `limit` (1 to 100) | Files that edit tools changed, latest first, or most changed first with `sort` as `often`, with the number of changes and sessions. `total` counts them all |
 | `commands` | `query`, `project` or `session`, `machine`, `client`, `since`, `until`, `sort`, `limit` (1 to 100) | Shell commands that were run, latest first, or most run first with `sort` as `often`, each once with its number of runs |
@@ -22,6 +22,7 @@ The server speaks MCP 2026-07-28, in which every request names its version, and 
 | `hours` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `per` (`week` or `month`), `rate` | How long was worked on each day and project, as the text that [`hours`](cli.md#hours) prints. With `rate`, an amount for an hour, also what it costs |
 | `context` | `project`, `limit` | Pinned sessions, recent sessions with the files they changed, and open lists |
 | `remember` | `text`, `request`, `project` | Stores a note as a session of its own, labelled with the AI tool. For tools without hooks |
+| `tag` | `sessions` (1 to 100 ids), `add`, `remove` | Gives these sessions [tags](cli.md#tag), or takes them off. `sessions` has all tags of each one now, and `failed` the ids that could not be changed |
 | `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
 | `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open. An item can have a day in `due`, such as `2027-01-31` |
 

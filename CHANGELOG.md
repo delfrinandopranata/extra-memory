@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.160.0
+
+### Added
+
+- AI tools can give sessions tags when you ask for it, with the new MCP tool [`tag`](docs/reference/mcp-tools.md).
+- The MCP tool `sessions` takes `untagged`, to find the sessions without a tag.
+
 ## 2.159.0
 
 ### Added
