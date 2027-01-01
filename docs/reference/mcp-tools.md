@@ -37,6 +37,8 @@ prompts of MCP servers.
 | `continue` | `session`: an id or its first characters. Default: the newest session of the project before this one | To go on with that session, of any AI tool and machine. The text holds its first prompt, its last prompts and its last reply, as with [`resume --in`](cli.md#resume) |
 | `find` | `words` | To look for past work on this, and to say what came out of it |
 | `recap` | `since`. Default: `yesterday` | To sum up what was done in every project |
+| `standup` | None | To write what you say in a short meeting: the last day with work, today and what is next. The text holds what [`standup`](cli.md#standup) prints |
+| `report` | `since`. Default: today and the 6 days before | To write a report for someone who does not know the code. The text holds what [`report`](cli.md#report) prints |
 | `open` | None | To list what is still open in the to-do lists of the project |
 | `remember` | `text` | To store this for later sessions |
 

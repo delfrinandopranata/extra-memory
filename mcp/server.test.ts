@@ -141,7 +141,7 @@ test("Zed's threads are stored when they changed, once they are quiet or every 1
 
 test("prompts are listed, and filled in with what was given", async () => {
 	const { prompts } = await rpc("prompts/list");
-	expect(prompts.map((p: { name: string }) => p.name)).toEqual(["continue", "find", "recap", "open", "remember"]);
+	expect(prompts.map((p: { name: string }) => p.name)).toEqual(["continue", "find", "recap", "standup", "report", "open", "remember"]);
 	expect(Object.keys(prompts[1])).toEqual(["name", "description", "arguments"]);
 	const text = async (name: string, args?: object) => { const { messages: [m] } = await rpc("prompts/get", { name, arguments: args }); expect(m.role).toBe("user"); return m.content.text as string; };
 	expect(await text("find", { words: " tunnel timeout " })).toContain("for: tunnel timeout\n");
@@ -169,6 +169,24 @@ test("the prompt `continue` hands over the newest session that began before this
 		asked.length = 0;
 		await get({ session: "0b9c" });
 		expect(new Set(asked)).toEqual(new Set(["0b9c"]));
+	} finally { memory.stop(true); }
+});
+
+test("the prompts `standup` and `report` carry the stored work", async () => {
+	const asked: string[] = [], at = new Date().toISOString();
+	const memory = Bun.serve({ port: 0, fetch(req) {
+		const url = new URL(req.url); asked.push(`${url.pathname} ${url.searchParams.get("since")}`);
+		if (url.pathname === "/x/work-state") return Response.json({ project: null, lists: [{ project: "shop", list: "l", state: {}, items: [{ task: "Ship it", status: "doing", updated: at }] }] });
+		if (url.pathname === "/x/hours") return Response.json({ since: url.searchParams.get("since") === "7d" ? at : url.searchParams.get("since"), seconds: 3600, days: [{ day: "x" }], projects: [{ project: "shop", seconds: 3600 }] });
+		const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+		return Response.json({ until: null, truncated: false, entries: [{ day, project: "shop", session_id: "s", machine: "mac", client: "codex", first_ts: at, last_ts: at, events: 1, prompts: 1, first_prompt: "fix the cart", last_reply: null }] });
+	} });
+	const get = async (name: string, args = {}) => ((await handle({ url: `http://127.0.0.1:${memory.port}`, token: "t" }, { jsonrpc: "2.0", id: 1, method: "prompts/get", params: { name, arguments: args } })) as any).messages[0].content.text as string;
+	try {
+		expect(await get("standup")).toMatch(/no instruction\.\n\n## Today [\s\S]*shop: fix the cart\n\n## Next\n\n- shop: Ship it \(in progress\)$/);
+		asked.length = 0;
+		expect(await get("report", { since: "today" })).toMatch(/# Work from [\s\S]*## shop, 1h 00m\n\nWorked on:\n\n- fix the cart [\s\S]*Open:\n\n- Ship it/);
+		expect(asked.find((a) => a.startsWith("/x/hours"))).toMatch(/hours \d{4}-\d\d-\d\dT/);
 	} finally { memory.stop(true); }
 });
 
