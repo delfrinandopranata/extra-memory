@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import type { Db, Query } from "./db";
-import { countsOf, countTokens, storeTokens, TOKENS_SCHEMA } from "./tokens";
+import { countsOf, countTokens, sessionTokens, storeTokens, TOKENS_SCHEMA } from "./tokens";
 import { webAddresses } from "./link";
 import { SHELL_TOOLS, shellCommand } from "./command";
 import { type IngestEvent, validEvent } from "./event";
@@ -794,7 +794,7 @@ async function session(sql: Db, url: URL): Promise<Response> {
 		  AND (${tools}::text IS NULL OR (kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${tools}::text::jsonb)))) AND (${pattern}::text IS NULL OR text ~* ${pattern})
 		ORDER BY ts, length(uuid), uuid LIMIT ${limit} OFFSET ${offset}`;
 	const end = offset + events.length;
-	return json(200, { session: { ...meta, first_prompt: meta.title ?? meta.first_prompt }, total, offset, next_offset: events.length > 0 && end < total ? end : null, events });
+	return json(200, { session: { ...meta, first_prompt: meta.title ?? meta.first_prompt, tokens: await sessionTokens(sql, id) }, total, offset, next_offset: events.length > 0 && end < total ? end : null, events });
 }
 
 /** Removes a session for good, and remembers its id so that a later ingest of its transcript stores nothing. */

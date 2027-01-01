@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { startBrowse } from "./browse";
 
 const EVIL = `<script>alert(1)</script> & "x" '`;
-const session = { session_id: "s1", project: "shop", machine: "mac", client: "codex", first_ts: "2026-01-01T10:00:00Z", last_ts: "2026-01-01T10:20:00Z", events: 3, first_prompt: EVIL, last_reply: "done" };
+const session = { session_id: "s1", project: "shop", machine: "mac", client: "codex", first_ts: "2026-01-01T10:00:00Z", last_ts: "2026-01-01T10:20:00Z", events: 3, first_prompt: EVIL, last_reply: "done", tokens: { input: 1234, output: 56, cache_read: 0, cache_write: 0, models: [EVIL] } };
 const event = { uuid: "e:1", ts: session.first_ts, kind: "prompt", tool: null, text: EVIL };
 const asked: { path: string; body: any }[] = [];
 let memory: ReturnType<typeof Bun.serve>, app: ReturnType<typeof startBrowse>, cookie = "";
@@ -92,6 +92,7 @@ test("a long session has parts, and every link says something", async () => {
 	const text = await (await read("/session?id=s1&offset=50")).text();
 	expect(asked.at(-1)?.path).toBe("/x/session?id=s1&full=true&limit=50&offset=50");
 	expect(text).toContain('<a href="/session?id=s1">Earlier</a>');
+	expect(text).toContain("Tokens: 1.2k new input, 56 output, 0 from cache, 0 to cache (");
 	expect(text).toContain('<a href="/session?id=s1&#38;offset=100">Later</a>');
 	expect(await (await read("/")).text()).toContain('<a href="/session?id=s2">s2</a>');
 });

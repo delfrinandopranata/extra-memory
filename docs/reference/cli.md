@@ -82,7 +82,7 @@ long session does not hide the others. It counts among the first 2,000 matches.
 ## session
 
 `extra-memory session <id>` shows one session in order. The first characters of the id are enough, from 4 on, when only one
-session fits. Without an id it shows the newest session of the project.
+session fits. Without an id it shows the newest session of the project. At the end it says how many [tokens](#tokens) the session took, if that is known.
 
 | Flag | Meaning |
 |---|---|
