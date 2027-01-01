@@ -20,6 +20,8 @@ The memory knows when you worked with an AI tool, on which project and on what. 
    extra-memory hours --tag acme --since 2026-12-01 --until 2027-01-01 --per week
    ```
 
+   With `--rate 90` it also shows what they cost at 90 an hour. That works for the table of the next step too.
+
 3. Save the table for a spreadsheet, with one line for each day and project:
 
    ```bash

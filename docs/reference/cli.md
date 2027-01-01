@@ -489,6 +489,9 @@ without an AI tool is not in it, and a single command of more than 15 minutes co
 `extra-memory hours --since 2026-01-01 --per month` adds the days of each month up, and `--per week` those of each week from Monday. The first
 and the last one have only the days that `--since` and `--until` leave in. A session can go on for several days, so sessions are not counted there.
 
+`extra-memory hours --rate 90` also shows what the time costs at 90 an hour, in any currency, and adds the column `amount` to the table. It
+counts whole minutes. Two projects at the same time each get the amount, and the total has it once.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project |
@@ -497,6 +500,7 @@ and the last one have only the days that `--since` and `--until` leave in. A ses
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
 | `--per <period>` | Add the days up, per `week` or `month` |
+| `--rate <amount>` | Also show what the time costs, at this amount for an hour |
 | `--csv` | Print comma-separated values |
 
 ## private

@@ -1,6 +1,6 @@
 /** `extra-memory hours`: how long was worked on each day and project, from the times of the stored events. */
 import { api, type ClientConfig } from "../client/common";
-import { OldMemoryError } from "./usage";
+import { OldMemoryError, UsageError } from "./usage";
 
 interface Hours { tag?: string; since: string; pause_minutes: number; seconds: number; days: { day: string; seconds: number }[]; projects: { project: string; seconds: number }[];
 	entries: { day: string; project: string; seconds: number; sessions: number; prompts: number }[] }
@@ -33,21 +33,33 @@ function inPeriods(data: Hours, per: Per) {
 	return [...periods.values()].sort((a, b) => b.start.localeCompare(a.start)).map((p) => ({ ...p, projects: [...p.projects.values()].sort((a, b) => b.seconds - a.seconds) }));
 }
 
-export async function hours(config: ClientConfig, filter: Record<string, string | undefined>, csv: boolean, per?: Per) {
+/** What a time costs at a rate for an hour. It counts whole minutes, as the time is shown. */
+export const amount = (seconds: number, rate: number) => (Math.round(Math.round(seconds / 60) * rate * 100 / 60) / 100).toFixed(2);
+
+/** The rate for an hour, such as 90 or 90.50. */
+export function rateOf(text: string): number {
+	if (!/^\d{1,9}(\.\d{1,2})?$/.test(text) || Number(text) === 0) throw new UsageError(`--rate must be an amount for an hour, such as 90 or 90.50, not "${text}"`);
+	return Number(text);
+}
+
+export async function hours(config: ClientConfig, filter: Record<string, string | undefined>, csv: boolean, per?: Per, rate?: number) {
 	const query = new URLSearchParams(Object.entries({ ...filter, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }).filter((e): e is [string, string] => e[1] !== undefined));
-	const data = await api<Hours>(config, `/x/hours?${query}`, { timeoutMs: 60_000 });
-	if (filter.tag?.trim() && !data.tag) throw new OldMemoryError();
-	const total = `${length(data.seconds)} on ${count(data.days.length, "day")}. Pauses of more than ${data.pause_minutes} minutes are not counted.`;
-	const sums = data.projects.length > 1 ? ["", "Projects", ...data.projects.map((p) => `  ${length(p.seconds)}  ${p.project}`)] : [];
+	const given = await api<Hours>(config, `/x/hours?${query}`, { timeoutMs: 60_000 });
+	if (filter.tag?.trim() && !given.tag) throw new OldMemoryError();
+	const priced = <T extends { seconds: number }>(part: T) => (rate === undefined ? part : { ...part, amount: Number(amount(part.seconds, rate)) });
+	const cost = (seconds: number) => (rate === undefined ? "" : `  ${amount(seconds, rate)}`), column = rate === undefined ? "" : ",amount", value = (seconds: number) => (rate === undefined ? [] : [amount(seconds, rate)]);
+	const data = { ...priced(given), ...(rate === undefined ? {} : { rate }), days: given.days.map(priced), projects: given.projects.map(priced), entries: given.entries.map(priced) };
+	const total = `${length(data.seconds)} on ${count(data.days.length, "day")}${rate === undefined ? "" : `, ${amount(data.seconds, rate)} at ${rate} an hour`}. Pauses of more than ${data.pause_minutes} minutes are not counted.`;
+	const sums = data.projects.length > 1 ? ["", "Projects", ...data.projects.map((p) => `  ${length(p.seconds)}${cost(p.seconds)}  ${p.project}`)] : [];
 	if (per !== undefined && (csv || data.entries.length > 0)) {
-		const periods = inPeriods(data, per), { days: _, entries: __, ...rest } = data;
-		return { data: { ...rest, per, periods }, text: (csv ? [`${per},project,hours,prompts`, ...periods.flatMap((p) => p.projects.map((e) => [p.start, cell(e.project), (e.seconds / 3600).toFixed(2), e.prompts].join(",")))]
-			: [total, ...periods.flatMap((p) => ["", `${per === "week" ? "Week from " : ""}${p.start}  ${length(p.seconds)} on ${count(p.days, "day")}`, ...p.projects.map((e) => `  ${length(e.seconds)}  ${e.project}  ${count(e.prompts, "prompt")}`)]), ...sums]).join("\n") };
+		const periods = inPeriods(data, per).map((p) => ({ ...priced(p), projects: p.projects.map(priced) })), { days: _, entries: __, ...rest } = data;
+		return { data: { ...rest, per, periods }, text: (csv ? [`${per},project,hours,prompts${column}`, ...periods.flatMap((p) => p.projects.map((e) => [p.start, cell(e.project), (e.seconds / 3600).toFixed(2), e.prompts, ...value(e.seconds)].join(",")))]
+			: [total, ...periods.flatMap((p) => ["", `${per === "week" ? "Week from " : ""}${p.start}  ${length(p.seconds)} on ${count(p.days, "day")}${cost(p.seconds)}`, ...p.projects.map((e) => `  ${length(e.seconds)}${cost(e.seconds)}  ${e.project}  ${count(e.prompts, "prompt")}`)]), ...sums]).join("\n") };
 	}
-	if (csv) return { data, text: ["day,project,hours,sessions,prompts", ...data.entries.map((e) => [e.day, cell(e.project), (e.seconds / 3600).toFixed(2), e.sessions, e.prompts].join(","))].join("\n") };
+	if (csv) return { data, text: [`day,project,hours,sessions,prompts${column}`, ...data.entries.map((e) => [e.day, cell(e.project), (e.seconds / 3600).toFixed(2), e.sessions, e.prompts, ...value(e.seconds)].join(","))].join("\n") };
 	if (data.entries.length === 0) return { data, text: "No work is stored in that time." };
 	const weekday = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "short" }), of = Map.groupBy(data.entries, (e) => e.day);
 	return { data, text: [total,
-		...data.days.flatMap((d) => ["", `${weekday.format(new Date(`${d.day}T00:00:00Z`))} ${d.day}  ${length(d.seconds)}`, ...(of.get(d.day) ?? []).map((e) => `  ${length(e.seconds)}  ${e.project}  ${count(e.sessions, "session")}, ${count(e.prompts, "prompt")}`)]),
+		...data.days.flatMap((d) => ["", `${weekday.format(new Date(`${d.day}T00:00:00Z`))} ${d.day}  ${length(d.seconds)}${cost(d.seconds)}`, ...(of.get(d.day) ?? []).map((e) => `  ${length(e.seconds)}${cost(e.seconds)}  ${e.project}  ${count(e.sessions, "session")}, ${count(e.prompts, "prompt")}`)]),
 		...sums].join("\n") };
 }

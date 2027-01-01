@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { hours, length, periodOf } from "./hours";
+import { amount, hours, length, periodOf, rateOf } from "./hours";
 
 let dir: string, sql: Db;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
@@ -54,6 +54,19 @@ test("adds the days of a week or a month up", async () => {
 	const shop = await hours(config, { since: "2026-01-01", until: "2026-02-01", project: "shop" }, true, "month");
 	expect(shop.text).toBe("month,project,hours,prompts\n2026-01,shop,0.67,4");
 	expect((await hours(config, { since: "2030-01-01" }, false, "month")).text).toBe("No work is stored in that time.");
+});
+test("shows what the time costs at a rate for an hour", async () => {
+	expect([amount(1200, 90), amount(1229, 90), amount(600, 1.01), amount(0, 90)]).toEqual(["30.00", "30.00", "0.17", "0.00"]);
+	expect(rateOf("90.50")).toBe(90.5);
+	for (const wrong of ["", "0", "-5", "90,50", "1e3", "ten", "1.234"]) expect(() => rateOf(wrong)).toThrow("--rate must be");
+	const range = { since: "2026-01-05T09:00:00Z", until: "2026-01-05T12:00:00Z" };
+	const { data, text } = await hours(config, range, false, undefined, 90) as { data: any; text: string };
+	expect(text).toStartWith("0h 40m on 1 day, 60.00 at 90 an hour. Pauses");
+	expect(text).toContain("2026-01-05  0h 40m  60.00\n  0h 30m  45.00  shop  2 sessions, 3 prompts\n");
+	expect(data).toMatchObject({ rate: 90, amount: 60, days: [{ amount: 60 }], projects: [{ amount: 45 }, { amount: 30 }], entries: [{ amount: 45 }, { amount: 30 }] });
+	expect((await hours(config, range, true, undefined, 90)).text).toStartWith("day,project,hours,sessions,prompts,amount\n2026-01-05,shop,0.50,2,3,45.00\n");
+	expect((await hours(config, range, true, "week", 90)).text).toStartWith("week,project,hours,prompts,amount\n2026-01-05,shop,0.50,3,45.00\n");
+	expect((await hours(config, range, false, "week", 90)).text).toContain("Week from 2026-01-05  0h 40m on 1 day  60.00\n  0h 30m  45.00  shop  3 prompts\n");
 });
 test("gives the same time as adding up every gap, whatever the events and the time zone", async () => {
 	// Gaps of a few seconds up to an hour, many near 15 minutes, in three projects at once. The numbers look random and are the same in every run.
