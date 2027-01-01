@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changeList, checkboxes, dueDay, editItem, findTask, importList, itemsOf } from "./lists";
+import { changeList, checkboxes, dueDay, editItem, findTask, importList, itemsOf, moveItem } from "./lists";
 
 test("an item is found by its exact text first, else by words that only it contains", () => {
 	const tasks = ["Test", "Test on a Mac", "Write docs"];
@@ -81,5 +81,23 @@ test("edit finds the item by its words, and sends its exact text with the new on
 		await expect(edit(["rel", "docs"])).rejects.toThrow("usage:");
 		await expect(edit(["rel", "docs"], "x", "*")).rejects.toThrow("one project");
 		expect(sent).toHaveLength(1);
+	} finally { await server.stop(true); }
+});
+test("move finds the item by its words, and rename takes the whole list", async () => {
+	const sent: any[] = [];
+	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+		if (request.method !== "POST") return Response.json({ project: "p", lists: new URL(request.url).searchParams.get("list") === "none" ? [] : [{ list: "rel", state: {}, items: [{ task: "Write docs" }, { task: "Write code" }] }] });
+		const body = await request.json() as any;
+		sent.push([new URL(request.url).pathname, body]);
+		return Response.json({ project: "p", to: body.to, lists: [] });
+	} });
+	const move = (args: string[], to?: string, project = "p") => moveItem({ url: `http://127.0.0.1:${server.port}`, token: "t" }, { project }, args, to);
+	try {
+		expect((await move(["move", "rel", "docs"], "later")).change).toBe("Moved to later: Write docs");
+		expect((await move(["rename", "rel"], "2027")).change).toBe("Renamed: rel to 2027");
+		expect(sent).toEqual([["/x/work-state/move", { project: "p", list: "rel", task: "Write docs", to: "later" }], ["/x/work-state/move", { project: "p", list: "rel", to: "2027" }]]);
+		for (const [args, to, message] of [[["move", "rel"], "x", "usage:"], [["rename", "rel", "docs"], "x", "usage:"], [["move", "rel", "docs"], undefined, "usage:"], [["move", "rel", "write"], "x", "2 items"], [["rename", "none"], "x", "no list"]] as [string[], string | undefined, string][]) await expect(move(args, to)).rejects.toThrow(message);
+		await expect(move(["rename", "rel"], "x", "*")).rejects.toThrow("one project");
+		expect(sent).toHaveLength(2);
 	} finally { await server.stop(true); }
 });

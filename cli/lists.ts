@@ -34,7 +34,7 @@ export function findTask(tasks: string[], words: string): string {
 }
 
 export async function changeList(config: ClientConfig, where: { project: string; cwd?: string }, [action, list, ...words]: string[], due?: string) {
-	if (!Object.hasOwn(STATUS, action)) throw new UsageError(`lists knows ${Object.keys(STATUS).join(", ")}, edit and import, not "${action}"`);
+	if (!Object.hasOwn(STATUS, action)) throw new UsageError(`lists knows ${Object.keys(STATUS).join(", ")}, edit, move, rename and import, not "${action}"`);
 	const text = words.join(" ").trim(), name = list?.trim();
 	if (!name || !text) throw new UsageError(`usage: extra-memory lists ${action} <list> <task>`);
 	if (where.project.trim() === "*") throw new UsageError("--project must name one project to change a list");
@@ -61,6 +61,18 @@ export async function editItem(config: ClientConfig, where: { project: string; c
 	const task = findTask(lists[0]!.items.map((i) => String(i.task)), text);
 	const data = await api<Lists & { task: string; to: string }>(config, "/x/work-state/rename", { timeoutMs: TIMEOUT_MS, body: { ...where, list: name, task, to: to.trim() } });
 	return { data, change: `Changed: ${task}\n     to: ${data.to}` };
+}
+
+/** Puts an item into another list of the project, or without an item gives the whole list another name. */
+export async function moveItem(config: ClientConfig, where: { project: string; cwd?: string }, [action, list, ...words]: string[], to: string | undefined) {
+	const name = list?.trim(), text = words.join(" ").trim(), whole = action === "rename";
+	if (!name || (whole ? text !== "" : !text) || !to?.trim()) throw new UsageError(whole ? "usage: extra-memory lists rename <list> --to <new name>" : "usage: extra-memory lists move <list> <task> --to <other list>");
+	if (where.project.trim() === "*") throw new UsageError("--project must name one project to change a list");
+	const { project, lists } = await api<Lists>(config, `/x/work-state?${new URLSearchParams({ ...where, list: name, include_closed: "true" })}`, { timeoutMs: TIMEOUT_MS });
+	if (lists.length === 0) throw new ListError(`Project ${project} has no list "${name}".\nFind names with: extra-memory lists --all`);
+	const task = whole ? undefined : findTask(lists[0]!.items.map((i) => String(i.task)), text);
+	const data = await api<Lists & { to: string }>(config, "/x/work-state/move", { timeoutMs: TIMEOUT_MS, body: { ...where, list: name, task, to: to.trim() } });
+	return { data, change: whole ? `Renamed: ${name} to ${data.to}` : `Moved to ${data.to}: ${task}` };
 }
 
 /** How a check box shows each status. Obsidian and others know the last two as well. */

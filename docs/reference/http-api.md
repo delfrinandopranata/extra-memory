@@ -57,6 +57,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /x/work-state` | `project`, or `*` for every one, `list`, `include_closed=true` | `lists`. With `*`, each has its `project` |
 | `POST /x/work-state` | `project`, `list`, `fields`, `machine`, `account`, `from`: the folder where it was made, refused when that is private | `lists`: the changed list, if still open |
 | `POST /x/work-state/rename` | `project`, `list`, `task`: the exact text of an item, `to`: its new text, which no other item of the list may have | `task`, `to` and `lists`: the changed list, if still open |
+| `POST /x/work-state/move` | `project`, `list`, `to`: another list, `task`: the exact text of an item, which `to` may not have yet. Without `task` the whole list gets the name `to`, which no list may have yet | `to`, `task`, `entries`: how many were moved, and `lists`: the list `to`, if open |
 
 Every route that takes `project`, except `DELETE /x/project` and `POST /x/projects/rename`, also takes `cwd`, a full folder path. The project is then that of the folder, and
 `project` is ignored.

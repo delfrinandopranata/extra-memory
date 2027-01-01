@@ -1212,6 +1212,22 @@ async function renameTask(sql: Db, request: Request): Promise<Response> {
 	return renamed ? json(200, { project, task, to, lists: await openWorkState(sql, project, list, false) }) : json(404, { error: "item not found" });
 }
 
+/** Moves an item to another list of the project, or without an item gives the whole list another name, with every entry. */
+async function moveInLists(sql: Db, request: Request): Promise<Response> {
+	const body = await objectBody(request);
+	const project = await projectParam(sql, body.project, body.cwd), list = optional(body.list, "list"), task = optional(body.task, "task"), given = optional(body.to, "to");
+	if (!project || project === "*" || !list || !given?.trim()) throw new BadRequest("project, list and to are required, and project must name one project");
+	const to = redact(clean(given.trim()) as string);
+	if (to === list) throw new BadRequest(`to must name another list than ${list}`);
+	const entries: number = await sql.begin(async (tx: Query) => {
+		const [{ known, taken }] = await tx`SELECT coalesce(bool_or(list_name = ${list}), false) AS known, coalesce(bool_or(list_name = ${to}), false) AS taken
+			FROM xm.work_state WHERE project = ${project} AND (${task}::text IS NULL OR fields->>'task' = ${task})`;
+		if (known && taken) throw new BadRequest(task === null ? `list ${to} exists already` : `list ${to} already has an item with that text`);
+		return known ? (await tx`UPDATE xm.work_state SET list_name = ${to} WHERE project = ${project} AND list_name = ${list} AND (${task}::text IS NULL OR fields->>'task' = ${task}) RETURNING 1`).length : 0;
+	});
+	return entries > 0 ? json(200, { project, list, to, ...(task === null ? {} : { task }), entries, lists: await openWorkState(sql, project, to, false) }) : json(404, { error: task === null ? "list not found" : "item not found" });
+}
+
 async function projectFolders(sql: Db): Promise<string[]> {
 	const [row] = await sql`SELECT value FROM xm.settings WHERE key = 'project_folders'`;
 	return row?.value ?? [];
@@ -1524,6 +1540,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
 	if (pathname === "/x/work-state" && (request.method === "GET" || request.method === "POST")) return workState(sql, request, url);
+	if (pathname === "/x/work-state/move" && request.method === "POST") return moveInLists(sql, request);
 	if (pathname === "/x/work-state/rename" && request.method === "POST") return renameTask(sql, request);
 	if (pathname === "/x/work-state" && request.method === "DELETE") return deleteList(sql, url);
 	if (pathname === "/x/project" && request.method === "DELETE") return deleteProject(sql, url);
