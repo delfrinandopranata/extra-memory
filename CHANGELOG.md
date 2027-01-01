@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.164.0
+
+### Added
+
+- `extra-memory delete --tag acme` deletes every session [with one tag](docs/reference/cli.md#delete), for example all work for a client when the contract ends. It shows what would go, and asks first.
+
 ## 2.163.0
 
 ### Changed

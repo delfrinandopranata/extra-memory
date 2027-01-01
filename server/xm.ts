@@ -805,6 +805,25 @@ async function deleteSession(sql: Db, url: URL): Promise<Response> {
 	});
 }
 
+/** Removes every session with a tag, of every project or of one, also the pinned ones and notes. A route of its own, so that an older memory refuses it. */
+async function deleteTag(sql: Db, url: URL): Promise<Response> {
+	const tag = oneTag(required(url, "tag"))!, project = optional(url.searchParams.get("project"), "project"), dry_run = dryRun(url);
+	return sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const found: { session_id: string; project: string; events: number }[] = await tx`SELECT session_id, project, (SELECT count(*)::int FROM xm.events e WHERE e.session_id = s.session_id) AS events FROM xm.sessions s
+			WHERE (${project}::text IS NULL OR project = ${project}) AND EXISTS (SELECT 1 FROM xm.events e WHERE e.session_id = s.session_id AND e.tool = 'session_tag' AND e.text = ${tag})`;
+		if (found.length === 0) return json(404, { error: "tag not found" });
+		if (!dry_run) {
+			const ids = JSON.stringify(found.map((s) => s.session_id));
+			await tx`INSERT INTO xm.deleted_sessions (session_id) SELECT jsonb_array_elements_text(${ids}::text::jsonb) ON CONFLICT DO NOTHING`;
+			await tx`UPDATE xm.settings SET value = value - ARRAY(SELECT jsonb_array_elements_text(${ids}::text::jsonb)) WHERE key = 'pinned_sessions'`;
+			await tx`DELETE FROM xm.events WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${ids}::text::jsonb)))`;
+			await tx`DELETE FROM xm.sessions WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${ids}::text::jsonb)))`;
+		}
+		return json(200, { tag, project, sessions: found.length, events: found.reduce((n, s) => n + s.events, 0), projects: [...new Set(found.map((s) => s.project))].sort(), dry_run });
+	});
+}
+
 const required = (url: URL, name: string): string => {
 	const value = optional(url.searchParams.get(name), name);
 	if (value === null) throw new BadRequest(`${name} is required`);
@@ -1626,6 +1645,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/work-state/move" && request.method === "POST") return moveInLists(sql, request);
 	if (pathname === "/x/work-state/rename" && request.method === "POST") return renameTask(sql, request);
 	if (pathname === "/x/work-state" && request.method === "DELETE") return deleteList(sql, url);
+	if (pathname === "/x/tag" && request.method === "DELETE") return deleteTag(sql, url);
 	if (pathname === "/x/project" && request.method === "DELETE") return deleteProject(sql, url);
 	if (pathname === "/x/restored" && request.method === "GET") return json(200, { restored: (await sql`SELECT value FROM xm.settings WHERE key = 'restored'`)[0]?.value ?? null });
 	if (pathname === "/x/projects" && (request.method === "GET" || request.method === "POST")) return projects(sql, request);

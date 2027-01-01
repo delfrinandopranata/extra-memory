@@ -574,6 +574,26 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/project/tags", { project: mine, remove: true })).body.tags).toEqual([]);
 	});
 
+	test("the sessions with a tag are deleted together, and do not come back", async () => {
+		const mine = `deltag-${run}`, events = ["a", "b", "c"].map((s) => ({ uuid: `${mine}-${s}`, session_id: `${mine}-${s}`, project: s === "b" ? `${mine}-2` : mine, ts: "2026-01-01T00:00:00Z", kind: "prompt", text: s, machine: "m" }));
+		await call("/x/ingest", { events });
+		const tag = `t${run}`.replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 50);
+		for (const s of ["a", "b"]) await call("/x/session/tag", { id: `${mine}-${s}`, add: [tag] });
+		await call("/x/pins", { id: `${mine}-a` });
+		const remove = async (query: string) => {
+			const res = await handleXm(sql, new Request(`http://test/x/tag?${query}`, { method: "DELETE" }), "/x/tag");
+			return { status: res.status, body: await res.json() as any };
+		};
+		for (const wrong of ["", "tag=", "tag=two words", `tag=${tag}&dry_run=yes`]) expect((await remove(wrong)).status).toBe(400);
+		expect((await remove(`tag=${tag}x`)).status).toBe(404);
+		expect((await remove(`tag=%23${tag}&dry_run=true`)).body).toEqual({ tag, project: null, sessions: 2, events: 4, projects: [mine, `${mine}-2`], dry_run: true });
+		expect((await remove(`tag=${tag}&project=${mine}-2`)).body).toMatchObject({ sessions: 1, projects: [`${mine}-2`] });
+		expect((await remove(`tag=${tag}`)).body).toMatchObject({ sessions: 1, events: 2, dry_run: false });
+		expect((await call("/x/ingest", { events })).body).toEqual({ inserted: 0 });
+		expect((await call(`/x/sessions?project=${mine}`)).body.sessions.map((s: any) => s.session_id)).toEqual([`${mine}-c`]);
+		expect((await call(`/x/pins?project=${mine}`)).body.pinned).toEqual([]);
+	});
+
 	test("work_state: latest value wins, null clears, closing the last item closes the list", async () => {
 		const write = (fields: Record<string, unknown>) => call("/x/work-state", { project, list: "todo", fields });
 		await write({ task: "a", status: "todo" });

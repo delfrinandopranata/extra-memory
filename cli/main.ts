@@ -644,14 +644,14 @@ export const COMMANDS: Record<string, Command> = {
 		run: (config, args) => privacy(config, args),
 	},
 	delete: {
-		summary: "Delete a session, a to-do list, a whole project or old sessions for good",
+		summary: "Delete a session, a to-do list, a whole project, or the old sessions or those with a tag, for good",
 		usage: "delete [id]",
-		examples: ["delete 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "delete --list release", "delete --project old-shop --dry-run", "delete --project old-shop", "delete --before 365d --project '*' --dry-run"],
-		flags: { project: "Delete everything of this project. With --list, only that list of it", list: "Delete this list, of the project of the current folder or of --project",
+		examples: ["delete 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "delete --list release", "delete --project old-shop --dry-run", "delete --project old-shop", "delete --before 365d --project '*' --dry-run", "delete --tag acme --dry-run   (every session with this tag)"],
+		flags: { project: "Delete everything of this project. With --list or --tag, only that list or those sessions of it", tag: "Delete every session with this tag, of every project or of --project", list: "Delete this list, of the project of the current folder or of --project",
 			before: "With --project: only sessions without work since this time, such as 365d ago or a UTC date. --project '*' means every project", machine: "With --before: only this machine", client: "With --before: only this AI tool",
 			"dry-run": "Say what would be deleted, and delete nothing", force: "Do not ask first" },
 		args: [0, 1],
-		run: (config, [id], values) => remove(config, { id, project: values.project, list: values.list, before: values.before, machine: values.machine, client: values.client, dryRun: values["dry-run"] === true, force: values.force === true }),
+		run: (config, [id], values) => remove(config, { id, tag: values.tag, project: values.project, list: values.list, before: values.before, machine: values.machine, client: values.client, dryRun: values["dry-run"] === true, force: values.force === true }),
 	},
 	context: {
 		summary: "Show a project's recent sessions and open lists",
@@ -988,6 +988,7 @@ function explain(error: unknown, config?: ClientConfig, stopped: string | null =
 	if (message.includes('404: {"error":"event not found"}')) return "No event has that id.\nFind ids with: extra-memory search <words>";
 	if (message.includes('404: {"error":"machine not found"}')) return "No machine has that name.\nFind names with: extra-memory machines";
 	if (message.includes('404: {"error":"list not found"}')) return "This project has no list with that name.\nFind names with: extra-memory lists --all";
+	if (message.includes('404: {"error":"tag not found"}')) return "No session has that tag.\nSee all tags with: extra-memory tag";
 	if (message.includes('404: {"error":"project not found"}')) return "Nothing is stored for a project with that name.\nFind names with: extra-memory projects";
 	if (/^\/x\/session 404|\/x\/session\?.* 404: /.test(message) || message.includes('404: {"error":"session not found"}')) return "No session has that id.\nFind ids with: extra-memory search <words>";
 	if (error instanceof OldMemoryError || message.includes('404: {"error":"not found"}') || message.includes('400: {"error":"id is required"}')) return "The memory is older than this command. On the host, run: extra-memory update";
