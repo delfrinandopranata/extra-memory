@@ -182,6 +182,10 @@ sessions changed counts more than one that many did. Without an id it takes the 
 `extra-memory resume` goes on with the newest session of the project on this machine: it starts the AI tool where that session
 ran, in the folder where it began. `extra-memory resume <id>` does so for one session.
 
+`extra-memory resume --pick` lists the 10 newest sessions of the project and asks for the number of one. `extra-memory resume --pick payment retries`
+lists only those that have both words, or parts of words, in their [name](#name) or first prompt, as [`sessions`](#sessions) does. With `--in` the
+list also has the sessions of other machines and of every tool.
+
 It opens sessions of the tools that [`session`](#session) names a command for, and skips others. A session of another machine is
 not opened: the answer gives the command to run there. It needs a terminal, except with `--dry-run`.
 
@@ -198,6 +202,7 @@ cannot be started with a prompt.
 |---|---|
 | `-p`, `--project <name>` | Without an id: another project, or every project with `'*'` |
 | `--client <name>` | Without an id: only this AI tool, by its [name](supported-tools.md) |
+| `--pick` | Choose from a list, which needs a terminal |
 | `--in <name>` | Go on in this AI tool instead of its own |
 | `--dry-run` | Print the command, and start nothing |
 

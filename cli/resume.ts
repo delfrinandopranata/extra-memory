@@ -6,7 +6,7 @@ import { clean, handoverOf } from "../client/handover";
 import { gooseOwnId } from "../client/goose";
 import { lettaResume } from "../client/letta";
 import { nanobotKey } from "../client/nanobot";
-import { InputError, UsageError } from "./usage";
+import { InputError, OldMemoryError, UsageError } from "./usage";
 
 /** The program and its arguments, for a session id. */
 const TOOLS: Record<string, (id: string) => string[]> = {
@@ -42,6 +42,28 @@ export function resumeCommand(s: Stored): string | null {
 }
 
 const TIMEOUT_MS = 10_000;
+
+const PICKED_FROM = 10;
+const day = (ts: string) => ts.slice(0, 16).replace("T", " ");
+const short = (text: string | null | undefined) => [...clean(text ?? "").replace(/\s+/g, " ").trim()].slice(0, 100).join("") || "(no prompt)";
+
+/** Lists the newest sessions, and asks for the number of one. Null when none was picked. `anywhere` takes those of every tool and machine. */
+export async function pick(config: ClientConfig, words: string | undefined, filter: Record<string, string | undefined>, anywhere: boolean): Promise<string | null> {
+	if (!(process.stdin.isTTY && process.stdout.isTTY)) throw new UsageError("--pick asks a question, which needs a terminal. List the sessions with: extra-memory sessions");
+	const query = new URLSearchParams(Object.entries({ query: words, ...filter, ...(anywhere ? {} : { machine: MACHINE }), limit: "100" }).filter((e): e is [string, string] => e[1] !== undefined));
+	const data = await api<{ query?: string; sessions: (Stored & { machine: string; project: string; last_ts: string; first_prompt: string | null })[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
+	if (words !== undefined && data.query === undefined) throw new OldMemoryError(); // before 2.86.0 it passes over the words
+	const found = data.sessions.filter((s) => (anywhere ? s.client !== "note" : resumeArgs(s) !== null)).slice(0, PICKED_FROM);
+	if (found.length === 0) throw new InputError(`No session ${anywhere ? "matches" : "that matches can be opened again on this machine"}.\nSee all sessions with: extra-memory sessions --project '*'`);
+	warn(found.map((s, i) => `${String(i + 1).padStart(2)}  ${day(s.last_ts)}  ${anywhere ? `${s.machine} ` : ""}(${s.client ?? "claude-code"})  ${s.project}  ${short(s.first_prompt)}`).join("\n"));
+	for (;;) {
+		const answer = prompt(`Which one, 1 to ${found.length}? Enter alone picks none:`)?.trim();
+		if (!answer) return null;
+		const chosen = /^\d+$/.test(answer) ? found[Number(answer) - 1] : undefined;
+		if (chosen) return chosen.session_id;
+		warn(`There is no number ${answer} in the list.`);
+	}
+}
 
 /** Starts the AI tool of the session given, or of the newest one of a project on this machine, in the folder of that session. */
 export async function resume(config: ClientConfig, given: string | undefined, filter: Record<string, string | undefined>, dryRun: boolean) {
