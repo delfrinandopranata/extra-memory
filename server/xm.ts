@@ -794,7 +794,8 @@ async function session(sql: Db, url: URL): Promise<Response> {
 		  AND (${tools}::text IS NULL OR (kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${tools}::text::jsonb)))) AND (${pattern}::text IS NULL OR text ~* ${pattern})
 		ORDER BY ts, length(uuid), uuid LIMIT ${limit} OFFSET ${offset}`;
 	const end = offset + events.length;
-	return json(200, { session: { ...meta, first_prompt: meta.title ?? meta.first_prompt, tokens: await sessionTokens(sql, id) }, total, offset, next_offset: events.length > 0 && end < total ? end : null, events });
+	const [{ tags }] = await sql`SELECT coalesce(json_agg(text ORDER BY text), '[]') AS tags FROM xm.events WHERE session_id = ${id} AND tool = 'session_tag'`;
+	return json(200, { session: { ...meta, first_prompt: meta.title ?? meta.first_prompt, tags, tokens: await sessionTokens(sql, id) }, total, offset, next_offset: events.length > 0 && end < total ? end : null, events });
 }
 
 /** Removes a session for good, and remembers its id so that a later ingest of its transcript stores nothing. */
