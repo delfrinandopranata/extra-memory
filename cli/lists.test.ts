@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changeList, checkboxes, dueDay, findTask, importList, itemsOf } from "./lists";
+import { changeList, checkboxes, dueDay, editItem, findTask, importList, itemsOf } from "./lists";
 
 test("an item is found by its exact text first, else by words that only it contains", () => {
 	const tasks = ["Test", "Test on a Mac", "Write docs"];
@@ -61,5 +61,25 @@ test("an import sends only what is new or other, and passes over what was finish
 		expect(sent.map((s) => s.fields)).toEqual([{ task: "Test", status: "done" }, { task: "Two\nlines", status: "todo", due: null }, { task: "New", status: "todo", due: "2027-02-01" }]);
 		await expect(run("nothing")).rejects.toThrow("no item with a check box");
 		await expect(run(text, false, "*")).rejects.toThrow("one project");
+	} finally { await server.stop(true); }
+});
+test("edit finds the item by its words, and sends its exact text with the new one", async () => {
+	const sent: [string, any][] = [];
+	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+		const url = new URL(request.url);
+		if (request.method !== "POST") return Response.json({ project: "p", lists: url.searchParams.get("list") === "none" ? [] : [{ list: "rel", state: {}, items: [{ task: "Write docs" }, { task: "Write code" }] }] });
+		const body = await request.json() as any;
+		sent.push([url.pathname, body]);
+		return Response.json({ project: "p", task: body.task, to: body.to, lists: [] });
+	} });
+	const edit = (args: string[], to?: string, project = "p") => editItem({ url: `http://127.0.0.1:${server.port}`, token: "t" }, { project }, args, to);
+	try {
+		expect((await edit(["rel", "DOCS"], " Write the docs ")).change).toBe("Changed: Write docs\n     to: Write the docs");
+		expect(sent).toEqual([["/x/work-state/rename", { project: "p", list: "rel", task: "Write docs", to: "Write the docs" }]]);
+		await expect(edit(["rel", "write"], "x")).rejects.toThrow("2 items contain");
+		await expect(edit(["none", "docs"], "x")).rejects.toThrow("no list");
+		await expect(edit(["rel", "docs"])).rejects.toThrow("usage:");
+		await expect(edit(["rel", "docs"], "x", "*")).rejects.toThrow("one project");
+		expect(sent).toHaveLength(1);
 	} finally { await server.stop(true); }
 });

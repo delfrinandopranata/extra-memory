@@ -34,7 +34,7 @@ export function findTask(tasks: string[], words: string): string {
 }
 
 export async function changeList(config: ClientConfig, where: { project: string; cwd?: string }, [action, list, ...words]: string[], due?: string) {
-	if (!Object.hasOwn(STATUS, action)) throw new UsageError(`lists knows ${Object.keys(STATUS).join(", ")}, not "${action}"`);
+	if (!Object.hasOwn(STATUS, action)) throw new UsageError(`lists knows ${Object.keys(STATUS).join(", ")}, edit and import, not "${action}"`);
 	const text = words.join(" ").trim(), name = list?.trim();
 	if (!name || !text) throw new UsageError(`usage: extra-memory lists ${action} <list> <task>`);
 	if (where.project.trim() === "*") throw new UsageError("--project must name one project to change a list");
@@ -49,6 +49,18 @@ export async function changeList(config: ClientConfig, where: { project: string;
 	}
 	const data = await api<Lists>(config, "/x/work-state", { timeoutMs: TIMEOUT_MS, body: { ...where, list: name, machine: MACHINE, fields: { task, status: STATUS[action], ...(day === undefined ? {} : { due: day }) } } });
 	return { data, change: `${{ add: "Added", start: "Started", done: "Done", drop: "Dropped" }[action]}: ${task}${day ? ` (due ${day})` : ""}` };
+}
+
+/** Gives an item another text. What else is known of it stays. */
+export async function editItem(config: ClientConfig, where: { project: string; cwd?: string }, [list, ...words]: string[], to: string | undefined) {
+	const name = list?.trim(), text = words.join(" ").trim();
+	if (!name || !text || !to?.trim()) throw new UsageError("usage: extra-memory lists edit <list> <task> --to <new text>");
+	if (where.project.trim() === "*") throw new UsageError("--project must name one project to change a list");
+	const { project, lists } = await api<Lists>(config, `/x/work-state?${new URLSearchParams({ ...where, list: name, include_closed: "true" })}`, { timeoutMs: TIMEOUT_MS });
+	if (lists.length === 0) throw new ListError(`Project ${project} has no list "${name}".\nFind names with: extra-memory lists --all`);
+	const task = findTask(lists[0]!.items.map((i) => String(i.task)), text);
+	const data = await api<Lists & { task: string; to: string }>(config, "/x/work-state/rename", { timeoutMs: TIMEOUT_MS, body: { ...where, list: name, task, to: to.trim() } });
+	return { data, change: `Changed: ${task}\n     to: ${data.to}` };
 }
 
 /** How a check box shows each status. Obsidian and others know the last two as well. */
