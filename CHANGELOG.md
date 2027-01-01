@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.142.0
+
+### Added
+
+- The MCP server has the [prompts](docs/reference/mcp-tools.md#prompts) `standup` and `report`: the AI tool writes what you say in a meeting, or a report to
+  send, from the stored work.
+
 ## 2.141.0
 
 ### Added
