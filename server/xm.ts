@@ -939,6 +939,35 @@ const RECAP_LIMIT = 1000;
 /** So many paths per day and session, the latest change first. `files_changed` counts them all. */
 const RECAP_FILES = 10;
 
+/** A longer time without an event is a pause. */
+const PAUSE_MINUTES = 15;
+
+/** How long was worked per day and project: the time between events that follow each other, without the pauses. Sessions at the same time count once. */
+async function hours(sql: Db, url: URL): Promise<Response> {
+	const param = (name: string) => optional(url.searchParams.get(name), name);
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
+	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until");
+	const zone = timeZone(param("timezone")) ?? "UTC";
+	const rows = await sql`WITH e AS MATERIALIZED (SELECT session_id, project, kind, ts, (ts AT TIME ZONE ${zone})::date AS day FROM xm.events
+			WHERE ts >= ${since}::timestamptz AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
+			  AND client IS DISTINCT FROM 'note' AND tool IS DISTINCT FROM ${NAME_TOOL}
+			  AND (${project}::text IS NULL OR project = ${project}) AND (${machine}::text IS NULL OR machine = ${machine})
+			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))),
+		gaps AS (SELECT *, ts - lag(ts) OVER (PARTITION BY project ORDER BY ts) AS own, ts - lag(ts) OVER (ORDER BY ts) AS any_project FROM e)
+		SELECT to_char(day, 'YYYY-MM-DD') AS day, project, count(DISTINCT session_id)::int AS sessions, (count(*) FILTER (WHERE kind = 'prompt'))::int AS prompts,
+			coalesce(round(extract(epoch FROM sum(own) FILTER (WHERE own <= ${PAUSE_MINUTES}::int * interval '1 minute'))), 0)::int AS seconds,
+			coalesce(round(extract(epoch FROM sum(any_project) FILTER (WHERE any_project <= ${PAUSE_MINUTES}::int * interval '1 minute'))), 0)::int AS together
+		FROM gaps GROUP BY 1, 2 ORDER BY 1 DESC, seconds DESC, 2`;
+	const days = new Map<string, number>(), projects = new Map<string, number>();
+	for (const r of rows) {
+		days.set(r.day, (days.get(r.day) ?? 0) + r.together);
+		projects.set(r.project, (projects.get(r.project) ?? 0) + r.seconds);
+	}
+	return json(200, { since, until, timezone: zone, pause_minutes: PAUSE_MINUTES, seconds: [...days.values()].reduce((a, b) => a + b, 0),
+		days: [...days].map(([day, seconds]) => ({ day, seconds })), projects: [...projects].map(([name, seconds]) => ({ project: name, seconds })).sort((a, b) => b.seconds - a.seconds),
+		entries: rows.map(({ together: _, ...r }: Record<string, unknown>) => r) });
+}
+
 /** What was done on each day: one row per day and session, with the first prompt and the last reply of that day. */
 async function recap(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
@@ -1320,6 +1349,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/events" && request.method === "GET") return events(sql, url);
 	if (pathname === "/x/commands" && request.method === "GET") return commands(sql, url);
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
+	if (pathname === "/x/hours" && request.method === "GET") return hours(sql, url);
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
 	if (pathname === "/x/work-state" && (request.method === "GET" || request.method === "POST")) return workState(sql, request, url);

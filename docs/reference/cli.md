@@ -308,6 +308,25 @@ The last line is the size of the whole database, whatever the flags.
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
 
+## hours
+
+`extra-memory hours` shows how long was worked on each day and project, for a time sheet or a bill. It adds up the time between stored
+prompts, replies and tool calls that follow each other, and leaves out pauses of more than 15 minutes. Days start at midnight of this machine.
+
+Sessions that ran at the same time count once in the time of a project. Two projects at the same time each get that time, and the day counts
+it once, so the projects of a day can add up to more than the day. The time covers the AI's work too, also when you were away. Work
+without an AI tool is not in it, and a single command of more than 15 minutes counts as a pause.
+
+`extra-memory hours --csv` prints a table for a spreadsheet: day, project, hours, sessions and prompts.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Only this project |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
+| `--csv` | Print comma-separated values |
+
 ## private
 
 `extra-memory private` lists the private folders, and the sessions that were stored from them before.
