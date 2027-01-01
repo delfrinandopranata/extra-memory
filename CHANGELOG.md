@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.134.0
+
+### Added
+
+- `extra-memory lists edit <list> <task> --to <text>` [corrects the text of a to-do item](docs/reference/cli.md#lists), which keeps its status, its day and its place.
+
 ## 2.133.0
 
 ### Added

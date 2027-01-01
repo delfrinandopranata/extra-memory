@@ -312,6 +312,20 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/work-state", { project: "*", list, fields: { task: "x" } })).status).toBe(400);
 	});
 
+	test("an item of a list gets another text, and keeps the rest", async () => {
+		const mine = `${project}-edit`, list = "l", put = (fields: object) => call("/x/work-state", { project: mine, list, fields });
+		for (const fields of [{ task: "Tset", status: "todo" }, { task: "Tset", status: "doing", due: "2999-01-31" }, { task: "Other", status: "todo" }]) await put(fields);
+		const edit = (body: object) => call("/x/work-state/rename", { project: mine, list, ...body });
+		const { status, body } = await edit({ task: "Tset", to: " Test " });
+		expect(status).toBe(200);
+		expect(body).toMatchObject({ task: "Tset", to: "Test" });
+		expect(body.lists[0].items.map((i: any) => [i.task, i.status, i.due])).toEqual([["Test", "doing", "2999-01-31"], ["Other", "todo", undefined]]);
+		expect((await edit({ task: "Test", to: "Other" })).status).toBe(400);
+		expect((await edit({ task: "Tset", to: "x" })).status).toBe(404);
+		expect((await edit({ task: "Test", to: " " })).status).toBe(400);
+		expect((await edit({ project: "*", task: "Test", to: "x" })).status).toBe(400);
+	});
+
 	test("recap names the files that each session changed on each day", async () => {
 		const mine = `${project}-recap-files`, cwd = `/home/u/${mine}`;
 		const at = (n: number, ts: string, over = {}) => event(7800 + n, { project: mine, session_id: `recap-files-${run}`, ts, cwd, ...over });

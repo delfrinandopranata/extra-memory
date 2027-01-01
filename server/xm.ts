@@ -1189,6 +1189,22 @@ async function workState(sql: Db, request: Request, url: URL): Promise<Response>
 	return json(200, { project, lists: await openWorkState(sql, project, list, false) });
 }
 
+/** Gives an item another text, in every entry about it, so that it keeps its status, its day and its place. */
+async function renameTask(sql: Db, request: Request): Promise<Response> {
+	const body = await objectBody(request);
+	const project = await projectParam(sql, body.project, body.cwd), list = optional(body.list, "list"), task = optional(body.task, "task"), given = optional(body.to, "to");
+	if (!project || project === "*" || !list || !task || !given?.trim()) throw new BadRequest("project, list, task and to are required, and project must name one project");
+	const to = redact(clean(given.trim()) as string);
+	const renamed = await sql.begin(async (tx: Query) => {
+		const [{ known, taken }] = await tx`SELECT coalesce(bool_or(fields->>'task' = ${task}), false) AS known, coalesce(bool_or(fields->>'task' = ${to}), false) AS taken
+			FROM xm.work_state WHERE project = ${project} AND list_name = ${list}`;
+		if (known && taken && task !== to) throw new BadRequest(`list ${list} already has an item with that text`);
+		if (known) await tx`UPDATE xm.work_state SET fields = jsonb_set(fields, '{task}', to_jsonb(${to}::text)) WHERE project = ${project} AND list_name = ${list} AND fields->>'task' = ${task}`;
+		return known;
+	});
+	return renamed ? json(200, { project, task, to, lists: await openWorkState(sql, project, list, false) }) : json(404, { error: "item not found" });
+}
+
 async function projectFolders(sql: Db): Promise<string[]> {
 	const [row] = await sql`SELECT value FROM xm.settings WHERE key = 'project_folders'`;
 	return row?.value ?? [];
@@ -1501,6 +1517,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
 	if (pathname === "/x/work-state" && (request.method === "GET" || request.method === "POST")) return workState(sql, request, url);
+	if (pathname === "/x/work-state/rename" && request.method === "POST") return renameTask(sql, request);
 	if (pathname === "/x/work-state" && request.method === "DELETE") return deleteList(sql, url);
 	if (pathname === "/x/project" && request.method === "DELETE") return deleteProject(sql, url);
 	if (pathname === "/x/restored" && request.method === "GET") return json(200, { restored: (await sql`SELECT value FROM xm.settings WHERE key = 'restored'`)[0]?.value ?? null });

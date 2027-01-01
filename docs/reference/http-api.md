@@ -56,6 +56,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /x/context` | `project`, `limit` (1 to 30, default 8) | `pinned`, `sessions` and `work_state`. Each of `sessions` has up to 10 `files` that it changed, the latest first, and their number in `files_changed`. Notes from imported files (`note:file:…`) are only in `pinned` |
 | `GET /x/work-state` | `project`, or `*` for every one, `list`, `include_closed=true` | `lists`. With `*`, each has its `project` |
 | `POST /x/work-state` | `project`, `list`, `fields`, `machine`, `account`, `from`: the folder where it was made, refused when that is private | `lists`: the changed list, if still open |
+| `POST /x/work-state/rename` | `project`, `list`, `task`: the exact text of an item, `to`: its new text, which no other item of the list may have | `task`, `to` and `lists`: the changed list, if still open |
 
 Every route that takes `project`, except `DELETE /x/project` and `POST /x/projects/rename`, also takes `cwd`, a full folder path. The project is then that of the folder, and
 `project` is ignored.

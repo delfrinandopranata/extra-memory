@@ -39,7 +39,7 @@ import { CLIENTS, install } from "./install";
 import { resume, resumeCommand, resumeIn } from "./resume";
 import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
-import { changeList, checkboxes, dueDay, importList, ListError, type List } from "./lists";
+import { changeList, checkboxes, dueDay, editItem, importList, ListError, type List } from "./lists";
 import { byDue, dueNote, dueOf } from "../client/due";
 import { editNote, note, notes } from "./note";
 import { printResult, warn } from "./print";
@@ -67,6 +67,7 @@ const OPTIONS = {
 	session: { type: "string" },
 	list: { type: "string" },
 	due: { type: "string" },
+	to: { type: "string" },
 	all: { type: "boolean", short: "a" },
 	machine: { type: "string" },
 	client: { type: "string" },
@@ -635,23 +636,26 @@ export const COMMANDS: Record<string, Command> = {
 	},
 	lists: {
 		summary: "Show to-do lists, and change their items",
-		usage: "lists [add|start|done|drop <list> <task> | import <list> <file>]",
-		examples: ["lists", "lists --list release --all", "lists --project '*'", "lists add release Test on a Mac --due 2027-01-31", "lists --due 7d --project '*'   (what is due in the next 7 days, or overdue)", "lists done release mac   (words that only one item contains)", "lists --markdown > todo.md", "lists --calendar --project '*' > due.ics   (for a calendar app)", "lists import release todo.md"],
-		flags: { project: `${PROJECT_HELP}; '*' shows the lists of every project`, list: "Only this list", all: "Include finished lists and items", due: "With add or start: the day by which the item is due (today, tomorrow, 3d, 2w or 2027-01-31), or none. Otherwise: only open items due by that day", markdown: "Print the items with check boxes, as Markdown", calendar: "Print the open items with a due day as a calendar file (.ics)", "dry-run": "With import: say what would change, and change nothing" },
+		usage: "lists [add|start|done|drop <list> <task> | edit <list> <task> --to <text> | import <list> <file>]",
+		examples: ["lists", "lists --list release --all", "lists --project '*'", "lists add release Test on a Mac --due 2027-01-31", "lists --due 7d --project '*'   (what is due in the next 7 days, or overdue)", "lists done release mac   (words that only one item contains)", "lists edit release mac --to 'Test on an Intel Mac'", "lists --markdown > todo.md", "lists --calendar --project '*' > due.ics   (for a calendar app)", "lists import release todo.md"],
+		flags: { project: `${PROJECT_HELP}; '*' shows the lists of every project`, list: "Only this list", all: "Include finished lists and items", due: "With add or start: the day by which the item is due (today, tomorrow, 3d, 2w or 2027-01-31), or none. Otherwise: only open items due by that day", to: "With edit: the new text of the item", markdown: "Print the items with check boxes, as Markdown", calendar: "Print the open items with a due day as a calendar file (.ics)", "dry-run": "With import: say what would change, and change nothing" },
 		args: [0, Infinity],
 		async run(config, args, values) {
 			if (args.length > 0) {
 				if (values.list !== undefined || values.all) throw new UsageError("--list and --all only choose what is shown. Name the list after the action: lists done <list> <task>");
 				if (values.markdown || values.calendar) throw new UsageError(`--${values.markdown ? "markdown" : "calendar"} only chooses how the lists are shown`);
+				if (values.to !== undefined && args[0] !== "edit") throw new UsageError("--to goes with edit");
 				if (args[0] === "import") {
 					if (args.length > 3 || values.due !== undefined) throw new UsageError("usage: extra-memory lists import <list> <file>");
 					return importList(config, projectIn(values), args[1], args[2], values["dry-run"] === true);
 				}
 				if (values["dry-run"]) throw new UsageError("--dry-run goes with import");
-				const { data, change } = await changeList(config, projectIn(values), args, values.due);
+				if (args[0] === "edit" && values.due !== undefined) throw new UsageError("--due goes with add or start");
+				const { data, change } = args[0] === "edit" ? await editItem(config, projectIn(values), args.slice(1), values.to) : await changeList(config, projectIn(values), args, values.due);
 				return { data, text: [change, ...(data.lists.length === 0 ? [`Nothing is open in this list of project ${data.project} any more.`] : renderLists(data.lists))].join("\n") };
 			}
 			if (values["dry-run"]) throw new UsageError("--dry-run goes with import");
+			if (values.to !== undefined) throw new UsageError("--to goes with edit");
 			if (values.calendar && (values.markdown || values.all)) throw new UsageError(`--calendar prints only open items, as a calendar file, so --${values.markdown ? "markdown" : "all"} does not apply`);
 			const render = (lists: List[]) => (values.markdown ? checkboxes(lists) : renderLists(lists).join("\n"));
 			if (values.due !== undefined && values.all) throw new UsageError("--due shows only open items, so --all does not apply");
