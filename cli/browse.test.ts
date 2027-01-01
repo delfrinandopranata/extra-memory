@@ -36,7 +36,7 @@ beforeAll(() => {
 		if (pathname === "/x/stats") return Response.json({ totals: { sessions: 1200, prompts: 3, events: 9 }, day_count: 40, days: [{ day: "2026-01-02", sessions: 2, prompts: 4, events: 9 }], projects: [{ project: EVIL, sessions: 1, events: 2 }], machines: [{ machine: EVIL, sessions: 1, events: 2 }], clients: [{ client: EVIL, sessions: 1, events: 2 }], tools: [{ tool: EVIL, calls: 4 }] });
 		if (pathname === "/x/tokens") {
 			const sum = { sessions: 2, input: 1234, output: 56, cache_read: 7_890_000, cache_write: 0 };
-			return search.includes("project=old") ? Response.json({ error: "not found" }, { status: 404 }) : Response.json({ totals: sum, day_count: 1, days: [{ ...sum, day: "2026-01-02" }], models: [{ ...sum, model: EVIL }], projects: [{ ...sum, project: EVIL }], clients: [{ ...sum, client: EVIL }], machines: [] });
+			return search.includes("project=old") ? Response.json({ error: "not found" }, { status: 404 }) : Response.json({ totals: sum, day_count: 1, days: [{ ...sum, day: "2026-01-02" }], models: [{ ...sum, model: EVIL }], projects: [{ ...sum, project: EVIL }], clients: [{ ...sum, client: EVIL }], machines: [], sessions: [{ ...sum, session_id: "s1", project: EVIL, client: null, last_ts: session.last_ts, first_prompt: EVIL }] });
 		}
 		if (pathname === "/x/space") return Response.json({ database_bytes: 3e6, text_bytes: 1e6, projects: [{ project: EVIL, bytes: 1e6, sessions: 2 }], clients: [{ client: null, bytes: 1e6, sessions: 2 }], kinds: [{ kind: "tool", bytes: 1e6 }], largest: [{ ...session, bytes: 9e5 }] });
 		if (pathname === "/x/when") return Response.json(search.includes("query=none") ? { matches: 0, project: null } : { project: null, unit: "month", matches: 5, sessions: 3, first: { ts: session.first_ts, session_id: "s1", project: EVIL }, last: { ts: session.last_ts, session_id: "s2", project: "shop" }, periods: [{ start: "2025-11-01", matches: 4, sessions: 2 }, { start: "2026-01-01", matches: 1, sessions: 1 }], projects: [{ project: EVIL, matches: 4, sessions: 2 }, { project: "shop", matches: 1, sessions: 1 }] });
@@ -313,6 +313,7 @@ test("numbers are tables with named rows, and a day leads to its work", async ()
 	expect(text).toContain("<caption>Tokens per model</caption>");
 	expect(text).toContain('<meter max="56" value="56" aria-hidden="true"></meter></th><td>1.2k</td><td>56</td><td>7.9M</td><td>0</td>');
 	expect(text).not.toContain("Tokens per project"); // one is chosen
+	expect(text).toMatch(/Sessions with most output[\s\S]*<a href="\/session\?id=s1">/);
 	const older = await read("/stats?project=old"); // a memory that does not count them
 	expect(older.status).toBe(200);
 	expect(await older.text()).not.toContain("Tokens");

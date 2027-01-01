@@ -128,7 +128,7 @@ const TOOLS = [
 	},
 	{
 		name: "tokens",
-		description: "How many tokens the AI tools used: new input, output, read from the cache and written to it, in all and per day, model, project, AI tool and machine. Only for AI tools whose files say it. It knows no prices.",
+		description: "How many tokens the AI tools used: new input, output, read from the cache and written to it, in all and per day, model, project, AI tool and machine, and the 10 sessions with most output. Only for AI tools whose files say it. It knows no prices.",
 		inputSchema: { type: "object", properties: {
 			project: { ...str, description: "Defaults to every project" }, tag: { ...str, description: "Only sessions that the user gave this tag" }, machine: MACHINE_ARG, client: CLIENT_ARG,
 			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL,

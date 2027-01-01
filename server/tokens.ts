@@ -53,7 +53,7 @@ export async function withTokens(sql: Db, events: Record<string, unknown>[], pro
 
 interface Asked { project: string | null; tag: string | null; machine: string | null; client: string | null; since: string | null; until: string | null; zone: string | null }
 
-/** The sums of a time: of all, and of each day, model, project, AI tool and machine. The days are the newest 31 with work. */
+/** The sums of a time: of all, and of each day, model, project, AI tool and machine. The days are the newest 31 with work, the sessions the 10 whose models wrote most. */
 export async function countTokens(sql: Db, f: Asked) {
 	const [row] = await sql`WITH e AS MATERIALIZED (
 			SELECT session_id, coalesce(model, 'unknown') AS model, s.project, s.machine, lower(s.client) AS client, to_char(t.ts AT TIME ZONE coalesce(${f.zone}::text, 'UTC'), 'YYYY-MM-DD') AS day,
@@ -67,11 +67,16 @@ export async function countTokens(sql: Db, f: Asked) {
 			GROUP BY 1, 2, 3, 4, 5, 6),
 		sums AS (SELECT GROUPING(day, model, project, client, machine) AS of, day, model, project, client, machine, count(DISTINCT session_id)::int AS sessions,
 				coalesce(sum(input), 0) AS input, coalesce(sum(output), 0) AS output, coalesce(sum(cache_read), 0) AS cache_read, coalesce(sum(cache_write), 0) AS cache_write
-			FROM e GROUP BY GROUPING SETS ((), (day), (model), (project), (client), (machine)))
-		SELECT coalesce(json_agg(s ORDER BY output DESC, input DESC, coalesce(model, project, client, machine)), '[]') AS sums FROM sums s`;
+			FROM e GROUP BY GROUPING SETS ((), (day), (model), (project), (client), (machine))),
+		most AS (SELECT session_id, sum(input) AS input, sum(output) AS output, sum(cache_read) AS cache_read, sum(cache_write) AS cache_write
+			FROM e GROUP BY 1 ORDER BY sum(output) DESC, session_id LIMIT 10)
+		SELECT coalesce(json_agg(s ORDER BY output DESC, input DESC, coalesce(model, project, client, machine)), '[]') AS sums,
+			(SELECT coalesce(json_agg(json_build_object('session_id', session_id, 'project', s.project, 'client', s.client, 'last_ts', s.last_ts, 'first_prompt', left(coalesce(s.title, s.first_prompt), 240),
+				'input', m.input, 'output', m.output, 'cache_read', m.cache_read, 'cache_write', m.cache_write) ORDER BY m.output DESC, session_id), '[]') FROM most m JOIN xm.sessions s USING (session_id)) AS sessions
+		FROM sums s`;
 	const of = (name: string) => (row.sums as Record<string, unknown>[]).filter((s) => s[name] !== null)
 		.map((s) => ({ [name]: s[name], sessions: s.sessions, input: s.input, output: s.output, cache_read: s.cache_read, cache_write: s.cache_write })) as unknown as ({ sessions: number } & Record<typeof NUMBERS[number], number> & Record<string, unknown>)[];
 	const { sessions, input, output, cache_read, cache_write } = (row.sums as any[]).find((s) => s.of === 31);
 	const days = of("day").sort((a, b) => (String(a.day) < String(b.day) ? 1 : -1));
-	return { totals: { sessions, input, output, cache_read, cache_write }, days: days.slice(0, 31), day_count: days.length, models: of("model"), projects: of("project").slice(0, 20), clients: of("client"), machines: of("machine") };
+	return { totals: { sessions, input, output, cache_read, cache_write }, days: days.slice(0, 31), day_count: days.length, models: of("model"), projects: of("project").slice(0, 20), clients: of("client"), machines: of("machine"), sessions: row.sessions };
 }

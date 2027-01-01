@@ -257,7 +257,7 @@ const table = (caption: string, head: string[], rows: Part[][], share?: number[]
 <tbody>${rows.map(([name, ...cells], i) => html`<tr><th scope="row">${name}${share && html`<meter max="${most}" value="${share[i]}" aria-hidden="true"></meter>`}</th>${cells.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table>`;
 };
 
-const tokenRows = <T extends Sum>(caption: string, name: string, list: T[], title: (x: T) => Part) =>
+const tokenRows = <T extends Omit<Sum, "sessions">>(caption: string, name: string, list: T[], title: (x: T) => Part) =>
 	table(caption, [name, "New input", "Output", "From cache", "To cache"], list.map((x) => [title(x), rounded(x.input), rounded(x.output), rounded(x.cache_read), rounded(x.cache_write)]), list.map((x) => x.output));
 
 /** How much was done, and what takes the disk space. */
@@ -274,7 +274,8 @@ async function numbers(get: Get, q: URLSearchParams): Promise<Response> {
 		table("Most used tool calls", ["Tool", "Calls"], data.tools.map((t) => [t.tool, n(t.calls)]), data.tools.map((t) => t.calls)),
 		used !== null && used.totals.sessions > 0 && [html`<h2 id="tokens">Tokens</h2><p>${some(used.totals.sessions, "session")} of AI tools that say how many tokens they used: ${n(used.totals.input)} new input, ${n(used.totals.output)} output, ${n(used.totals.cache_read)} read from the cache and ${n(used.totals.cache_write)} written to it.</p>`,
 			tokenRows("Tokens per model", "Model", used.models, (m) => m.model), tokenRows(used.day_count > used.days.length ? `Tokens on the newest ${used.days.length} of ${used.day_count} days` : "Tokens per day", "Day", used.days, (d) => d.day),
-			project === undefined && tokenRows("Tokens per project", "Project", used.projects, (p) => label(p.project, "Unnamed project")), tokenRows("Tokens per AI tool", "AI tool", used.clients, (c) => c.client)]]);
+			project === undefined && tokenRows("Tokens per project", "Project", used.projects, (p) => label(p.project, "Unnamed project")), tokenRows("Tokens per AI tool", "AI tool", used.clients, (c) => c.client),
+			tokenRows("Sessions with most output", "Session", used.sessions ?? [], (s) => html`<a href="${link("/session", { id: s.session_id })}">${label(s.first_prompt, s.session_id)}</a>`)]]);
 }
 
 async function disk(get: Get): Promise<Response> {

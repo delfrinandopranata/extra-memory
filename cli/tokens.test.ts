@@ -21,7 +21,11 @@ test("shows the tokens per model, day and project", async () => {
 		expect(text).toStartWith("Since 2026-04-01 00:00 UTC: 1 session\n\n   new input      output  from cache    to cache  all\n        1.2k          56        7.9M           0  together\n");
 		for (const name of ["model\n", "gpt-x\n", "day\n", "2026-05-01\n", "project\n", "shop\n", "AI tool\n", "codex"]) expect(text).toContain(`  ${name}`);
 		expect(text).not.toContain("machine"); // there is only one
-		expect((await tokens(config, filter, true)).text).toBe("day,input,output,cache_read,cache_write\n2026-05-01,1234,56,7890000,0");
+		expect(text).not.toContain("session with most"); // the same
+		await post("/x/ingest", { events: [{ uuid: "b", session_id: "0123456789", project: "shop", ts: "2026-05-01T12:00:00Z", kind: "prompt", text: "fix\nthe  tunnel", machine: "m", client: "codex" }] });
+		await post("/x/tokens", { counts: [{ uuid: "2", session_id: "0123456789", ts: "2026-04-01T12:00:00Z", model: "gpt-x", input: 1, output: 560, cache_read: 0, cache_write: 0 }] });
+		expect((await tokens(config, filter, false)).text).toMatch(/session with most output\n +1 +560 +0 +0  shop  fix the tunnel  0123456789\n +1\.2k +56 .* shop  hi  a$/);
+		expect((await tokens(config, filter, true)).text).toBe("day,input,output,cache_read,cache_write\n2026-05-01,1234,56,7890000,0\n2026-04-01,1,560,0,0");
 	} finally { await server.stop(true); await sql.close(); await rm(dir, { recursive: true }); }
 }, 30_000);
 test("an older memory says so", async () => {
