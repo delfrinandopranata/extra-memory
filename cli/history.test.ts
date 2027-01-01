@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { changedFiles, fileHistory, pathInRepository, ranCommands, relatedSessions, webLinks } from "./history";
+import { changedFiles, codeGiven, fileHistory, pathInRepository, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
+import { OldMemoryError } from "./usage";
 
 let home: string;
 beforeAll(async () => {
@@ -68,6 +69,20 @@ test("lists the commands, with only the first line of a long one", async () => {
 		answer = { project: null, session: null, total: 0, truncated: false, commands: [] };
 		expect(await text(["docker", "build"])).toBe('No command with "docker build" was run in any project.');
 		expect(queries).toEqual(["", "?query=docker+build"]);
+	} finally { server.stop(true); }
+});
+
+test("asks for one tag, names it when nothing is found, and refuses a memory that does not know it", async () => {
+	let tag: string | undefined = "acme";
+	const queries: string[] = [];
+	const server = Bun.serve({ port: 0, fetch(req) { queries.push(new URL(req.url).search); return Response.json({ project: "shop", session: null, tag, path: "a.ts", total: 0, truncated: false, files: [], commands: [], links: [], blocks: [], prompts: [], sessions: [] }); } });
+	const config = { url: `http://127.0.0.1:${server.port}`, token: "x" }, filter = { tag: "#Acme" };
+	const all = [() => changedFiles(config, [], filter), () => ranCommands(config, [], filter), () => webLinks(config, [], filter), () => codeGiven(config, [], filter, false), () => repeatedPrompts(config, [], filter), () => fileHistory(config, "a.ts", filter)];
+	try {
+		for (const ask of all) expect((await ask()).text).toContain("project shop with the tag #acme. Look in every project with --project '*'.");
+		expect(queries[0]).toBe("?tag=%23Acme");
+		tag = undefined;
+		for (const ask of all) await expect(ask()).rejects.toBeInstanceOf(OldMemoryError);
 	} finally { server.stop(true); }
 });
 
