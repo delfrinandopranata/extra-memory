@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openBuiltIn, reuseSpace, trimLog } from "./db";
+import { connect, openBuiltIn, reuseSpace, trimLog } from "./db";
 
 test("the log of the built-in database shrinks again after many writes, and the data stays", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "xm-log-"));
@@ -40,3 +40,11 @@ test("new rows of the built-in database take the room of deleted ones", async ()
 		await rm(dir, { recursive: true, force: true });
 	}
 }, 60_000);
+
+test.skipIf(!process.env.TEST_DATABASE_URL)("a Postgres server plans each query for its values, and compiles none", async () => {
+	const db = connect(process.env.TEST_DATABASE_URL!);
+	try {
+		const [settings] = await db`SELECT current_setting('jit') AS jit, current_setting('plan_cache_mode') AS plan`;
+		expect(settings).toEqual({ jit: "off", plan: "force_custom_plan" });
+	} finally { await db.close(); }
+});

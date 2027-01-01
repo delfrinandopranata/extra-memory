@@ -87,7 +87,7 @@ export async function recall(config: ClientConfig, words: string[], where: Recor
 	if (words.length < 2) return { hits: [], errors: [] };
 	const queries = toQueries(words);
 	const replies = await Promise.allSettled(queries.map((query) =>
-		api<{ results: SearchHit[] }>(config, "/x/search", { body: { query: query.text, ...where, limit: 20 }, timeoutMs })));
+		api<{ results: SearchHit[] }>(config, "/x/search", { body: { query: query.text, ...where, limit: 20, suggest: false }, timeoutMs })));
 	const found = replies.flatMap((r, i) => (r.status === "fulfilled" ? r.value.results.map((hit) => ({ ...hit, matched: queries[i].words })) : []));
 	return { hits: rank(found, words, ownSession), errors: replies.flatMap((r) => (r.status === "rejected" ? [r.reason] : [])) };
 }

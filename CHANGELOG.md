@@ -6,6 +6,19 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.113.0
+
+### Changed
+
+- A large memory answers faster. With one million events on a Postgres server, a new session gets its recent work in 2 ms instead of 190, and a prompt
+  that brings up nothing waits 5 ms instead of 800. `links` and `code` take 1 ms instead of 900 when there are few of them.
+- The first start after the update adds two small indexes, which takes about a second for a million events.
+
+### Fixed
+
+- After a few searches of the same kind, a Postgres server could take up to 2 seconds for each, longer than the hook before a prompt waits. So past
+  work was missing there.
+
 ## 2.112.1
 
 ### Security

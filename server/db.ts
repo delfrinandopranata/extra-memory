@@ -8,7 +8,11 @@ import { join } from "node:path";
 export interface Query { (strings: TemplateStringsArray, ...values: unknown[]): Promise<any[]>; unsafe(text: string): Promise<unknown> }
 export interface Db extends Query { begin<T>(run: (tx: Query) => Promise<T>): Promise<T>; close(): Promise<void> }
 
-export const connect = (url: string): Db => new SQL(url) as unknown as Db;
+/**
+ * Without JIT: compiling a query takes Postgres up to half a second, longer than it saves here. And with a plan for each set of values: after a
+ * few runs Postgres would keep one plan for all of them, which reads the whole table, as most filters here are only sometimes set.
+ */
+export const connect = (url: string): Db => new SQL(url, { connection: { jit: "off", plan_cache_mode: "force_custom_plan" } }) as unknown as Db;
 
 const MB = 1024 * 1024;
 

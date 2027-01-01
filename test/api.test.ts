@@ -104,6 +104,9 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		const found = async (query: string, more = {}) => (await call("/x/search", { query, project: mine, ...more })).body.results.map((r: any) => Number(r.uuid.split("-").at(-1)) - 970).sort();
 		expect(await found("deploy")).toEqual([]);
 		expect((await call("/x/search", { query: "deploy we", project: mine })).body).toMatchObject({ results: [], try: "deploy* we*" });
+		const plain = (await call("/x/search", { query: "deploy we", project: mine, suggest: false })).body;
+		expect([plain.results, plain.try]).toEqual([[], undefined]);
+		expect((await call("/x/search", { query: "deploy we", suggest: "no" })).status).toBe(400);
 		for (const query of ["deployed", "deploy*", "nowhere", "deploy nowhere"]) expect((await call("/x/search", { query, project: mine })).body.try).toBeUndefined();
 		expect(await found("deploy*")).toEqual([0, 1, 4, 5]);
 		expect(await found("DEPLOY*", { sort: "relevance" })).toEqual([0, 1, 4, 5]);

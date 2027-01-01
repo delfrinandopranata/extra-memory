@@ -76,6 +76,9 @@ ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS moved BOOLEAN NOT NULL DEFAULT 
 ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS title TEXT;
 -- Tags are only events, "tag:...", found through this index.
 CREATE INDEX IF NOT EXISTS events_tag ON xm.events (session_id, text) WHERE tool = 'session_tag';
+-- Few texts hold a web address or code. Without these, a list of them reads the whole table.
+CREATE INDEX IF NOT EXISTS events_link ON xm.events (ts DESC) WHERE strpos(text, '://') > 0;
+CREATE INDEX IF NOT EXISTS events_code ON xm.events (ts DESC) WHERE kind = 'reply' AND strpos(text, '\`\`\`') > 0;
 `;
 
 /**
@@ -168,9 +171,9 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 			const { machine, account } = rows[0];
 			const sessions = [...new Set(rows.map((r) => r.session_id))];
 			await tx`UPDATE xm.events SET machine = ${machine}, account = coalesce(${account}, account)
-				WHERE uuid IN (SELECT jsonb_array_elements_text(${JSON.stringify(rows.map((r) => r.uuid))}::text::jsonb)) AND (machine <> ${machine} OR account IS DISTINCT FROM coalesce(${account}, account))`;
+				WHERE uuid = ANY (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(rows.map((r) => r.uuid))}::text::jsonb))) AND (machine <> ${machine} OR account IS DISTINCT FROM coalesce(${account}, account))`;
 			await tx`UPDATE xm.sessions SET machine = ${machine}, account = coalesce(${account}, account)
-				WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(sessions)}::text::jsonb)) AND (machine <> ${machine} OR account IS DISTINCT FROM coalesce(${account}, account))`;
+				WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(sessions)}::text::jsonb))) AND (machine <> ${machine} OR account IS DISTINCT FROM coalesce(${account}, account))`;
 		}
 		return added.length;
 	});
@@ -446,7 +449,7 @@ async function find(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const ids = JSON.stringify(pool.map((r: { uuid: string }) => r.uuid));
 	const rows = await sql`WITH top AS (
 			SELECT uuid, CASE WHEN ${relevance}::boolean THEN ts_rank_cd(fts, ${terms}::text::tsquery, 1) ELSE 0 END AS score
-			FROM xm.events WHERE uuid IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))
+			FROM xm.events WHERE uuid = ANY (ARRAY(SELECT jsonb_array_elements_text(${ids}::text::jsonb)))
 			ORDER BY score DESC, ts DESC LIMIT ${limit})
 		SELECT e.uuid, e.session_id, e.ts, e.kind, e.tool, e.text, e.project, e.machine, e.account, e.client
 		FROM top JOIN xm.events e USING (uuid) ORDER BY top.score DESC, e.ts DESC`;
@@ -472,7 +475,10 @@ async function fewerWords(query: string, matches: (query: string) => Promise<boo
 
 /** Without a match, `try` is a wider query that has some. */
 async function search(sql: Db, body: Record<string, unknown>): Promise<Response> {
+	if (body.suggest !== undefined && typeof body.suggest !== "boolean") throw new BadRequest("suggest must be true or false");
 	const response = await find(sql, body);
+	// A wider query takes many searches, and the hook before every prompt has no use for one.
+	if (body.suggest === false) return response;
 	if (!response.ok) return response;
 	const found = await response.json() as { results: unknown[] };
 	if (found.results.length > 0) return json(200, found);
@@ -622,7 +628,7 @@ async function related(sql: Db, url: URL): Promise<Response> {
 	const best = [...others].map(([session_id, shared]) => ({ session_id, files: [...shared].sort((a, b) => weight(b) - weight(a)), score: [...shared].reduce((sum, path) => sum + weight(path), 0) }))
 		.sort((a, b) => b.score - a.score).slice(0, limit); // sort keeps the order of equals: the latest first
 	const about = new Map((await sql`SELECT session_id, machine, client, first_ts, last_ts, left(coalesce(title, first_prompt), 240) AS first_prompt FROM xm.sessions
-		WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(best.map((b) => b.session_id))}::text::jsonb))`).map((s) => [s.session_id, s]));
+		WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(best.map((b) => b.session_id))}::text::jsonb)))`).map((s) => [s.session_id, s]));
 	return json(200, { session: session.session_id, project: session.project, files_changed: mine.size, total: others.size, truncated: pool.length === CHANGE_POOL,
 		sessions: best.map(({ session_id, files }) => ({ ...about.get(session_id), session_id, files_shared: files.length, files: files.slice(0, RELATED_FILES) })) });
 }
@@ -807,8 +813,8 @@ async function removeOld(sql: Db, { project = "*", before, machine = null, clien
 		const gone = old.filter((s) => !s.pinned && (notesToo || !s.note)), ids = JSON.stringify(gone.map((s) => s.session_id));
 		if (!dry_run && gone.length > 0) {
 			await tx`INSERT INTO xm.deleted_sessions (session_id) SELECT jsonb_array_elements_text(${ids}::text::jsonb) ON CONFLICT DO NOTHING`;
-			await tx`DELETE FROM xm.events WHERE session_id IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))`;
-			await tx`DELETE FROM xm.sessions WHERE session_id IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))`;
+			await tx`DELETE FROM xm.events WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${ids}::text::jsonb)))`;
+			await tx`DELETE FROM xm.sessions WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${ids}::text::jsonb)))`;
 		}
 		return { project: project === "*" ? null : project, before, sessions: gone.length, events: gone.reduce((n, s) => n + s.events, 0), pinned: old.length - gone.length - notes, notes, dry_run };
 	});
@@ -868,7 +874,7 @@ async function redactStored(sql: Db, body: Record<string, unknown>): Promise<Res
 				first_prompt = (SELECT left(text, 2000) FROM xm.events e WHERE e.session_id = s.session_id AND kind = 'prompt' ORDER BY ts, length(uuid), uuid LIMIT 1),
 				last_reply = (SELECT left(text, 4000) FROM xm.events e WHERE e.session_id = s.session_id AND kind = 'reply' ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT 1),
 				title = (SELECT text FROM xm.events e WHERE e.session_id = s.session_id AND tool = ${NAME_TOOL} AND starts_with(uuid, 'title:') LIMIT 1)
-				WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify([...new Set(events.map((e) => e.session_id))])}::text::jsonb))`;
+				WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify([...new Set(events.map((e) => e.session_id))])}::text::jsonb)))`;
 		}
 		if (write && lists.length > 0) {
 			await tx`UPDATE xm.work_state w SET fields = r.fields
@@ -1031,7 +1037,7 @@ async function recap(sql: Db, url: URL): Promise<Response> {
 	const entries: { day: string; project: string; session_id: string }[] = rows.slice(0, RECAP_LIMIT);
 	const edits: { day: string; project: string; session_id: string; cwd: string | null; text: string }[] = await sql`SELECT to_char(ts AT TIME ZONE ${zone}, 'YYYY-MM-DD') AS day, project, session_id, cwd, text
 		FROM xm.events
-		WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify([...new Set(entries.map((e) => e.session_id))])}::text::jsonb))
+		WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify([...new Set(entries.map((e) => e.session_id))])}::text::jsonb)))
 		  AND kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${JSON.stringify(EDIT_TOOLS)}::text::jsonb))
 		  AND ts >= ${since}::timestamptz AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CHANGE_POOL}`;
@@ -1061,7 +1067,7 @@ async function context(sql: Db, url: URL): Promise<Response> {
 		FROM xm.sessions WHERE project = ${project} AND first_prompt IS NOT NULL AND session_id NOT LIKE 'note:file:%'
 		ORDER BY last_ts DESC LIMIT ${limit}`;
 	const edits: { session_id: string; cwd: string | null; project: string; text: string }[] = await sql`SELECT session_id, cwd, project, text FROM xm.events
-		WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(sessions.map((s: { session_id: string }) => s.session_id))}::text::jsonb))
+		WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(sessions.map((s: { session_id: string }) => s.session_id))}::text::jsonb)))
 		  AND kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${JSON.stringify(EDIT_TOOLS)}::text::jsonb))
 		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${CONTEXT_EDITS}`;
 	const changed = new Map<string, Set<string>>();
