@@ -22,7 +22,7 @@ beforeAll(() => {
 		if (search.includes("query=slow")) await Bun.sleep(14_000);
 		if (pathname === "/x/prompts") return Response.json(search.includes("query=none") ? { total: 0, prompts: [] } : { total: 70, prompts: [{ prompt: EVIL, times: 4, sessions: 3, projects: 2, last_ts: session.last_ts, project: EVIL, machine: "mac", session_id: "s1", event: "e:2" }] });
 		if (pathname === "/x/search" && asked.at(-1)!.body.query === "nothing") return Response.json({ results: [], try: "noth*" });
-		if (pathname === "/x/search") return Response.json({ results: [{ ...event, ...session, uuid: "e:1", text: EVIL }] });
+		if (pathname === "/x/search") return Response.json({ results: [{ ...event, ...session, uuid: "e:1", text: EVIL, matches: asked.at(-1)!.body.per ? 7 : undefined }] });
 		if (pathname === "/x/sessions") return Response.json({ sessions: [{ ...session, tags: ["release", EVIL] }, { ...session, session_id: "s2", first_prompt: " " }] });
 		if (pathname === "/x/context") return Response.json({ work_state: [{ list: "todo", items: [{ task: EVIL }] }] });
 		if (pathname === "/x/work-state") return Response.json({ lists: [{ project: EVIL, list: EVIL, state: {}, items: [{ task: EVIL }] }, { project: "shop", list: "release", state: {}, items: [{ task: "tag it", status: "doing" }, { task: "pay", due: "2020-01-31" }] }] });
@@ -317,4 +317,12 @@ test("one page says when something came up, also the months without it", async (
 	expect(text).toContain('<th scope="row">2025-12<meter max="2" value="0" aria-hidden="true"></meter></th><td>0</td><td>0</td>');
 	expect(text).toContain("First on <time");
 	expect(await (await read("/when?q=none")).text()).toContain("<h2>Nothing found</h2>");
+});
+test("a search can show each session once", async () => {
+	asked.length = 0;
+	const text = await (await read("/?q=often&per=session")).text();
+	expect(asked.find((a) => a.path === "/x/search")?.body).toEqual({ query: "often", per: "session", limit: 50 });
+	expect(text).toContain('name="per" value="session" checked>');
+	expect(text).toContain("<h2>1 session</h2>");
+	expect(text).toContain('<a href="/session?id=s1">7 matches in this session</a>');
 });
