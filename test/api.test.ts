@@ -42,15 +42,23 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 	});
 
 	test("search finds the newest of many matches, and a single old one behind thousands of newer events", async () => {
-		const mine = `${project}-many`, start = Date.parse("2026-02-01T00:00:00Z"), total = 5200;
-		const all = Array.from({ length: total }, (_, n) => event(10_000 + n, { project: mine, session_id: `many-${run}`, ts: new Date(start + n * 1000).toISOString(), text: n === 0 ? "everywhere needle" : `everywhere ${n}` }));
+		const mine = `${project}-many`, start = Date.parse("2026-02-01T00:00:00Z"), total = 5200, first = "everywhere needle 古い記録";
+		const all = Array.from({ length: total }, (_, n) => event(10_000 + n, { project: mine, session_id: `many-${run}`, ts: new Date(start + n * 1000).toISOString(), text: n === 0 ? first : `everywhere ${n} 新記録` }));
 		for (let i = 0; i < total; i += 1000) await call("/x/ingest", { events: all.slice(i, i + 1000) });
 		const found = async (query: string, more = {}) => (await call("/x/search", { query, project: mine, ...more })).body.results.map((r: any) => r.text);
-		expect(await found("everywhere", { limit: 3 })).toEqual(["everywhere 5199", "everywhere 5198", "everywhere 5197"]);
-		expect(await found("needle")).toEqual(["everywhere needle"]);
-		expect(await found("needle OR everywhere", { limit: 2, until: "2026-02-01T00:00:02Z" })).toEqual(["everywhere 1", "everywhere needle"]);
-		expect(await found("needle", { sort: "relevance" })).toEqual(["everywhere needle"]);
+		expect(await found("everywhere", { limit: 3 })).toEqual(["everywhere 5199 新記録", "everywhere 5198 新記録", "everywhere 5197 新記録"]);
+		expect(await found("needle")).toEqual([first]);
+		expect(await found("needle OR everywhere", { limit: 2, until: "2026-02-01T00:00:02Z" })).toEqual(["everywhere 1 新記録", first]);
+		expect(await found("needle", { sort: "relevance" })).toEqual([first]);
 		expect(await found("needle", { kind: "reply" })).toEqual([]);
+		// The same for what the index can't find, in the newest events, in all and from the oldest on.
+		for (const exact of [false, true]) {
+			expect(await found("記録", { exact, limit: 2 })).toEqual(["everywhere 5199 新記録", "everywhere 5198 新記録"]);
+			expect(await found("記録", { exact, limit: 2, sort: "oldest" })).toEqual([first, "everywhere 1 新記録"]);
+			expect(await found("古い", { exact })).toEqual([first]);
+			expect(await found("古い", { exact, since: "2026-02-01T00:00:01Z" })).toEqual([]);
+			expect(await found("記録", { exact, until: "2026-02-01T00:00:02Z" })).toEqual(["everywhere 1 新記録", first]);
+		}
 	}, 30_000);
 
 	test("one AI tool's work can be searched, listed and counted, whatever the case of its name", async () => {
@@ -226,7 +234,7 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await search('say("hi");\nretry')).results).toHaveLength(1);
 		expect((await search("retry(3, {", { kind: "reply" })).results).toHaveLength(1);
 		expect((await search("RETRY(3")).results).toEqual([]);
-		expect((await search("100%_")).results).toEqual([]);
+		for (const other of ["100%_", "retry(_", "call%here", "%", "\\\\"]) expect((await search(other)).results).toEqual([]);
 		expect((await call("/x/search", { query: "a", exact: true, sort: "relevance" })).status).toBe(400);
 		expect((await call("/x/search", { query: "a", exact: "yes" })).status).toBe(400);
 	});

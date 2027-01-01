@@ -354,6 +354,17 @@ function roughly(groups: { has: string[] }[]): string {
 	return JSON.stringify(runs.includes(undefined!) ? ["%"] : runs.map((run) => `%${run}%`));
 }
 
+/** When the newest 5,000 events of a search begin, or null when there are fewer. Read by time alone: sorting all texts to take the newest would fill the disk of a large memory. */
+async function startOfNewest(sql: Db, f: { session: string | null; project: string | null; since: string | null; until: string | null }): Promise<string | null> {
+	const [first] = await sql`SELECT ts::text AS ts FROM xm.events
+		WHERE (${f.session}::text IS NULL OR session_id = ${f.session})
+		  AND (${f.project}::text IS NULL OR project = ${f.project})
+		  AND (${f.since}::timestamptz IS NULL OR ts >= ${f.since}::timestamptz)
+		  AND (${f.until}::timestamptz IS NULL OR ts < ${f.until}::timestamptz)
+		ORDER BY events.ts DESC LIMIT 1 OFFSET 4999`;
+	return first?.ts ?? null;
+}
+
 /**
  * Looks through the texts themselves, the newest first, because the index cannot find a part of a run. Slower than the index, so
  * it reads in steps and stops as soon as there are enough matches.
@@ -363,14 +374,13 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 	const wants = JSON.stringify(groups);
 	const words = JSON.stringify([...new Set(groups.flatMap((g) => g.has))]);
 	const rough = roughly(groups);
-	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, CASE WHEN ${f.sessions !== null}::boolean THEN '' ELSE text END AS text, project, machine, account, client FROM (
-			SELECT * FROM xm.events
-			WHERE (${f.session}::text IS NULL OR session_id = ${f.session})
-			  AND (${f.project}::text IS NULL OR project = ${f.project})
-			  AND (${f.since}::timestamptz IS NULL OR ts >= ${f.since}::timestamptz)
-			  AND (${f.until}::timestamptz IS NULL OR ts < ${f.until}::timestamptz)
-			ORDER BY ts DESC LIMIT ${newest}::bigint) e
-		WHERE text LIKE ANY (ARRAY(SELECT jsonb_array_elements_text(${rough}::text::jsonb)))
+	// The sum keeps a server from reading the texts one by one along the index on the time: several processes read all of them sooner. The built-in database has only one.
+	const match = (from: string | null) => sql`SELECT uuid, session_id, ts, kind, tool, CASE WHEN ${f.sessions !== null}::boolean THEN '' ELSE text END AS text, project, machine, account, client FROM xm.events e
+		WHERE (${f.session}::text IS NULL OR session_id = ${f.session})
+		  AND (${f.project}::text IS NULL OR project = ${f.project})
+		  AND (${from}::timestamptz IS NULL OR ts >= ${from}::timestamptz)
+		  AND (${f.until}::timestamptz IS NULL OR ts < ${f.until}::timestamptz)
+		  AND text LIKE ANY (ARRAY(SELECT jsonb_array_elements_text(${rough}::text::jsonb)))
 		  AND (${f.machine}::text IS NULL OR machine = ${f.machine})
 		  AND (${f.client}::text IS NULL OR lower(client) = lower(${f.client}))
 		  AND (${f.kind}::text IS NULL OR kind = ${f.kind})
@@ -381,10 +391,10 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 			  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g."not") w WHERE strpos(lower(e.text), w) > 0)
 			  AND (g.web = '' OR e.fts @@ regexp_replace(websearch_to_tsquery('simple', g.web)::text, ${STAR_END}, ${BEGINS}, 'g')::tsquery))
 		ORDER BY CASE WHEN ${f.relevance}::boolean THEN (SELECT sum((length(e.text) - length(replace(lower(e.text), w, '')))::float8 / length(w))
-			FROM jsonb_array_elements_text(${words}::text::jsonb) w) / (1 + ln(1 + length(e.text))) ELSE 0 END DESC NULLS LAST, CASE WHEN ${f.oldest}::boolean THEN ts END, ts DESC LIMIT ${f.limit}`;
+			FROM jsonb_array_elements_text(${words}::text::jsonb) w) / (1 + ln(1 + length(e.text))) ELSE 0 END DESC NULLS LAST, CASE WHEN ${f.oldest}::boolean THEN ts END, CASE WHEN ${!sql.builtIn}::boolean THEN ts + interval '0' END DESC, ts DESC LIMIT ${f.limit}`;
 	// The best match may be old, so only a search for the newest can stop early.
-	const newest = f.relevance || f.oldest ? [] : await match(5000);
-	const found = newest.length === f.limit ? newest : await match(null), rows = f.sessions === null ? found : await firstOfSessions(sql, found, f.sessions);
+	const from = f.relevance || f.oldest ? null : await startOfNewest(sql, f), newest = from === null ? [] : await match(from);
+	const found = newest.length === f.limit ? newest : await match(f.since), rows = f.sessions === null ? found : await firstOfSessions(sql, found, f.sessions);
 	return rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) }));
 }
 
@@ -392,23 +402,21 @@ interface Filter { /** One match for each of so many sessions. */ sessions: numb
 
 /** Finds a text as it stands, with its punctuation and capitals, which the index does not hold. The input of a tool is JSON, so there the text is also looked for as JSON writes it. */
 async function searchExact(sql: Db, wanted: string, f: Filter) {
-	const forms = [...new Set([wanted, JSON.stringify(wanted).slice(1, -1)])], [plain, escaped = plain] = forms;
-	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, CASE WHEN ${f.sessions !== null}::boolean THEN '' ELSE text END AS text, project, machine, account, client FROM (
-			SELECT * FROM xm.events
-			WHERE (${f.session}::text IS NULL OR session_id = ${f.session})
-			  AND (${f.project}::text IS NULL OR project = ${f.project})
-			  AND (${f.since}::timestamptz IS NULL OR ts >= ${f.since}::timestamptz)
-			  AND (${f.until}::timestamptz IS NULL OR ts < ${f.until}::timestamptz)
-			ORDER BY ts DESC LIMIT ${newest}::bigint) e
-		WHERE (strpos(text, ${plain}) > 0 OR (kind = 'tool' AND ${escaped}::text <> ${plain}::text AND strpos(text, ${escaped}) > 0))
+	const forms = [...new Set([wanted, JSON.stringify(wanted).slice(1, -1)])], [plain, escaped = plain] = forms.map((form) => `%${form.replace(/[\\%_]/g, "\\$&")}%`); // LIKE is about 3 times as fast as strpos
+	const match = (from: string | null) => sql`SELECT uuid, session_id, ts, kind, tool, CASE WHEN ${f.sessions !== null}::boolean THEN '' ELSE text END AS text, project, machine, account, client FROM xm.events e
+		WHERE (${f.session}::text IS NULL OR session_id = ${f.session})
+		  AND (${f.project}::text IS NULL OR project = ${f.project})
+		  AND (${from}::timestamptz IS NULL OR ts >= ${from}::timestamptz)
+		  AND (${f.until}::timestamptz IS NULL OR ts < ${f.until}::timestamptz)
+		  AND (text LIKE ${plain} OR (kind = 'tool' AND ${escaped}::text <> ${plain}::text AND text LIKE ${escaped}))
 		  AND (${f.machine}::text IS NULL OR machine = ${f.machine})
 		  AND (${f.client}::text IS NULL OR lower(client) = lower(${f.client}))
 		  AND (${f.kind}::text IS NULL OR kind = ${f.kind})
 		  AND (${f.tool}::text IS NULL OR lower(tool) = lower(${f.tool}))
 		  AND (${f.tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${f.tag}))
-		ORDER BY CASE WHEN ${f.oldest}::boolean THEN ts END, ts DESC LIMIT ${f.limit}`;
-	const newest = f.oldest ? [] : await match(5000);
-	const found = newest.length === f.limit ? newest : await match(null), rows = f.sessions === null ? found : await firstOfSessions(sql, found, f.sessions);
+		ORDER BY CASE WHEN ${f.oldest}::boolean THEN ts END, CASE WHEN ${!sql.builtIn}::boolean THEN ts + interval '0' END DESC, ts DESC LIMIT ${f.limit}`;
+	const from = f.oldest ? null : await startOfNewest(sql, f), newest = from === null ? [] : await match(from);
+	const found = newest.length === f.limit ? newest : await match(f.since), rows = f.sessions === null ? found : await firstOfSessions(sql, found, f.sessions);
 	return rows.map((r: { text: string }) => {
 		const at = Math.max(0, ...forms.map((form) => r.text.indexOf(form))), start = r.text.length <= SNIPPET || at < SNIPPET / 2 ? 0 : at - 80;
 		return { ...r, text: `${start > 0 ? "…" : ""}${r.text.slice(start, start + SNIPPET).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "")}` };
@@ -441,7 +449,7 @@ async function find(sql: Db, body: Record<string, unknown>, end?: string): Promi
 			  AND (${project}::text IS NULL OR project = ${project})
 			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 			  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
-			ORDER BY ts LIMIT 1 OFFSET 4999`;
+			ORDER BY events.ts LIMIT 1 OFFSET 4999`;
 		if (first) {
 			const early = await find(sql, body, first.ts), { results } = await early.clone().json() as { results: unknown[] };
 			if (results.length === limit) return early;
