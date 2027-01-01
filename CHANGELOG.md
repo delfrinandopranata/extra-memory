@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.190.0
+
+### Added
+
+- `extra-memory hours --by tag` shows [the hours of every tag at once](docs/reference/cli.md#hours), for example of all clients, also with `--rate` and `--csv`. `--by client` and `--by machine` do it for the AI tools and machines. AI tools give `by` to `hours`, and `GET /x/hours` takes it too.
+
 ## 2.189.0
 
 ### Added
