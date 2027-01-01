@@ -4,6 +4,7 @@ import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { STATE_DIR } from "../client/common";
+import { isSetting, readExport } from "../server/transfer";
 import { DATABASE, settingsIn } from "./service";
 
 const REPO = resolve(import.meta.dir, "..");
@@ -47,3 +48,16 @@ export async function checkBackups(now = Date.now()): Promise<{ newest: Newest |
 	if (days >= 2) return { newest, problem: `The newest backup is ${days} days old: ${newest.file}. ${fix}` };
 	return { newest, ok: `the newest backup is from ${new Date(newest.time).toISOString().slice(0, 16).replace("T", " ")} UTC (${(newest.bytes / 1e6).toFixed(1)} MB): ${newest.file}` };
 }
+
+/** Reads a backup from the first line to the last, as a restore would. */
+export async function readBackup(file: string, passwordFile?: string): Promise<{ file: string; events?: number; ok?: string; skipped?: string; problem?: string }> {
+	if (/\.dump(\.enc)?$/.test(file)) return { file, skipped: `${file} is a dump of Postgres, which only pg_restore reads` };
+	let events = 0, lists = 0;
+	try {
+		for await (const { part, rows } of readExport(file, passwordFile)) if (!isSetting(part)) { if (part === "events") events += rows.length; else if (part === "lists") lists += rows.length; }
+	} catch (error) { return { file, problem: `${file} cannot be read back: ${(error as Error).message}` }; }
+	return { file, events, ok: `${file} can be read back in full: ${events} events and ${lists} list entries.` };
+}
+
+/** The file with the password of the daily backups of this machine. */
+export const backupPassword = async () => process.env.XM_BACKUP_PASSWORD_FILE || (await serviceSettings()).XM_BACKUP_PASSWORD_FILE;

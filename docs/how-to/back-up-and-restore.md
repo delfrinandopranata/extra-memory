@@ -59,7 +59,8 @@ setup and updates keep these settings:
 XM_BACKUP_DIR=<full path> XM_BACKUP_KEEP=3 bun cli/main.ts setup
 ```
 
-To see when the last backup was made, run `bun cli/main.ts doctor`. It reports a problem after 2 days without one.
+To see when the last backup was made, run `bun cli/main.ts doctor`. It reports a problem after 2 days without one. To know that the newest one
+can be read back, run `bun cli/main.ts doctor --backups`: it reads the whole file, as a restore would, and changes nothing.
 
 ## Encrypt backups
 

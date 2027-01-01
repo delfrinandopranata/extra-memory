@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.88.0
+
+### Added
+
+- [`extra-memory doctor --backups`](docs/reference/cli.md#doctor) reads the newest backup on the machine from the first line to the
+  last, as a restore would, so you know that it works before you need it.
+
 ## 2.87.0
 
 ### Added
