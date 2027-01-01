@@ -20,12 +20,12 @@ import { during, report, time, totals, usedLine } from "./report";
 import { resumeCommand } from "./resume";
 import { transcript, withoutTags } from "./transcript";
 import { size, type Space } from "./space";
-import { costs, projectCosts, readPrices, SAVED_PRICES, short as rounded, tagCosts, tokenLine, type Sum, type Tokens } from "./tokens";
+import { costLine, costs, projectCosts, readPrices, SAVED_PRICES, savedPrices, short as rounded, tagCosts, tokenLine, type SessionTokens, type Sum, type Tokens } from "./tokens";
 import { InputError, UsageError } from "./usage";
 import { periodsBetween, when as cameUp } from "./when";
 import { why } from "./why";
 
-interface Session { tokens?: Parameters<typeof tokenLine>[0] | null; tags?: string[]; cwd?: string | null; session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
+interface Session { tokens?: SessionTokens | null; tags?: string[]; cwd?: string | null; session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
 interface Event { uuid: string; ts: string; kind: string; tool: string | null; text: string; length?: number }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
 interface Changed { path: string; project: string; changes: number; sessions: number; last_ts: string; event: string }
@@ -410,14 +410,14 @@ async function related(get: Get, q: URLSearchParams): Promise<Response> {
 
 const title = (e: Event) => (e.kind === "tool" ? `Tool: ${e.tool ?? "unknown"}` : e.kind === "prompt" ? "Prompt" : "Reply");
 
-async function session(get: Get, q: URLSearchParams): Promise<Response> {
+async function session(get: Get, q: URLSearchParams, pricesPath: string): Promise<Response> {
 	const around = q.get("around") || undefined, id = q.get("id") || undefined, kind = KINDS.includes(q.get("kind") ?? "") ? q.get("kind")! : undefined;
 	const data = await get<{ session: Session; total: number; offset: number; next_offset: number | null; events: Event[] }>(
 		link("/x/session", { id: around ? undefined : id, around, kind: around ? undefined : kind, full: "true", limit: around ? 21 : PAGE, offset: around ? undefined : q.get("offset") || undefined }));
 	const s = data.session, go = resumeCommand(s), at = (offset: number) => link("/session", { id: s.session_id, kind, offset: offset || undefined });
 	const pages = html`<nav aria-label="Parts of this session"><p>${data.events.length > 0 && `${data.offset + 1} to ${data.offset + data.events.length} of ${data.total}. `}${data.offset > 0 && html`<a href="${at(Math.max(0, data.offset - PAGE))}">Earlier</a>`}${data.next_offset !== null && html`<a href="${at(data.next_offset)}">Later</a>`}</p></nav>`;
-	const { work, tags: here } = withoutTags(data.events), tags = s.tags ?? here.map((t) => t.slice(1));
-	return page(label(s.first_prompt, s.session_id), [html`<p class="soft">${place(s)}, ${when(s.first_ts)} to ${when(s.last_ts)}</p>${tags.length > 0 && html`<p class="soft">Tags: ${tags.map((t, i) => html`${i > 0 && ", "}<a href="${link("/", { tag: t })}">#${t}</a>`)}</p>`}<p class="soft">Session ${s.session_id}</p>${s.tokens && html`<p class="soft">Tokens: ${tokenLine(s.tokens)}</p>`}
+	const { work, tags: here } = withoutTags(data.events), tags = s.tags ?? here.map((t) => t.slice(1)), cost = s.tokens ? costLine(s.tokens.per_model, await savedPrices(pricesPath)) : null;
+	return page(label(s.first_prompt, s.session_id), [html`<p class="soft">${place(s)}, ${when(s.first_ts)} to ${when(s.last_ts)}</p>${tags.length > 0 && html`<p class="soft">Tags: ${tags.map((t, i) => html`${i > 0 && ", "}<a href="${link("/", { tag: t })}">#${t}</a>`)}</p>`}<p class="soft">Session ${s.session_id}</p>${s.tokens && html`<p class="soft">Tokens: ${tokenLine(s.tokens)}</p>`}${cost !== null && html`<p class="soft">Cost: ${cost}</p>`}
 <nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav><p><a href="${link("/files", { session: s.session_id })}">Files changed in this session</a>, <a href="${link("/changes", { id: s.session_id })}">what changed in them</a>, <a href="${link("/commands", { session: s.session_id })}">commands run in it</a>, <a href="${link("/code", { session: s.session_id })}">code given in it</a>, <a href="${link("/links", { session: s.session_id })}">web addresses in it</a>, <a href="${link("/related", { id: s.session_id })}">related sessions</a></p><p>Save the whole session as <a href="${link("/save", { id: s.session_id, as: "html" })}">a web page</a> or <a href="${link("/save", { id: s.session_id, as: "md" })}">Markdown</a></p>${go && html`<p class="soft">Go on with it in a terminal on ${s.machine}:</p><pre>\n${go}</pre>`}`, pages,
 	work.map((e) => html`<section${new Safe(e.uuid === around ? ' id="hit" class="hit"' : "")}><h2>${title(e)}</h2><p class="soft">${when(e.ts)}</p><pre dir="auto"${new Safe(e.kind === "tool" ? "" : ' class="said"')}>${e.text}</pre></section>`), pages]);
 }
@@ -445,7 +445,7 @@ export function startBrowse(config: ClientConfig, port = 0, prices = SAVED_PRICE
 		server.timeout(request, 0);
 		try {
 			if (url.pathname === "/") return await home(get, url.searchParams);
-			if (url.pathname === "/session") return await session(get, url.searchParams);
+			if (url.pathname === "/session") return await session(get, url.searchParams, prices);
 			if (url.pathname === "/changes") return await changes(config, url.searchParams);
 			if (url.pathname === "/days") return await days(get, url.searchParams);
 			if (url.pathname === "/report") return await sumUp(config, get, url.searchParams, saved());

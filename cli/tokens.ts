@@ -11,7 +11,12 @@ export interface Tokens { since: string; until?: string | null; per?: Per; perio
 	projects: (Sum & { project: string; models?: (Sum & { model: string })[] })[]; /** Missing in a memory from before 2.205.0. */
 	tags?: (Sum & { tag: string; models: (Sum & { model: string })[] })[]; clients: (Sum & { client: string })[]; machines: (Sum & { machine: string })[];
 	/** The 10 whose models wrote most. Missing in a memory from before 2.173.0. */
-	sessions?: (Omit<Sum, "sessions"> & { session_id: string; project: string; client: string | null; last_ts: string; first_prompt: string | null })[] }
+	sessions?: (Omit<Sum, "sessions"> & { session_id: string; project: string; client: string | null; last_ts: string; first_prompt: string | null; /** Missing in a memory from before 2.207.0. */
+		models?: PerModel })[] }
+/** The tokens of each model, without the number of sessions. */
+type PerModel = (Omit<Sum, "sessions"> & { model: string })[];
+/** What one session took. The sums per model are missing in a memory from before 2.207.0. */
+export type SessionTokens = Omit<Sum, "sessions"> & { models: string[]; per_model?: PerModel };
 
 /** 1,234,567 as "1.2M": enough to compare, and short enough for a table. */
 export function short(n: number): string {
@@ -68,7 +73,7 @@ export async function savePrices(path: string, saved = SAVED_PRICES): Promise<vo
 }
 
 /** What each model cost. The longest name that a model starts with gives its price, and a kind of token that was used and has no price leaves the model without a cost. */
-export function costs(models: Tokens["models"], prices: Prices) {
+export function costs(models: PerModel, prices: Prices) {
 	const names = Object.keys(prices).sort((a, b) => b.length - a.length), known: { model: string; cost: number }[] = [], unknown: string[] = [];
 	for (const m of models) {
 		const name = names.find((n) => m.model.toLowerCase().startsWith(n.toLowerCase())), price = name === undefined ? {} : prices[name];
@@ -85,10 +90,26 @@ const dearest = <T extends { models?: Tokens["models"] }, N>(list: T[], prices: 
 	return [{ ...name(x), cost: total, without_price }];
 }).sort((a, b) => b.cost - a.cost);
 
+/** The saved prices, or undefined where there are none or the file is wrong: `tokens` says what is wrong with it. */
+export const savedPrices = async (saved = SAVED_PRICES): Promise<Prices | undefined> => (existsSync(saved) ? readPrices(saved).catch(() => undefined) : undefined);
+
+/** "3.95 at your prices", or null where no price fits. */
+export function costLine(models: PerModel | undefined, prices: Prices | undefined): string | null {
+	if (models === undefined || prices === undefined) return null;
+	const { total, models: known, without_price } = costs(models, prices);
+	return known.length === 0 ? null : `${total.toFixed(2)} at your prices${without_price.length > 0 ? `, without ${without_price.join(", ")}, as a price is missing` : ""}`;
+}
+
 /** What each project cost, the dearest first. */
 export const projectCosts = (projects: Tokens["projects"], prices: Prices) => dearest(projects, prices, ({ project }) => ({ project }));
 /** What each tag cost, the dearest first. A session with two tags counts for each. */
 export const tagCosts = (tags: Tokens["tags"], prices: Prices) => dearest(tags ?? [], prices, ({ tag }) => ({ tag }));
+
+/** ", 3.95", for a line that is long enough already. */
+function sessionCost(models: PerModel, prices: Prices): string {
+	const { total, without_price } = costs(models, prices);
+	return without_price.length > 0 ? "" : `, cost ${total.toFixed(2)}`;
+}
 
 /** "20% more, 1.2M instead of 1.0M". */
 function change(is: number, was: number, show: (n: number) => string): string {
@@ -148,5 +169,5 @@ export async function tokens(config: ClientConfig, filter: Record<string, string
 		...(older > 0 && !periods ? [`  ${older} earlier days are not shown. See them with --until`] : []),
 		...table("project", data.projects.map((p) => [p.project, p])), ...table("tag", tags.map((t) => [`#${t.tag}`, t])), ...(tags.length > 1 ? ["  A session with two tags counts for each"] : []), ...table("AI tool", data.clients.map((c) => [c.client, c])),
 		...(data.machines.length > 1 ? table("machine", data.machines.map((m) => [m.machine, m])) : []),
-		...(totals.sessions > 1 ? table("session with most output", (data.sessions ?? []).map((s) => [`${s.project}  ${(s.first_prompt ?? "").replace(/\s+/g, " ").trim().slice(0, 60)}  ${s.session_id}`, s])) : [])].join("\n") };
+		...(totals.sessions > 1 ? table("session with most output", (data.sessions ?? []).map((s) => [`${s.project}  ${(s.first_prompt ?? "").replace(/\s+/g, " ").trim().slice(0, 60)}  ${s.session_id}${prices && s.models ? sessionCost(s.models, prices) : ""}`, s])) : [])].join("\n") };
 }

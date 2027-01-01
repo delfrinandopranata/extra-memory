@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { amountOf, comparedTokens, costs, pricesAt, readPrices, savePrices, short, tokenLine, tokens, withAmount } from "./tokens";
+import { amountOf, comparedTokens, costLine, costs, savedPrices, pricesAt, readPrices, savePrices, short, tokenLine, tokens, withAmount } from "./tokens";
 
 test("shows the tokens per model, day and project", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "xm-tokens-")), sql = await openBuiltIn(join(dir, "db"));
@@ -37,6 +37,8 @@ test("shows the tokens per model, day and project", async () => {
 		await post("/x/session/tag", { id: "c", add: ["acme"] });
 		await post("/x/session/tag", { id: "a", add: ["acme", "x"] });
 		const tagged = (await tokens(config, { since: "2026-01-01" }, false, prices)).text;
+		expect(tagged).toMatch(/shop {2}hi {2}a, cost 3\.95\n/);
+		expect(tagged).toMatch(/blog {2}hi {2}c$/m); // a price is missing
 		expect(tagged).toContain("\n\n        cost  tag\n       13.95  #acme, without other\n        3.95  #x\n\n");
 		expect(tagged).toMatch(/ to cache {2}tag\n.* #acme\n.* #x\n {2}A session with two tags counts for each\n/);
 		expect(tokens(config, filter, true, prices)).rejects.toThrow("--csv");
@@ -74,14 +76,16 @@ test("a wrong file of prices says what is wrong", async () => {
 test("saved prices count without being named, but not for a spreadsheet", async () => {
 	const home = await mkdtemp(join(tmpdir(), "xm-saved-")), file = join(home, "p.json"), saved = join(home, ".extra-memory", "prices.json");
 	const sum = { sessions: 1, input: 1_000_000, output: 0, cache_read: 0, cache_write: 0 }, counted = { since: "2026-01-01T00:00:00Z", totals: sum, day_count: 1, days: [{ ...sum, day: "2026-01-02" }], models: [{ ...sum, model: "gpt-x" }], projects: [], clients: [], machines: [] };
-	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json(counted) });
+	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => Response.json(request.url.includes("/x/session")
+		? { session: { session_id: "s", project: "p", machine: "m", first_ts: "2026-01-02T00:00:00Z", last_ts: "2026-01-02T00:00:00Z", events: 0, first_prompt: null, tokens: { ...sum, models: ["gpt-x"], per_model: [{ ...sum, model: "gpt-x" }] } }, total: 0, next_offset: null, events: [] } : counted) });
 	const run = async (...args: string[]) => {
-		const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "tokens", ...args], { env: { PATH: process.env.PATH!, HOME: home, XM_URL: `http://127.0.0.1:${server.port}`, XM_TOKEN: "t" }, stdout: "pipe", stderr: "pipe" });
+		const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), ...(args[0] === "session" ? [] : ["tokens"]), ...args], { env: { PATH: process.env.PATH!, HOME: home, XM_URL: `http://127.0.0.1:${server.port}`, XM_TOKEN: "t" }, stdout: "pipe", stderr: "pipe" });
 		const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 		return { out, err, code };
 	};
 	try {
 		expect((await run()).out).not.toContain("cost");
+		expect((await run("session", "ssss")).out).not.toContain("Cost");
 		expect(() => pricesAt("saved", saved)).toThrow("no prices are saved");
 		expect(await run("--save")).toMatchObject({ code: 2, err: expect.stringContaining("give both") });
 		expect(await run("--budget", "5")).toMatchObject({ code: 2, err: expect.stringContaining("needs the prices") });
@@ -93,11 +97,15 @@ test("saved prices count without being named, but not for a spreadsheet", async 
 		expect((await stat(saved)).mode & 0o777).toBe(0o600);
 		await rm(file);
 		expect((await run()).out).toContain("2.00  gpt-x");
+		expect((await run("session", "ssss")).out).toContain("to cache (gpt-x)\nCost: 2.00 at your prices\n");
 		expect((await run("--budget", "5")).out).toStartWith("2.00 of 5.00 used (40%), 3.00 left\n\nSince ");
 		expect((await run("--budget", "5", "--csv")).code).toBe(2);
 		expect((await run("--csv")).out).toBe("day,input,output,cache_read,cache_write\n2026-01-02,1000000,0,0,0\n");
 		expect(pricesAt("saved", saved)).toBe(saved);
 		await savePrices(saved, saved);
+		expect(await savedPrices(saved)).toEqual({ gpt: { input: 2 } });
+		await writeFile(file, "{");
+		expect([await savedPrices(file), await savedPrices(join(home, "none"))]).toEqual([undefined, undefined]);
 		expect(await readPrices(saved)).toEqual({ gpt: { input: 2 } });
 	} finally { await server.stop(true); await rm(home, { recursive: true }); }
 }, 30_000);
@@ -109,4 +117,10 @@ test("a budget says what is used, left and to be expected", () => {
 	expect(withAmount(month(50.014, ["x"]), 50, on("07-02")).text).toBe("50.01 of 50.00 used (100%), 0.01 over, without x, as a price is missing\n\nrest");
 	expect(withAmount(month(20), 50, new Date("2026-06-01T20:00:00Z")).text).not.toContain("like this");
 	expect(withAmount({ ...month(20), data: { ...month(20).data, until: null } }, 50, on("06-11")).text).not.toContain("like this");
+});
+test("the cost of a session fits in a line, and needs a price that fits", () => {
+	const m = (model: string) => ({ model, input: 1_000_000, output: 0, cache_read: 0, cache_write: 0 }), prices = { gpt: { input: 2 } };
+	expect(costLine([m("gpt-x")], prices)).toBe("2.00 at your prices");
+	expect(costLine([m("gpt-x"), m("other")], prices)).toBe("2.00 at your prices, without other, as a price is missing");
+	expect([costLine([m("other")], prices), costLine(undefined, prices), costLine([m("gpt-x")], undefined)]).toEqual([null, null, null]);
 });
