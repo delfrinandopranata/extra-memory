@@ -626,6 +626,9 @@ delete that file to stop it.
 `extra-memory tokens --during 2026 --per month` shows all months of the year in place of the days, and `--per week` the weeks, each from its Monday
 on. `extra-memory tokens --during last-month --compare` also shows how the month differs from the one before, and with `--prices` what both cost.
 
+`extra-memory tokens --during this-month --budget 50` begins with how much of 50 is used at your prices, and how much is left or over. From the second
+day of a time that still runs, it also says what it comes to at the end if it goes on like this.
+
 `extra-memory tokens --csv` prints the days with exact numbers, for a spreadsheet. With `--per` it prints the weeks or months.
 
 Sessions from before version 2.195.0 are counted when their files are read again: run `bun client/ingest.ts --all` once on each machine. Those of
@@ -644,6 +647,7 @@ counted from version 2.171.0 on. Files that the AI tool has deleted since then c
 | `--compare` | Also show how much more or less it is than in the time just before, as long as this one. Not with `--csv` |
 | `--csv` | Print the days as comma-separated values |
 | `--prices <file>` | Also show the cost of each model and project, at the prices in this JSON file. Default: the saved prices, if any. Not with `--csv` |
+| `--budget <amount>` | Also show how much of this amount is used at your prices, and what is left. Needs `--prices` or saved prices. Not with `--csv` |
 | `--save` | Keep the prices of `--prices` on this machine, for the next times |
 
 ## private

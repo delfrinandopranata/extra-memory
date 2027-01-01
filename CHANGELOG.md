@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.203.0
+
+### Added
+
+- [`extra-memory tokens --during this-month --budget 50`](docs/reference/cli.md#tokens) shows how much of an amount the AI models used at your prices, what is left, and what it comes to at the end of the month if it goes on like this.
+
 ## 2.202.0
 
 ### Added

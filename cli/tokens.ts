@@ -104,6 +104,25 @@ export async function comparedTokens(config: ClientConfig, filter: Record<string
 		text: [text, "", `Compared with ${moment(before.since)} to ${moment(before.until)} UTC`, ...rows.map(([name, said]) => `  ${name!.padStart(10)}  ${said}`)].join("\n") };
 }
 
+export function amountOf(text: string): number {
+	if (!/^\d{1,7}(\.\d{1,2})?$/.test(text) || Number(text) === 0) throw new UsageError(`--budget must be an amount, such as 50 or 99.50, not "${text}"`);
+	return Number(text);
+}
+
+/** Puts first how much of an amount is used. In a time that still runs, also what it comes to when it goes on like this. */
+export function withAmount<T extends { data: { since: string; until?: string | null; cost?: { total: number; without_price: string[] } }; text: string }>(result: T, amount: number, now = new Date()) {
+	const { since, until, cost } = result.data;
+	if (cost === undefined) return result; // without prices it was refused before
+	// In whole cents, so that what is used and what is left add up.
+	const used = Math.round(cost.total * 100), left = Math.round(amount * 100) - used, money = (cents: number) => (cents / 100).toFixed(2);
+	const from = Date.parse(since), gone = now.getTime() - from, end = until ? Date.parse(until) : 0;
+	// The first day says too little about the rest.
+	const expected = end > now.getTime() && gone >= 86_400_000 ? Math.round(used * (end - from) / gone) : undefined;
+	return { data: { ...result.data, budget: { amount, left: left / 100, ...(expected !== undefined && { expected: expected / 100 }) } },
+		text: [`${money(used)} of ${amount.toFixed(2)} used (${Math.floor(used / amount)}%), ${left < 0 ? `${money(-left)} over` : `${money(left)} left`}${cost.without_price.length > 0 ? `, without ${cost.without_price.join(", ")}, as a price is missing` : ""}`,
+			...(expected === undefined ? [] : [`If it goes on like this, ${money(expected)} at the end of this time`]), "", result.text].join("\n") };
+}
+
 export async function tokens(config: ClientConfig, filter: Record<string, string | undefined>, csv: boolean, pricesPath?: string, per?: Per) {
 	if (csv && pricesPath !== undefined) throw new UsageError("--csv has no models, so it can't be used with --prices");
 	const prices = pricesPath === undefined ? undefined : await readPrices(pricesPath);
