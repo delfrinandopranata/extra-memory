@@ -7,7 +7,7 @@
 | `cli/` | The `extra-memory` command |
 | `client/ingest.ts` | Reads session files and sends them to the API |
 | `client/codex.ts` | Reads the session files of Codex CLI and Open Interpreter |
-| `client/tokens.ts` | Reads the token counts in session files of Claude Code and Codex CLI |
+| `client/tokens.ts` | Reads the token counts in session files |
 | `client/copilot.ts` | Reads the session files of Copilot CLI |
 | `client/cline.ts` | Reads the session files of Cline |
 | `client/cline-plugin.ts` | Plugin of Cline, which calls `client/hook.ts` |

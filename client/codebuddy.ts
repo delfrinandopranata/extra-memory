@@ -31,10 +31,13 @@ function called(name = "unknown", input: unknown): { name: string; input: string
 	} catch { return { name, input: text }; }
 }
 
+/** The session that started the subagent of this file. */
+export const codebuddyParent = (path: string) => path.match(/([^\\/]+)[\\/]subagents[\\/][^\\/]+$/)?.[1];
+
 /** One line of a session file -> its prompt, reply or tool call. A subagent's file is part of the session that started it. */
 export function codebuddyEvents(raw: string, path: string): XmEvent[] {
 	const { id, sessionId, timestamp, type, role, cwd, content, name, arguments: input, providerData = {} } = JSON.parse(raw) as Line;
-	const parent = path.match(/([^\\/]+)[\\/]subagents[\\/][^\\/]+$/)?.[1], session = parent ?? sessionId;
+	const parent = codebuddyParent(path), session = parent ?? sessionId;
 	if (!id || !session || !timestamp) return [];
 	const event = (kind: XmEvent["kind"], tool: string | null, text: string): XmEvent[] => [{
 		uuid: `codebuddy:${id}`, session_id: session, ts: new Date(timestamp).toISOString(), kind, tool, text,
