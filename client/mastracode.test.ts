@@ -9,7 +9,7 @@ import { isMastracodeFile, mastracodeFiles, mastracodeMessages } from "./mastrac
 const at = (second: number) => new Date(Date.UTC(2026, 11, 1, 10, 0, second)).toISOString(), before = process.env.MASTRA_APP_DATA_DIR;
 let dir = "", file: string;
 const change = (use: (db: Database) => void) => { const db = new Database(file, { create: true }); use(db); db.close(); };
-const thread = (id: string, metadata: object) => change((db) => db.query("INSERT INTO mastra_threads VALUES (?, jsonb(?))").run(id, JSON.stringify(metadata)));
+const thread = (id: string, metadata: object, second = 0) => change((db) => db.query("INSERT INTO mastra_threads VALUES (?, jsonb(?), ?)").run(id, JSON.stringify(metadata), at(second)));
 const put = (id: string, chat: string, role: string, second: number, ...parts: object[]) => change((db) => db.query("INSERT INTO mastra_messages VALUES (?, ?, ?, ?, ?, ?)")
 	.run(id, chat, JSON.stringify({ format: 2, parts }), role, role === "signal" ? "user" : "v2", at(second)));
 const text = (words: string, second?: number) => ({ type: "text", text: words, ...(second === undefined ? {} : { createdAt: Date.parse(at(second)) }) });
@@ -21,7 +21,7 @@ beforeEach(async () => {
 	await clean();
 	process.env.MASTRA_APP_DATA_DIR = dir = await mkdtemp(join(tmpdir(), "xm-mastra-"));
 	file = join(dir, "mastra.db");
-	change((db) => { db.run("CREATE TABLE mastra_threads (id TEXT, metadata TEXT)"); db.run("CREATE TABLE mastra_messages (id TEXT, thread_id TEXT, content TEXT, role TEXT, type TEXT, createdAt TEXT)"); });
+	change((db) => { db.run("CREATE TABLE mastra_threads (id TEXT, metadata TEXT, updatedAt TEXT)"); db.run("CREATE TABLE mastra_messages (id TEXT, thread_id TEXT, content TEXT, role TEXT, type TEXT, createdAt TEXT)"); });
 });
 afterAll(async () => {
 	if (before === undefined) delete process.env.MASTRA_APP_DATA_DIR; else process.env.MASTRA_APP_DATA_DIR = before;
@@ -51,9 +51,18 @@ test("a copied chat does not repeat the other, and a subagent belongs to the cha
 	expect(said()).toEqual([["t1", "prompt", null, "one"], ["t2", "prompt", null, "two"], ["t3", "prompt", null, "three"], ["t1", "tool", "subagent", "look"], ["t1", "tool", "subagent", "found"]]);
 	expect(new Set(mastracodeMessages(file, 0).events.map((e) => e.project))).toEqual(new Set(["shop"]));
 });
+test("the tokens of a chat count for the session that the person sees", () => {
+	const tokenUsage = { promptTokens: 105, completionTokens: 7, totalTokens: 112, cachedInputTokens: 60, cacheCreationInputTokens: 5, reasoningTokens: 2 };
+	thread("t1", { currentModelId: "mastracode/x/m", tokenUsage }, 10);
+	thread("t2", { forkedSubagent: true, parentThreadId: "t1", tokenUsage }, 30);
+	thread("t3", { currentModelId: "x/m" }, 30);
+	const count = { input: 40, output: 7, cache_read: 60, cache_write: 5, session_id: "t1" };
+	expect(mastracodeMessages(file, 0).counts).toEqual([{ ...count, uuid: "mastracode:t1", ts: at(10), model: "m" }, { ...count, uuid: "mastracode:t2", ts: at(30), model: null }]);
+	expect(mastracodeMessages(file, Date.parse(at(20))).counts.map((c) => c.uuid)).toEqual(["mastracode:t2"]);
+});
 test("a database without a chat yet is no error", () => {
 	change((db) => { db.run("DROP TABLE mastra_messages"); });
-	expect(mastracodeMessages(file, 0)).toEqual({ events: [], newest: 0 });
+	expect(mastracodeMessages(file, 0)).toEqual({ events: [], counts: [], newest: 0 });
 });
 
 test("the plugin adds what is found to the request and not to the chat", async () => {

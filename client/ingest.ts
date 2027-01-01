@@ -340,9 +340,10 @@ export async function ingestDeepagents(config: ClientConfig, file: string, state
 
 /** Sends what is new in the database of Mastra Code. */
 export async function ingestMastracode(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
-	const before = state[file]?.offset ?? 0, { events, newest } = mastracodeMessages(file, before - OVERLAP_MS);
+	const before = countedState(state, file)?.offset ?? 0, { events, counts, newest } = mastracodeMessages(file, before - OVERLAP_MS);
 	const sent = await sendEvents(config, events, own);
-	state[file] = { offset: Math.max(before, newest), size: 0 };
+	await sendTokens(config, counts);
+	state[file] = { offset: Math.max(before, newest), size: 0, counted: true };
 	return sent;
 }
 

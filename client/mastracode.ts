@@ -3,8 +3,10 @@ import { Database } from "bun:sqlite";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { TokenCount } from "../server/event";
 import { projectOf } from "./common";
 import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { mastracodeCount } from "./tokens";
 
 export const mastracodeDir = () => join(homedir(), ".mastracode");
 export const mastracodePlugins = () => join(mastracodeDir(), "plugins", "plugins.json");
@@ -20,7 +22,7 @@ export function mastracodeFiles(since: number): string[] {
 	return existsSync(file) && [file, `${file}-wal`].some((f) => (statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? -1) >= since) ? [file] : [];
 }
 
-interface Thread { id: string; metadata: { projectPath?: unknown; forkedSubagent?: boolean; parentThreadId?: string; clone?: { clonedAt?: string; sourceThreadId?: string }; __mastra_thread_branch?: { parentThreadId?: string } } }
+interface Thread { id: string; changed: string; metadata: { tokenUsage?: unknown; currentModelId?: unknown; projectPath?: unknown; forkedSubagent?: boolean; parentThreadId?: string; clone?: { clonedAt?: string; sourceThreadId?: string }; __mastra_thread_branch?: { parentThreadId?: string } } }
 interface Row { id: string; thread_id: string; role: string; type: string; content: string; at: string }
 interface Part { type?: string; text?: unknown; createdAt?: number; toolInvocation?: { toolName?: string; args?: unknown } }
 
@@ -45,13 +47,13 @@ function eventsOf(row: Row, thread: Thread, top: Thread, since: number): XmEvent
 
 const DAY_MS = 86_400_000;
 /** What is new since then, oldest first. */
-export function mastracodeMessages(file: string, since: number): { events: XmEvent[]; newest: number } {
+export function mastracodeMessages(file: string, since: number): { events: XmEvent[]; counts: TokenCount[]; newest: number } {
 	const db = new Database(file, { readonly: true });
 	try {
 		db.run("PRAGMA busy_timeout = 3000");
-		if (!db.query("SELECT 1 FROM sqlite_master WHERE name = 'mastra_messages'").get()) return { events: [], newest: 0 };
-		const threads = new Map((db.query("SELECT id, json(metadata) AS metadata FROM mastra_threads").all() as { id: string; metadata: string | null }[])
-			.map(({ id, metadata }) => [id, { id, metadata: (JSON.parse(metadata ?? "{}") ?? {}) as Thread["metadata"] }]));
+		if (!db.query("SELECT 1 FROM sqlite_master WHERE name = 'mastra_messages'").get()) return { events: [], counts: [], newest: 0 };
+		const threads = new Map((db.query("SELECT id, updatedAt AS changed, json(metadata) AS metadata FROM mastra_threads").all() as { id: string; changed: string; metadata: string | null }[])
+			.map(({ id, changed, metadata }) => [id, { id, changed, metadata: (JSON.parse(metadata ?? "{}") ?? {}) as Thread["metadata"] }]));
 		/** The chat that a person sees. */
 		const topOf = (thread: Thread): Thread => {
 			for (let n = 0; thread.metadata.forkedSubagent && n < 20; n++) thread = threads.get(thread.metadata.parentThreadId ?? "") ?? { ...thread, metadata: {} };
@@ -68,6 +70,11 @@ export function mastracodeMessages(file: string, since: number): { events: XmEve
 			if (!thread || Date.parse(row.at) <= Date.parse(thread.metadata.clone?.clonedAt ?? "")) continue;
 			try { events.push(...eventsOf(row, thread, topOf(thread), since)); } catch { /* one damaged message leaves the others */ }
 		}
-		return { events, newest: events.reduce((newest, e) => Math.max(newest, Date.parse(e.ts)), 0) };
+		// A copied chat begins to count anew.
+		const counts = [...threads.values()].filter((t) => Date.parse(t.changed) >= since).flatMap((t) => {
+			const count = mastracodeCount({ id: `mastracode:${t.id}`, at: Date.parse(t.changed), model: t.metadata.currentModelId }, t.metadata.tokenUsage);
+			return count ? [{ ...count, session_id: topOf(t).id }] : [];
+		});
+		return { events, counts, newest: events.reduce((newest, e) => Math.max(newest, Date.parse(e.ts)), 0) };
 	} finally { db.close(); }
 }
