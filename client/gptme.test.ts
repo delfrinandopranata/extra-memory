@@ -37,6 +37,15 @@ test("prompts, replies and tool calls of a chat, without what gptme adds", async
 	await mkdir(join(dir, ".conversation-locks"));
 	expect(gptmeFiles(0)).toEqual([file]);
 });
+test("the tokens of an answer count once, also where nothing of it is stored", async () => {
+	const usage = { input_tokens: 40, output_tokens: 7, cache_read_tokens: 60, cache_creation_tokens: 5, reasoning_tokens: 2 };
+	const lines = [line("user", 1, "fix it"), line("assistant", 2, "", { model: "x/m", usage }), line("assistant", 3, 'Done.\n@shell(call_1): {"command": "ls"}', { model: "x/m", served_model: "m", usage }), line("assistant", 4, "No count.", { model: "x/m" })];
+	const counts = async (name: string) => gptmeEvents(await chat(name, lines)).map((e) => e.tokens), found = await counts("a");
+	expect(found.map((t) => t?.length)).toEqual([1, undefined, 1, undefined]);
+	expect(found[2]).toEqual([{ uuid: expect.stringMatching(/^gptme:[0-9a-f]{24}$/), ts: new Date(stamp(3)).toISOString(), model: "m", input: 40, output: 7, cache_read: 60, cache_write: 5 }]);
+	expect(found[0]![0]!.model).toBe("x/m");
+	expect(await counts("b")).toEqual(found);
+});
 test("a copied chat keeps the ids of the messages that it was copied with", async () => {
 	const first = [line("user", 1, "one"), line("assistant", 2, "two")];
 	const a = gptmeEvents(await chat("a", first)), b = gptmeEvents(await chat("b", [...first, line("user", 3, "three")]));

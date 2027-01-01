@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { projectOf } from "./common";
 import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { countsFor, type EventCount, langchainCount } from "./tokens";
 
 export const deepagentsDir = () => process.env.DEEPAGENTS_HOME || join(homedir(), ".deepagents");
 export const deepagentsDb = () => join(deepagentsDir(), ".state", "sessions.db");
@@ -60,7 +61,7 @@ export function unpack(bytes: Uint8Array): unknown {
 	return next();
 }
 
-interface Message { id?: unknown; content?: unknown; additional_kwargs?: { lc_source?: unknown }; tool_calls?: { name?: unknown; args?: unknown }[] }
+interface Message { id?: unknown; content?: unknown; additional_kwargs?: { lc_source?: unknown }; tool_calls?: { name?: unknown; args?: unknown }[]; usage_metadata?: unknown; response_metadata?: { model_name?: unknown } }
 /** The messages in a value, each with its class. */
 function messagesIn(value: unknown): [type: string, message: Message][] {
 	if (Array.isArray(value)) return value.flatMap(messagesIn);
@@ -115,10 +116,13 @@ export function deepagentsMessages(file: string, since: number): { events: XmEve
 				const id = typeof m.id === "string" ? m.id : `${row.thread}:${row.step}`, text = textOf(m.content), cwd = cwdOf(row.thread);
 				if (seen.has(id) || (typed && text.startsWith("[SYSTEM]"))) continue;
 				seen.add(id);
-				const add = (n: number, kind: XmEvent["kind"], tool: string | null, text: string) => events.push({ uuid: `deepagents:${id}:${n}`, session_id: row.thread, ts: new Date(at++).toISOString(), kind, tool, text,
+				const own: XmEvent[] = [], count: EventCount | null = typed ? null : langchainCount({ id: `deepagents:${id}`, at, model: m.response_metadata?.model_name }, m.usage_metadata);
+				const add = (n: number, kind: XmEvent["kind"], tool: string | null, text: string) => own.push({ uuid: `deepagents:${id}:${n}`, session_id: row.thread, ts: new Date(at++).toISOString(), kind, tool, text,
 					project: projectOf(cwd), cwd, machine: MACHINE, client: "deepagents" });
 				if (text) add(0, typed ? "prompt" : sub ? "tool" : "reply", !typed && sub ? "subagent" : null, clip(text, typed ? MAX_PROMPT : MAX_REPLY));
 				if (!typed) (m.tool_calls ?? []).forEach((call, n) => add(n + 1, "tool", typeof call.name === "string" ? call.name : "unknown", clip(JSON.stringify(call.args ?? {}), MAX_TOOL)));
+				countsFor(own)(count);
+				events.push(...own);
 			}
 		}
 		events.sort((a, b) => a.ts.localeCompare(b.ts));

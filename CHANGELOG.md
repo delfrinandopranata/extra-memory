@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.187.0
+
+### Added
+
+- [`extra-memory tokens`](docs/reference/cli.md#tokens) also counts Deep Agents Code and gptme. Run `bun client/ingest.ts --all` once on each machine to count the earlier sessions of gptme too.
+
 ## 2.186.0
 
 ### Added
