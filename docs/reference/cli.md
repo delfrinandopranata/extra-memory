@@ -61,6 +61,9 @@ reads the texts themselves, so it is slower in a large memory.
 `search --per session redis` shows each session once, with its first match in the chosen order and the number of its matches, so that one
 long session does not hide the others. It counts among the first 2,000 matches.
 
+`search --around 2 redis` also shows the two events before and the two after each result, in lines that begin with `|`. [`show`](#show) has
+the text of one result in full.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Search this project, or every project with `'*'` |
@@ -76,6 +79,7 @@ long session does not hide the others. It counts among the first 2,000 matches.
 | `--relevance` | Best match first, not newest first |
 | `--oldest` | Oldest first, to see when something first came up |
 | `--per session` | One result for each session |
+| `--around <n>` | Also show 1 to 10 events before and after each result |
 | `-n`, `--limit <n>` | 1 to 50 results, default 20 |
 
 ## show

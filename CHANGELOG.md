@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.194.0
+
+### Added
+
+- `extra-memory search --around 2 redis` also shows [what came before and after each result](docs/reference/cli.md#search).
+
 ## 2.193.0
 
 ### Added
