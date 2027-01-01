@@ -29,7 +29,7 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 		const { after, text } = await requests.at(-1)!.body;
 		return Response.json({ ...(text === "older" ? {} : { chosen: text !== undefined }), scanned: 10, events: 1, list_entries: after ? 0 : 1, next: after ? null : "u1" });
 	}
-	if (pathname === "/x/sessions" && !search.includes("since")) return Response.json({ sessions: [{ ...HIT, last_ts: HIT.ts }] });
+	if (pathname === "/x/sessions" && !search.includes("since")) return Response.json({ sessions: [{ ...HIT, first_ts: HIT.ts, last_ts: HIT.ts }] });
 	if (pathname === "/x/sessions") return Response.json({ error: "since must be like 7d" }, { status: 400 });
 	if (pathname === "/x/session" && search.includes("around=e%3A1")) return Response.json({ session: HIT, events: [{ ...HIT, uuid: "e:0", text: "a\nb" }, { ...HIT, text: "line 1\nline 2" }] });
 	if (pathname === "/x/session" && search.includes("around=codes")) return Response.json({ session: HIT, events: [{ ...HIT, uuid: "codes", text: "\x1b]0;title\x07\x1b[32mok\x1b[0m" }] });
@@ -139,6 +139,11 @@ test("sessions --untagged says so when the memory is too old for that, and goes 
 	expect(await cli(["sessions", "--untagged", "-p", "p"])).toMatchObject({ code: 1, err: expect.stringContaining("extra-memory update") });
 	expect(requests.at(-1)?.path).toBe("/x/sessions?untagged=true&project=p&limit=20");
 	expect(await cli(["sessions", "--untagged", "--tag", "x"])).toMatchObject({ code: 2, err: expect.stringContaining("not both") });
+});
+test("sessions --csv prints a table, and goes without --json", async () => {
+	expect((await cli(["sessions", "--csv", "-p", "p"])).out).toStartWith("start,end,project,machine,tool,tags,title,session\n");
+	expect(requests.at(-1)?.path).toBe("/x/sessions?project=p&limit=100");
+	expect(await cli(["sessions", "--csv", "--json"])).toMatchObject({ code: 2, err: expect.stringContaining("not both") });
 });
 test("sessions --unfinished says so when the memory is too old for that", async () => {
 	expect(await cli(["sessions", "--unfinished", "-p", "p"])).toMatchObject({ code: 1, err: expect.stringContaining("extra-memory update") });

@@ -6,6 +6,16 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.176.0
+
+### Added
+
+- `extra-memory sessions --csv` prints every session that fits as [a table for a spreadsheet](docs/reference/cli.md#sessions), with its time, project, tags and title.
+
+### Fixed
+
+- A name of a project that begins with a sign such as `=` is no formula any more in the table of `hours --csv`.
+
 ## 2.175.0
 
 ### Added
