@@ -127,6 +127,14 @@ const TOOLS = [
 		} },
 	},
 	{
+		name: "tokens",
+		description: "How many tokens the AI tools used: new input, output, read from the cache and written to it, in all and per day, model, project, AI tool and machine. Only for AI tools whose files say it. It knows no prices.",
+		inputSchema: { type: "object", properties: {
+			project: { ...str, description: "Defaults to every project" }, tag: { ...str, description: "Only sessions that the user gave this tag" }, machine: MACHINE_ARG, client: CLIENT_ARG,
+			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL,
+		} },
+	},
+	{
 		name: "context",
 		description: "Sessions and notes that the user pinned, recent sessions and open work_state lists for a project (what the SessionStart hook shows).",
 		inputSchema: { type: "object", properties: { project: str, limit: { type: "number" } } },
@@ -336,6 +344,8 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			if (tag && !found.tag) throw new Error("The memory is too old for tags. On the host, run: extra-memory update");
 			return found;
 		}
+		case "tokens":
+			return api(config, `/x/tokens?${queryOf({ project: args.project === "*" ? undefined : args.project, tag: args.tag, machine: args.machine, client: args.client, since: args.since, until: args.until, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);
 		case "hours": {
 			const text = (value: unknown) => (value === undefined || value === null || value === "" ? undefined : String(value)), per = PERIODS.find((p) => p === args.per);
 			if (text(args.per) !== undefined && per === undefined) throw new Error(`per must be ${PERIODS.join(" or ")}`);
