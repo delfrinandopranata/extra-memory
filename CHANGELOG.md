@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.106.0
+
+### Added
+
+- [`extra-memory space`](docs/reference/cli.md#space) shows what takes the disk space of the memory: projects, AI tools and the largest sessions.
+
 ## 2.105.0
 
 ### Added
