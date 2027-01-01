@@ -42,6 +42,12 @@ lists the commands that have to do with it.
 | `-h`, `--help` | Show help |
 | `--version` | Show the version |
 
+### A day, week, month or year
+
+Every command with `--since` and `--until` takes `--during` in place of the two: `today`, `yesterday`, `this-week`, `last-week`, `this-month`,
+`last-month`, `this-year`, `last-year`, a year (`2026`), a month (`2026-12`) or a day (`2026-12-31`). It goes by the clock of this machine, and a week
+starts on Monday. `extra-memory hours --during last-month` shows the hours of the whole last month.
+
 ## search
 
 `extra-memory search <words...>` finds past prompts, replies and tool calls, newest first. Several words must all
@@ -64,6 +70,7 @@ long session does not hide the others. It counts among the first 2,000 matches.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
 | `--since <time>`, `--until <time>` | `today` or `yesterday`, from midnight on this machine, a time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--tool <name>` | Only calls of this tool, such as `Bash` or `WebFetch`. `extra-memory stats` names those that are used most |
 | `--exact` | Find the words as one text, with its punctuation and capitals |
 | `--relevance` | Best match first, not newest first |
@@ -224,6 +231,7 @@ in its own AI tool with [`resume`](#resume).
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
 | `--since <time>`, `--until <time>` | `today` or `yesterday`, from midnight on this machine, a time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--csv` | Print all of them as a table for a spreadsheet |
 | `-n`, `--limit <n>` | 1 to 100 sessions, default 20. With `--csv`: 1 to 10,000, default all |
 
@@ -254,6 +262,7 @@ patch is missed. The newest 2,000 calls that name the file are counted.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `-n`, `--limit <n>` | 1 to 100 sessions, default 20, or 5 with `--diff` |
 
 ## files
@@ -273,6 +282,7 @@ Only changes by an edit tool of the AI count, not those of a shell command. The 
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--often` | Most changed first, not latest first |
 | `-n`, `--limit <n>` | 1 to 100 files, default 20 |
 
@@ -296,6 +306,7 @@ command worked, so read the script before you run it. A command that was stored 
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--often` | Most run first, not latest first |
 | `--script` | All commands of one session, from first to last, as a shell script |
 | `-n`, `--limit <n>` | 1 to 100 commands, default 20 |
@@ -327,6 +338,7 @@ instructions of your AI tool, such as `AGENTS.md`, or in a command of its own. C
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `-n`, `--limit <n>` | 1 to 100 prompts, default 20 |
 
 ## code
@@ -346,6 +358,7 @@ lists only Python that contains the word, or the part of a word. Files that an A
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--often` | Most frequent first, not latest first |
 | `--raw` | Print only the code of the first match |
 | `-n`, `--limit <n>` | 1 to 100 blocks, default 5 |
@@ -364,6 +377,7 @@ itself, such as `localhost`, and of `example.com` are left out. The newest 5,000
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--often` | Most frequent first, not latest first |
 | `-n`, `--limit <n>` | 1 to 100 addresses, default 20 |
 
@@ -418,6 +432,7 @@ paste it: it leaves your machine then.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `-n`, `--limit <n>` | 1 to 20 sessions, default 5 |
 
 ## recap
@@ -434,6 +449,7 @@ It is put together without AI. At most 1,000 sessions are shown.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | `today`, `yesterday`, a time ago (`1d`, `2w`) or a UTC date. Default: today and the 6 days before |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 
 ## stats
 
@@ -448,6 +464,7 @@ The last line is the size of the whole database, whatever the flags.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 
 ## standup
 
@@ -479,6 +496,7 @@ It leaves out replies, file paths, machines and ids. First prompts and to-do ite
 | `-p`, `--project <name>` | Only this project. Default: every project |
 | `--tag <tag>` | Only sessions with this [tag](#tag), for example one client over several projects. To-do items have no tag, so they are left out |
 | `--since <time>`, `--until <time>` | As for [`recap`](#recap). Default: today and the 6 days before |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour |
 | `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
 | `--html` | Print a web page instead of Markdown |
@@ -506,6 +524,7 @@ otherwise per month.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `search` |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 
 ## hours
 
@@ -524,8 +543,8 @@ and the last one have only the days that `--since` and `--until` leave in. A ses
 `extra-memory hours --rate 90` also shows what the time costs at 90 an hour, in any currency, and adds the column `amount` to the table. It
 counts whole minutes. Two projects at the same time each get the amount, and the total has it once.
 
-`extra-memory hours --compare` adds how the last 7 days differ from the 7 days before, in all and per project. With `--since 2026-12-01 --until 2027-01-01`
-it compares December with the whole of November: whole months of UTC are compared with whole months.
+`extra-memory hours --compare` adds how the last 7 days differ from the 7 days before, in all and per project. With `--during 2026-12`
+it compares December with the whole of November: whole months are compared with whole months.
 
 `extra-memory hours --pause 30` also counts the pauses of up to 30 minutes, for example when you read long answers. `--pause 5` counts less.
 
@@ -536,6 +555,7 @@ it compares December with the whole of November: whole months of UTC are compare
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--per <period>` | Add the days up, per `week` or `month` |
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour |
 | `--compare` | Also show how much more or less it is than in the time just before, which is as long |
@@ -583,6 +603,7 @@ the AI tool has deleted since then can't be counted.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--csv` | Print the days as comma-separated values |
 | `--prices <file>` | Also show the cost of each model, at the prices in this JSON file. Not with `--csv` |
 
@@ -643,6 +664,7 @@ A tag is one word of at most 50 letters, digits, `-`, `_`, `.` or `/`. Capitals 
 | `--to <tag>` | Give this tag another name, in every session |
 | `-p`, `--project <name>` | With tags and without an id: every session of this project, or of all with `'*'`. Alone: list only the tags of this project |
 | `--since <time>`, `--until <time>` | With `--project`: only sessions of this time, as for `sessions` |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--new` | With `--project`: give the tags to new sessions from now on, and change nothing that is stored |
 | `--dry-run` | With `--project`: say how many sessions it would be, and change nothing |
 
@@ -883,6 +905,7 @@ delete from the memory stays in the folder. Such a folder cannot be imported.
 | `-p`, `--project <name>` | Only this project: its events, lists and pins. Folder settings and the ids of deleted sessions are not in the file |
 | `--tag <tag>` | Only sessions with this [tag](#tag), of every project or of the one in `--project`. To-do lists and pins are not in the file, and neither are other tags of these sessions |
 | `--since <time>`, `--until <time>` | Only sessions with work in this time, as for `sessions`. Such a session is in the file from start to end. To-do lists and pins are not in it |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--markdown` | Write Markdown files into a folder |
 | `-f`, `--force` | Replace the file if it exists. With `--markdown`: write every file again, for example after [`redact`](#redact) |
 | `--password-file <file>` | Encrypt with the password in this file. Default: the file in `XM_BACKUP_PASSWORD_FILE`, if that is set |

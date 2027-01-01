@@ -78,6 +78,8 @@ test("hours gives the time as text, also per week and with what it costs", async
 	expect((await callTool("hours", { project: "*", tag: "acme" })).hours).toContain("Mon 2026-12-07  1h 30m\n  1h 30m  shop  1 session, 2 prompts");
 	expect((await callTool("hours", { per: "week", rate: 90 })).hours).toStartWith("1h 30m on 1 day, 135.00 at 90 an hour.");
 	expect((await callTool("hours", { compare: true })).hours).toContain("UTC: the same, it was 1h 30m on 1 day");
+	expect((await callTool("hours", { during: "2025-12" })).hours).toContain("1h 30m");
+	for (const args of [{ during: "soon" }, { during: "2025", since: "7d" }]) expect((await rpc("tools/call", { name: "hours", arguments: args })).content[0].text).toContain("during");
 	expect((await callTool("hours", { pause: 30 })).hours).toContain("Pauses of more than 30 minutes");
 	for (const [args, message] of [[{ per: "year" }, "week or month"], [{ rate: -1 }, "rate must be"], [{ pause: 0 }, "from 1 to 240"]] as const) expect((await rpc("tools/call", { name: "hours", arguments: args })).content[0].text).toContain(message);
 });

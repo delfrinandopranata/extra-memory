@@ -50,6 +50,27 @@ export function dayStart<T>(value: T, now = new Date()): T | string {
 	return day < 0 ? value : new Date(now.getFullYear(), now.getMonth(), now.getDate() - day).toISOString();
 }
 
+export const PERIOD_FORMS = "today, yesterday, this-week, last-week, this-month, last-month, this-year, last-year, 2026, 2026-12 or 2026-12-31";
+/** From when until when a day, week (from Monday), month or year goes on this machine. One that is not over yet has no end. Null if the text names none. */
+export function periodAt(text: string, now = new Date()): { since: string; until?: string } | null {
+	const word = text.trim().toLowerCase().replace(/\s+/g, "-"), [year, month, day] = [now.getFullYear(), now.getMonth(), now.getDate()], back = word.startsWith("last-") ? 1 : 0;
+	const at = (y: number, m = 0, d = 1) => new Date(y, m, d);
+	let from: Date, to: Date;
+	if (word === "today" || word === "yesterday") { const d = word === "today" ? day : day - 1; [from, to] = [at(year, month, d), at(year, month, d + 1)]; }
+	else if (/^(this|last)-week$/.test(word)) { const monday = day - ((now.getDay() + 6) % 7) - 7 * back; [from, to] = [at(year, month, monday), at(year, month, monday + 7)]; }
+	else if (/^(this|last)-month$/.test(word)) [from, to] = [at(year, month - back), at(year, month - back + 1)];
+	else if (/^(this|last)-year$/.test(word)) [from, to] = [at(year - back), at(year - back + 1)];
+	else {
+		const given = word.match(/^([12]\d{3})(?:-(\d\d)(?:-(\d\d))?)?$/);
+		if (!given) return null;
+		const [y, m, d] = given.slice(1).map((n) => (n === undefined ? undefined : Number(n)));
+		from = at(y!, (m ?? 1) - 1, d ?? 1);
+		if (from.getMonth() !== (m ?? 1) - 1 || from.getDate() !== (d ?? 1)) return null; // no such month or day
+		to = d !== undefined ? at(y!, m! - 1, d + 1) : m !== undefined ? at(y!, m) : at(y! + 1);
+	}
+	return { since: from.toISOString(), ...(to > now ? {} : { until: to.toISOString() }) };
+}
+
 /** What to ask the API for the project of a folder. It knows the folders that hold projects; an older API uses `project`. */
 export const projectAt = (cwd: string) => ({ project: projectOf(cwd), cwd });
 

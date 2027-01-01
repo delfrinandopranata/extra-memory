@@ -7,7 +7,7 @@
 import { calendar } from "./calendar";
 import { parseArgs } from "node:util";
 import { version } from "../package.json";
-import { api, dayStart, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
+import { api, dayStart, loadConfig, MACHINE, PERIOD_FORMS, periodAt, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
 import { brief } from "./brief";
 import { sessionChanges } from "./changes";
 import { copies } from "./copies";
@@ -85,6 +85,7 @@ const OPTIONS = {
 	compare: { type: "boolean" },
 	prices: { type: "string" },
 	pause: { type: "string" },
+	during: { type: "string" },
 	new: { type: "boolean" },
 	often: { type: "boolean" },
 	pick: { type: "boolean" },
@@ -484,7 +485,7 @@ export const COMMANDS: Record<string, Command> = {
 	recap: {
 		summary: "Show what was done on each day, as Markdown",
 		usage: "recap",
-		examples: ["recap", "recap --since today", "recap --project shop --since 2026-12-01 --until 2027-01-01 > december.md"],
+		examples: ["recap", "recap --since today", "recap --project shop --during 2026-12 > december.md"],
 		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default: today and the 6 days before)` },
 		args: [0, 0],
 		run: (config, _args, values) => recap(config, { project: values.project === "*" ? undefined : values.project, machine: values.machine,
@@ -526,7 +527,7 @@ export const COMMANDS: Record<string, Command> = {
 	report: {
 		summary: "Sum up the work of a week or a month as one text to send",
 		usage: "report",
-		examples: ["report", "report --project shop --since 2026-12-01 --until 2027-01-01 > december.md", "report --since 30d --html > report.html   (to print, or save as PDF)", "report --tag acme --since 30d   (one client, over several projects)", "report --tag acme --since 30d --rate 90   (with what it costs)"],
+		examples: ["report", "report --project shop --during 2026-12 > december.md", "report --since 30d --html > report.html   (to print, or save as PDF)", "report --tag acme --since 30d   (one client, over several projects)", "report --tag acme --since 30d --rate 90   (with what it costs)"],
 		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", html: "Print a web page instead of Markdown" },
 		args: [0, 0],
 		run: (config, _args, values) => report(config, { pause: values.pause === undefined ? undefined : pauseOf(values.pause), rate: values.rate === undefined ? undefined : rateOf(values.rate), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
@@ -558,7 +559,7 @@ export const COMMANDS: Record<string, Command> = {
 	hours: {
 		summary: "Show how long was worked on each day and project",
 		usage: "hours",
-		examples: ["hours", "hours --since 30d", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --pause 30   (a pause of up to 30 minutes still counts)", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
+		examples: ["hours", "hours --during last-month", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --pause 30   (a pause of up to 30 minutes still counts)", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
 		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour", compare: "Also show how much more or less it is than in the time just before, as long as this one", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", csv: "Print a table for a spreadsheet, as comma-separated values" },
 		args: [0, 0],
 		run(config, _args, values) {
@@ -955,6 +956,9 @@ const flagLine = (name: Flag, help: string) => {
 };
 const COMMON_FLAGS = [flagLine("json", "Print JSON"), flagLine("help", "Show this help")];
 
+// One flag for both ends of a time, for each command that takes both.
+for (const { flags } of Object.values(COMMANDS)) if (flags.since !== undefined && flags.until !== undefined) flags.during = "In place of --since and --until: last-month, this-week, yesterday, 2026-12 or the like, by the clock of this machine";
+
 /** The commands by what someone wants to do. One that stands in no group is shown last. */
 export const GROUPS: Record<string, string[]> = {
 	"Find past work": ["search", "show", "session", "sessions", "related", "brief", "browse", "follow"],
@@ -1055,6 +1059,13 @@ export async function main(argv: string[]): Promise<number> {
 		const command = COMMANDS[name];
 		for (const flag of Object.keys(values)) {
 			if (flag !== "json" && !(flag in command.flags)) throw new UsageError(`--${flag} does not apply to "${name}"`);
+		}
+		if (values.during !== undefined) {
+			if (values.since !== undefined || values.until !== undefined) throw new UsageError("give --during, or --since and --until, not both");
+			const period = periodAt(values.during);
+			if (!period) throw new UsageError(`--during must be ${PERIOD_FORMS}, not "${values.during}"`);
+			values.since = period.since;
+			if (period.until !== undefined) values.until = period.until;
 		}
 		if (args.length < command.args[0] || args.length > command.args[1]) throw new UsageError(`usage: extra-memory ${command.usage}`);
 		if (command.local) {

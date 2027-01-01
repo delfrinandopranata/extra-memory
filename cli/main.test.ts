@@ -132,6 +132,11 @@ test("search sends its filters, and the API's reason for a 400 is shown", async 
 	const { since, until } = requests.at(-1)?.body;
 	expect([since, until].map((t) => t.slice(11))).toEqual(["17:00:00.000Z", "17:00:00.000Z"]);
 	expect(Date.parse(until) - Date.parse(since)).toBe(86_400_000);
+	await cli(["search", "a", "--during", "2025-12"], { TZ: "Asia/Jakarta" });
+	expect(requests.at(-1)?.body).toMatchObject({ since: "2025-11-30T17:00:00.000Z", until: "2025-12-31T17:00:00.000Z" });
+	expect(await cli(["search", "a", "--during", "soon"])).toMatchObject({ code: 2, err: expect.stringContaining("last-month") });
+	expect(await cli(["search", "a", "--during", "2025", "--until", "1d"])).toMatchObject({ code: 2, err: expect.stringContaining("not both") });
+	expect(await cli(["recover", "a", "--during", "2025"])).toMatchObject({ code: 2, err: expect.stringContaining("does not apply") });
 	expect(await cli(["sessions", "--since", "soon"])).toMatchObject({ code: 1, err: expect.stringContaining("since must be like 7d") });
 });
 

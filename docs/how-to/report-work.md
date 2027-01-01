@@ -7,8 +7,8 @@ The memory knows when you worked with an AI tool, on which project and on what. 
 1. Give every session of the client's projects a tag, here `acme`:
 
    ```bash
-   extra-memory tag acme --project shop --since 2026-12-01 --until 2027-01-01
-   extra-memory tag acme --project shop-app --since 2026-12-01 --until 2027-01-01
+   extra-memory tag acme --project shop --during 2026-12
+   extra-memory tag acme --project shop-app --during 2026-12
    ```
 
    With `--new` in place of the dates, the sessions to come get the tag by themselves.
@@ -16,7 +16,7 @@ The memory knows when you worked with an AI tool, on which project and on what. 
    To see which sessions have no tag yet:
 
    ```bash
-   extra-memory sessions --untagged --project '*' --since 2026-12-01 --until 2027-01-01
+   extra-memory sessions --untagged --project '*' --during 2026-12
    ```
 
    Your AI tool can do it too: "Give every session about the invoices of last week the tag acme."
@@ -27,7 +27,7 @@ The memory knows when you worked with an AI tool, on which project and on what. 
 2. Look at the hours:
 
    ```bash
-   extra-memory hours --tag acme --since 2026-12-01 --until 2027-01-01 --per week
+   extra-memory hours --tag acme --during 2026-12 --per week
    ```
 
    With `--rate 90` it also shows what they cost at 90 an hour. That works for the table of the next step too.
@@ -35,15 +35,15 @@ The memory knows when you worked with an AI tool, on which project and on what. 
 3. Save the table for a spreadsheet, with one line for each day and project:
 
    ```bash
-   extra-memory hours --tag acme --since 2026-12-01 --until 2027-01-01 --csv > december.csv
+   extra-memory hours --tag acme --during 2026-12 --csv > december.csv
    ```
 
-   `extra-memory sessions --tag acme --project '*' --since 2026-12-01 --until 2027-01-01 --csv > sessions.csv` saves one line for each session, with its title.
+   `extra-memory sessions --tag acme --project '*' --during 2026-12 --csv > sessions.csv` saves one line for each session, with its title.
 
 4. Write the report, and open it in a browser to print it or to save it as PDF:
 
    ```bash
-   extra-memory report --tag acme --since 2026-12-01 --until 2027-01-01 --html > december.html
+   extra-memory report --tag acme --during 2026-12 --html > december.html
    ```
 
    Add `--rate 90` to have the costs in it.

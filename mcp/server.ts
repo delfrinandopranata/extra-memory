@@ -11,7 +11,7 @@ import { report } from "../cli/report";
 import { standup } from "../cli/standup";
 import { render, transcript, type Entry } from "../cli/transcript";
 import { why } from "../cli/why";
-import { api, currentAccount, dayStart, loadConfig, MACHINE, projectAt, projectOf, type ClientConfig } from "../client/common";
+import { api, currentAccount, dayStart, loadConfig, MACHINE, PERIOD_FORMS, periodAt, projectAt, projectOf, type ClientConfig } from "../client/common";
 import { clip, MAX_PROMPT, type XmEvent } from "../client/events";
 import { clean, handoverOf } from "../client/handover";
 import { RECENT_OK } from "../client/ingest";
@@ -29,6 +29,7 @@ const MACHINE_ARG = { ...str, description: "Only this machine" };
 const CLIENT_ARG = { ...str, description: "Only this AI tool, such as claude-code, codex, copilot, cursor, gemini, opencode or zed" };
 const SINCE = { ...str, description: "From this time: today or yesterday (from midnight on this machine), 30m, 12h, 7d, 2w ago, or an ISO date/time (UTC)" };
 const UNTIL = { ...str, description: "Before this time, same formats as since" };
+const DURING = { ...str, description: `A whole day, week, month or year in place of since and until, on the clock of this machine: ${PERIOD_FORMS}` };
 /** The API calls it `kind`. OpenHands makes a class of each tool that has a `kind` of its own, and stops when an argument has that name. */
 const ONLY = { type: "string", enum: ["prompt", "reply", "tool"] };
 const TOOLS = [
@@ -104,7 +105,7 @@ const TOOLS = [
 	{
 		name: "stats",
 		description: "How much work is stored since a time (default 7d): sessions and events per project, machine and AI tool, and the most used tool calls.",
-		inputSchema: { type: "object", properties: { tag: { ...str, description: "Only sessions that the user gave this tag" }, project: { ...str, description: "Defaults to every project" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL } },
+		inputSchema: { type: "object", properties: { tag: { ...str, description: "Only sessions that the user gave this tag" }, project: { ...str, description: "Defaults to every project" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL, during: DURING } },
 	},
 	{
 		name: "recap",
@@ -112,7 +113,7 @@ const TOOLS = [
 		inputSchema: { type: "object", properties: {
 			tag: { ...str, description: "Only sessions that the user gave this tag" },
 			project: { ...str, description: "Defaults to every project" }, machine: MACHINE_ARG, client: CLIENT_ARG,
-			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL,
+			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL, during: DURING,
 			timezone: { ...str, description: "Where a day starts, such as Asia/Jakarta. Defaults to the zone of this machine" },
 		} },
 	},
@@ -121,7 +122,7 @@ const TOOLS = [
 		description: "How long the user worked with AI tools, on each day and project, as ready text such as 2h 05m. Pauses of more than 15 minutes, or than `pause`, are not counted. Use it for a time sheet or a bill, and give its numbers as they are.",
 		inputSchema: { type: "object", properties: {
 			project: { ...str, description: "Defaults to every project" }, tag: { ...str, description: "Only sessions that the user gave this tag, such as the name of a client" }, machine: MACHINE_ARG, client: CLIENT_ARG,
-			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL,
+			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL, during: DURING,
 			per: { ...str, enum: [...PERIODS], description: "Add the days up, per week or month" },
 			rate: { type: "number", description: "Also say what the time costs, at this amount for an hour" },
 			compare: { type: "boolean", description: "Also say how much more or less it is than in the time just before, as long as this one, default false" },
@@ -133,7 +134,7 @@ const TOOLS = [
 		description: "How many tokens the AI tools used: new input, output, read from the cache and written to it, in all and per day, model, project, AI tool and machine, and the 10 sessions with most output. Only for AI tools whose files say it. It knows no prices.",
 		inputSchema: { type: "object", properties: {
 			project: { ...str, description: "Defaults to every project" }, tag: { ...str, description: "Only sessions that the user gave this tag" }, machine: MACHINE_ARG, client: CLIENT_ARG,
-			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL,
+			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL, during: DURING,
 		} },
 	},
 	{
@@ -295,7 +296,10 @@ async function fileText(config: ClientConfig, path: string, filter: { project?: 
 }
 
 async function callTool(config: ClientConfig, name: string, given: Args): Promise<unknown> {
-	const args = { ...given, kind: given.only ?? given.kind, since: dayStart(given.since), until: dayStart(given.until) } as Args;
+	const during = given.during === undefined || given.during === null || given.during === "" ? undefined : periodAt(String(given.during));
+	if (during === null) throw new Error(`during must be ${PERIOD_FORMS}`);
+	if (during && (given.since || given.until)) throw new Error("give during, or since and until, not both");
+	const args = { ...given, kind: given.only ?? given.kind, since: during?.since ?? dayStart(given.since), until: during ? during.until : dayStart(given.until) } as Args;
 	switch (name) {
 		case "search": {
 			const { query, session, kind, tool, tag, limit, machine, client, since, until, sort, exact, per } = args;

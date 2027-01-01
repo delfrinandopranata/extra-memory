@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.184.0
+
+### Added
+
+- `--during last-month` names [a whole day, week, month or year](docs/reference/cli.md#a-day-week-month-or-year) in place of `--since` and `--until`, by the clock of your machine, in every command that takes these two. AI tools give `during` to `hours`, `recap`, `stats` and `tokens`.
+- `hours --compare` also compares whole months of your own time zone with whole months.
+
 ## 2.183.0
 
 ### Added
