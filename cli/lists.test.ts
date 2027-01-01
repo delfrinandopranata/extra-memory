@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changeList, dueDay, findTask } from "./lists";
+import { changeList, checkboxes, dueDay, findTask, importList, itemsOf } from "./lists";
 
 test("an item is found by its exact text first, else by words that only it contains", () => {
 	const tasks = ["Test", "Test on a Mac", "Write docs"];
@@ -37,4 +37,29 @@ test("a day can be given in several ways, and must exist", () => {
 	const now = new Date(2026, 11, 30, 23, 0);
 	expect(["today", "tomorrow", "3d", "1w", "2026-01-01"].map((d) => dueDay(d, now))).toEqual(["2026-12-30", "2026-12-31", "2027-01-02", "2027-01-06", "2026-01-01"]);
 	for (const wrong of ["2027-02-30", "friday", "3h", ""]) expect(() => dueDay(wrong, now)).toThrow("--due must be");
+});
+
+test("check boxes are read in each form, and written so that they are read again", () => {
+	expect(itemsOf("# Plan\n- [ ] Test\r\n  * [x] Write *docs*\n1. [/] Ship (due 2027-01-31)\n- [-] Old\n- [ ]\n- no box\n[ ] none\n- [ ] Pay (overdue since 2026-12-01)\n- [x] Test")).toEqual([
+		{ task: "Test", status: "done", due: null }, { task: "Write *docs*", status: "done", due: null }, { task: "Ship", status: "doing", due: "2027-01-31" }, { task: "Old", status: "dropped", due: null }, { task: "Pay", status: "todo", due: "2026-12-01" }]);
+	const text = checkboxes([{ project: "shop", list: "rel", state: {}, items: [{ task: "a\nb" }, { task: "c", status: "doing", due: "2027-01-31" }] }]);
+	expect(text).toBe("## shop: rel\n\n- [/] c (due 2027-01-31)\n- [ ] a b");
+	expect(itemsOf(text)).toHaveLength(2);
+});
+test("an import sends only what is new or other, and passes over what was finished before", async () => {
+	const sent: any[] = [];
+	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+		if (request.method === "POST") sent.push(await request.json());
+		return Response.json({ project: "p", lists: [{ list: "rel", state: {}, items: [{ task: "Test", status: "todo" }, { task: "Two\nlines", status: "todo", due: "2027-01-01" }, { task: "Same", status: "done" }] }] });
+	} });
+	const run = (text: string, dryRun = false, project = "p") => importList({ url: `http://127.0.0.1:${server.port}`, token: "t" }, { project }, "rel", "-", dryRun, async () => text);
+	const text = "- [x] Test\n- [ ] Two lines\n- [x] Same\n- [ ] New (due 2027-02-01)\n- [x] Long ago";
+	try {
+		expect((await run(text, true)).data).toMatchObject({ added: 1, changed: 2, same: 1, closed: 1 });
+		expect(sent).toEqual([]);
+		expect((await run(text)).text).toBe('Added 1 and changed 2 in list "rel" of project p. Already the same: 1. Finished, and not in the list: 1, passed over.');
+		expect(sent.map((s) => s.fields)).toEqual([{ task: "Test", status: "done" }, { task: "Two\nlines", status: "todo", due: null }, { task: "New", status: "todo", due: "2027-02-01" }]);
+		await expect(run("nothing")).rejects.toThrow("no item with a check box");
+		await expect(run(text, false, "*")).rejects.toThrow("one project");
+	} finally { await server.stop(true); }
 });

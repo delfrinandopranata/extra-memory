@@ -80,7 +80,7 @@ function renderPins(pinned: NonNullable<ContextReply["pinned"]>): string[] {
 		lines.push(line);
 		size += line.length + 1;
 	}
-	return lines.length > 0 ? ["Pinned by the user:", ...lines, "", "Recent sessions:"] : [];
+	return lines.length > 0 ? ["Pinned by the user:", ...lines] : [];
 }
 
 export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
@@ -88,7 +88,9 @@ export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 	const pinned = ctx.pinned ?? [];
 	head.push(...renderPins(pinned));
 	let used = head.join("\n").length;
-	for (const s of ctx.sessions.filter((s) => !pinned.some((p) => p.session_id === s.session_id))) {
+	const recent = ctx.sessions.filter((s) => !pinned.some((p) => p.session_id === s.session_id));
+	if (pinned.length > 0 && recent.length > 0) head.push("", "Recent sessions:");
+	for (const s of recent) {
 		const who = [s.machine, s.client, s.account?.split("@")[0]].filter(Boolean).join(" · ");
 		const changed = changedLine(s.files, s.files_changed);
 		const block = [`- ${s.last_ts.slice(0, 16).replace("T", " ")} [${who}] ${oneLine(s.first_prompt, 160)}`,

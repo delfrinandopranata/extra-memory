@@ -1,6 +1,8 @@
 /** `extra-memory lists add|start|done|drop`: changes one item of a to-do list, like the AI does with `work_state_write`. */
 import { api, MACHINE, type ClientConfig } from "../client/common";
-import { dayOf } from "../client/due";
+import { existsSync } from "node:fs";
+import { byDue, dayOf, dueOf } from "../client/due";
+import { line } from "./recap";
 import { UsageError } from "./usage";
 
 export interface List { /** Only in the lists of every project. */ project?: string; list: string; state: Record<string, unknown>; items: Record<string, unknown>[] }
@@ -47,4 +49,46 @@ export async function changeList(config: ClientConfig, where: { project: string;
 	}
 	const data = await api<Lists>(config, "/x/work-state", { timeoutMs: TIMEOUT_MS, body: { ...where, list: name, machine: MACHINE, fields: { task, status: STATUS[action], ...(day === undefined ? {} : { due: day }) } } });
 	return { data, change: `${{ add: "Added", start: "Started", done: "Done", drop: "Dropped" }[action]}: ${task}${day ? ` (due ${day})` : ""}` };
+}
+
+/** How a check box shows each status. Obsidian and others know the last two as well. */
+const BOX: Record<string, string> = { todo: " ", done: "x", doing: "/", dropped: "-" };
+const STATUS_OF: Record<string, string> = { " ": "todo", x: "done", X: "done", "/": "doing", "-": "dropped" };
+
+/** The lists as check boxes, which `lists import` reads again. */
+export function checkboxes(lists: List[]): string {
+	return lists.map((l) => [`## ${line(`${l.project === undefined ? "" : `${l.project}: `}${l.list}`, 200)}`, "",
+		...byDue(l.items).map((i) => `- [${BOX[String(i.status ?? "todo").toLowerCase()] ?? " "}] ${String(i.task).replace(/\s+/g, " ").trim()}${dueOf(i) ? ` (due ${dueOf(i)})` : ""}`)].join("\n")).join("\n\n");
+}
+
+/** The items with a check box in a Markdown text. Of two with the same text the last one counts. */
+export function itemsOf(markdown: string): { task: string; status: string; due: string | null }[] {
+	const items = new Map<string, { task: string; status: string; due: string | null }>();
+	for (const [, box, text] of markdown.matchAll(/^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX/-])\][ \t]+(.+?)[ \t\r]*$/gm)) {
+		const [, task, due] = text!.match(/^(.*?)(?:\s*\((?:due|overdue since) (\d{4}-\d\d-\d\d)\))?$/)!;
+		if (task) items.set(task, { task, status: STATUS_OF[box!]!, due: due ?? null });
+	}
+	return [...items.values()];
+}
+
+/** Brings a list up to date with the check boxes of a file. What the file does not name stays as it is. */
+export async function importList(config: ClientConfig, where: { project: string; cwd?: string }, list: string | undefined, file: string | undefined, dryRun: boolean, input: () => Promise<string> = () => Bun.stdin.text()) {
+	const name = list?.trim();
+	if (!name || !file) throw new UsageError("usage: extra-memory lists import <list> <file>");
+	if (where.project.trim() === "*") throw new UsageError("--project must name one project to change a list");
+	if (file !== "-" && !existsSync(file)) throw new ListError(`There is no file ${file}`);
+	const items = itemsOf(file === "-" ? await input() : await Bun.file(file).text());
+	if (items.length === 0) throw new ListError(`${file === "-" ? "The text" : file} has no item with a check box, such as: - [ ] Test on a Mac`);
+	const { project, lists } = await api<Lists>(config, `/x/work-state?${new URLSearchParams({ ...where, list: name, include_closed: "true" })}`, { timeoutMs: TIMEOUT_MS });
+	const stored = new Map((lists[0]?.items ?? []).map((i) => [String(i.task).replace(/\s+/g, " ").trim(), i]));
+	const counts = { added: 0, changed: 0, same: 0, closed: 0 };
+	for (const item of items) {
+		const old = stored.get(item.task), same = old && String(old.status ?? "todo").toLowerCase() === item.status && dueOf(old) === item.due;
+		// What was finished before the memory knew it is nothing to do.
+		if (!old && ["done", "dropped"].includes(item.status)) { counts.closed++; continue; }
+		if (same) { counts.same++; continue; }
+		counts[old ? "changed" : "added"]++;
+		if (!dryRun) await api(config, "/x/work-state", { timeoutMs: TIMEOUT_MS, body: { ...where, list: name, machine: MACHINE, fields: { task: old ? old.task : item.task, status: item.status, ...(item.due !== null || old?.due ? { due: item.due } : {}) } } });
+	}
+	return { data: { project, list: name, dry_run: dryRun, ...counts }, text: `${dryRun ? "Would add" : "Added"} ${counts.added} and ${dryRun ? "change" : "changed"} ${counts.changed} in list "${name}" of project ${project}.${counts.same ? ` Already the same: ${counts.same}.` : ""}${counts.closed ? ` Finished, and not in the list: ${counts.closed}, passed over.` : ""}` };
 }
