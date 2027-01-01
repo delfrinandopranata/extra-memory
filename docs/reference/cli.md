@@ -318,6 +318,7 @@ you press Ctrl-C. Nothing can be changed there. Times are in the time zone of th
 
 "Days" shows what was done, as [`recap`](#recap) does, one week at a time. "To-do lists" shows the open lists of every project.
 "Changed files" lists what [`files`](#files) lists, the latest 100. A file opens its history, as [`file`](#file) shows it.
+From a session, or from the history of a file, you can open what changed in the files, as [`changes`](#changes) shows it.
 
 The address works once, and then only in the browser that opened it. Only this machine can reach it.
 
