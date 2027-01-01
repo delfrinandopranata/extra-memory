@@ -523,6 +523,9 @@ and the last one have only the days that `--since` and `--until` leave in. A ses
 `extra-memory hours --rate 90` also shows what the time costs at 90 an hour, in any currency, and adds the column `amount` to the table. It
 counts whole minutes. Two projects at the same time each get the amount, and the total has it once.
 
+`extra-memory hours --compare` adds how the last 7 days differ from the 7 days before, in all and per project. With `--since 2026-12-01 --until 2027-01-01`
+it compares December with the whole of November: whole months of UTC are compared with whole months.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project |
@@ -532,6 +535,7 @@ counts whole minutes. Two projects at the same time each get the amount, and the
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
 | `--per <period>` | Add the days up, per `week` or `month` |
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour |
+| `--compare` | Also show how much more or less it is than in the time just before, which is as long |
 | `--csv` | Print comma-separated values |
 
 ## tokens

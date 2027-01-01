@@ -17,7 +17,7 @@ import { demo } from "./demo";
 import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
-import { hours, PERIODS, rateOf } from "./hours";
+import { comparedHours, hours, PERIODS, rateOf } from "./hours";
 import { overview } from "./overview";
 import { report } from "./report";
 import { sessionScript } from "./script";
@@ -82,6 +82,7 @@ const OPTIONS = {
 	oldest: { type: "boolean" },
 	per: { type: "string" },
 	rate: { type: "string" },
+	compare: { type: "boolean" },
 	new: { type: "boolean" },
 	often: { type: "boolean" },
 	pick: { type: "boolean" },
@@ -555,14 +556,16 @@ export const COMMANDS: Record<string, Command> = {
 	hours: {
 		summary: "Show how long was worked on each day and project",
 		usage: "hours",
-		examples: ["hours", "hours --since 30d", "hours --since 2026-01-01 --per month", "hours --tag acme --since 30d", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour", csv: "Print a table for a spreadsheet, as comma-separated values" },
+		examples: ["hours", "hours --since 30d", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour", compare: "Also show how much more or less it is than in the time just before, as long as this one", csv: "Print a table for a spreadsheet, as comma-separated values" },
 		args: [0, 0],
 		run(config, _args, values) {
 			if (values.csv && values.json) throw new UsageError("give --csv or --json, not both");
 			const per = PERIODS.find((p) => p === values.per);
 			if (values.per !== undefined && per === undefined) throw new UsageError(`--per must be ${PERIODS.join(" or ")}, not "${values.per}"`);
-			return hours(config, { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until }, values.csv ?? false, per, values.rate === undefined ? undefined : rateOf(values.rate));
+			if (values.compare && values.csv) throw new UsageError("--csv prints the days as they are, so --compare does not apply");
+			const filter = { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until }, rate = values.rate === undefined ? undefined : rateOf(values.rate);
+			return values.compare ? comparedHours(config, filter, per, rate) : hours(config, filter, values.csv ?? false, per, rate);
 		},
 	},
 	projects: {
