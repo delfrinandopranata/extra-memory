@@ -6,6 +6,17 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.129.0
+
+### Added
+
+- `extra-memory browse` shows the text of a file as the AI tools left it, also when the file is gone. Open it from the history of the file.
+- `extra-memory browse` shows the day by which a to-do item is due, with what is due first at the top.
+
+### Fixed
+
+- The MCP tool `file` with `line` or `recover` found nothing when the AI tool ran in a folder below the root of the repository.
+
 ## 2.128.0
 
 ### Added

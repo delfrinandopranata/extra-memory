@@ -75,8 +75,9 @@ const MAX_SESSIONS = 100, AT_ONCE = 4;
 const lastWrite = (made: Made[]) => made.findLastIndex((m) => m.kind === "write");
 const minute = (ts: string) => ts.slice(0, 16).replace("T", " ");
 
-export async function recover(config: ClientConfig, given: string, filter: Record<string, string | undefined>) {
-	const path = pathInRepository(given.trim()), wanted = isFile(path);
+/** `path` is the one from the root of the project. By default it is worked out from the folder here. */
+export async function recover(config: ClientConfig, given: string, filter: Record<string, string | undefined>, path = pathInRepository(given.trim())) {
+	const wanted = isFile(path);
 	const query = new URLSearchParams(Object.entries({ path, changed: "true", limit: String(MAX_SESSIONS), ...filter }).filter((e): e is [string, string] => e[1] !== undefined));
 	const { sessions } = await api<{ sessions: Found[] }>(config, `/x/file?${query}`, { timeoutMs: 60_000 });
 	if (sessions.length === 0) throw new InputError(`No stored session changed ${path}. Look in every project with --project '*'.`);
