@@ -5,6 +5,7 @@
 import { join } from "node:path";
 import { api, currentAccount, dayStart, loadConfig, MACHINE, projectAt, projectOf, type ClientConfig } from "../client/common";
 import { clip, MAX_PROMPT, type XmEvent } from "../client/events";
+import { handoverOf } from "../client/handover";
 import { RECENT_OK } from "../client/ingest";
 import { xumChanged, xumProject } from "../client/xum";
 import { QUIET_MS, zedChanged } from "../client/zed";
@@ -127,6 +128,40 @@ const TOOLS = [
 		} },
 	},
 ];
+
+/** What a person can choose in the AI tool, often as a command that begins with `/`. */
+const PROMPTS: { name: string; description: string; arguments: { name: string; description: string; required?: boolean }[]; text: (config: ClientConfig, given: string) => string | Promise<string> }[] = [
+	{ name: "continue", description: "Go on with an earlier session, of any AI tool and machine", arguments: [{ name: "session", description: "Its id, or the first characters of it. Without one: the newest session of this project before this one" }],
+		text: async (config, id) => (await handoverOf(config, id || await sessionBefore(config))).prompt },
+	{ name: "find", description: "Say what past sessions did about something", arguments: [{ name: "words", description: "What to look for", required: true }],
+		text: (_, words) => `Look in my past AI sessions, with the \`search\` tool of extra-memory, for: ${words}\n\nOpen the best matches with the \`session\` tool. Then say in a few lines what was done, when and where, and what came out of it. Name the sessions by their id.` },
+	{ name: "recap", description: "Sum up what was done, by default since yesterday", arguments: [{ name: "since", description: "today, yesterday, 7d, 2w or a date" }],
+		text: (_, since) => `Sum up what was done in every project since ${since || "yesterday"}, in a few points for each project. Take it from the \`recap\` tool of extra-memory, with since "${since || "yesterday"}" and project "*".` },
+	{ name: "open", description: "List the to-do items of this project that are still open", arguments: [],
+		text: () => "List what is still open in the to-do lists of this project. Take it from the `work_state_read` tool of extra-memory." },
+	{ name: "remember", description: "Store something for later sessions", arguments: [{ name: "text", description: "What to remember", required: true }],
+		text: (_, text) => `Store this with the \`remember\` tool of extra-memory, in my words: ${text}` },
+];
+
+const STARTED = Date.now();
+/** The newest session of this project that began before this one. */
+async function sessionBefore(config: ClientConfig): Promise<string> {
+	const { sessions } = await api<{ sessions: { session_id: string; client?: string | null; first_ts: string }[] }>(config, `/x/sessions?${queryOf({ ...projectArg({}), limit: 20 })}`);
+	const found = sessions.find((s) => s.client !== "note" && Date.parse(s.first_ts) < STARTED - 2000);
+	if (!found) throw new Error("This project has no earlier session. Give the id of a session: the `sessions` tool lists them.");
+	return found.session_id;
+}
+
+async function getPrompt(config: ClientConfig, name: string | undefined, given: Args): Promise<object> {
+	const prompt = PROMPTS.find((p) => p.name === name), wrong = (message: string) => Object.assign(new Error(message), { code: -32602 });
+	if (!prompt) throw wrong(`unknown prompt ${name}`);
+	const [arg] = prompt.arguments, value = arg ? String(given[arg.name] ?? "").trim() : "";
+	if (arg?.required && !value) throw wrong(`${arg.name} is required`);
+	// Claude Code passes on only the first word of what was typed, but shows the AI the whole command.
+	const cut = arg?.required && /^claude-code/i.test(clientName ?? "") && !/\s/.test(value) ? "\n\nThis can be only the first word. Take all the words that were typed after the command." : "";
+	return { description: prompt.description, messages: [{ role: "user", content: { type: "text", text: await prompt.text(config, value) + cut } }] };
+}
+const promptList = () => PROMPTS.map(({ text: _, ...shown }) => shown);
 
 /** Set by `initialize`: a stdio server has one client for its whole life. */
 let clientName: string | null = null;
@@ -265,9 +300,12 @@ export async function handle(config: ClientConfig, req: Rpc): Promise<unknown | 
 	const done = (result: object) => ({ resultType: "complete", ...result, _meta: { [`${META}serverInfo`]: { name: "extra-memory", version } } });
 	switch (req.method) {
 		case "server/discover": // The instructions depend on the client and on this machine.
-			return done({ supportedVersions: [MODERN, ...LEGACY], capabilities: { tools: {} }, instructions: instructions(), ttlMs: 0, cacheScope: "private" });
+			return done({ supportedVersions: [MODERN, ...LEGACY], capabilities: { tools: {}, prompts: {} }, instructions: instructions(), ttlMs: 0, cacheScope: "private" });
 		case "tools/list":
 			return done({ tools: TOOLS, ttlMs: 3_600_000, cacheScope: "public" });
+		case "prompts/list":
+			return done({ prompts: promptList(), ttlMs: 3_600_000, cacheScope: "public" });
+		case "prompts/get":
 		case "tools/call":
 			return done(await answer(config, req));
 		default:
@@ -283,13 +321,17 @@ async function answer(config: ClientConfig, req: Rpc): Promise<object> {
 		case "initialize": {
 			setClient(req.params?.clientInfo);
 			const wanted = req.params?.protocolVersion;
-			return { protocolVersion: wanted && LEGACY.includes(wanted) ? wanted : LEGACY[0], capabilities: { tools: {} },
+			return { protocolVersion: wanted && LEGACY.includes(wanted) ? wanted : LEGACY[0], capabilities: { tools: {}, prompts: {} },
 				serverInfo: { name: "extra-memory", version }, instructions: instructions() };
 		}
 		case "ping":
 			return {};
 		case "tools/list":
 			return { tools: TOOLS };
+		case "prompts/list":
+			return { prompts: promptList() };
+		case "prompts/get":
+			return getPrompt(config, req.params?.name, req.params?.arguments ?? {});
 		case "tools/call":
 			try {
 				const result = await callTool(config, req.params?.name ?? "", req.params?.arguments ?? {});

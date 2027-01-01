@@ -3,7 +3,8 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MACHINE } from "../client/common";
-import { handover, resumeCommand } from "./resume";
+import { handover } from "../client/handover";
+import { resumeCommand } from "./resume";
 
 test("each tool has its own command, in the folder of the session", () => {
 	const s = { session_id: "0b9c-1", cwd: "/home/me/app" };
