@@ -11,7 +11,7 @@ const TIMEOUT_MS = 60_000, AT_ONCE = 5, OPEN_SHOWN = 2;
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Days of this machine, not times of 24 hours. */
-function ago(ts: string, now: Date): string {
+export function ago(ts: string, now: Date): string {
 	const at = new Date(ts), days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()) / 86_400_000);
 	return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
 }

@@ -14,7 +14,7 @@ beforeAll(() => {
 	memory = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
 		const { pathname, search } = new URL(req.url);
 		asked.push({ path: pathname + search, body: req.method === "POST" ? await req.json() : null });
-		if (pathname === "/x/projects") return Response.json({ projects: [{ project: "shop" }, { project: EVIL }] });
+		if (pathname === "/x/projects") return Response.json({ projects: [{ project: "shop", sessions: 3, last_ts: session.last_ts }, { project: EVIL, sessions: 1, last_ts: session.last_ts }] });
 		if (pathname === "/x/tags") return Response.json({ tags: [{ tag: "release", sessions: 2 }, { tag: EVIL, sessions: 1 }] });
 		if (pathname === "/x/search" && asked.at(-1)!.body.query === "nothing") return Response.json({ results: [], try: "noth*" });
 		if (pathname === "/x/search") return Response.json({ results: [{ ...event, ...session, uuid: "e:1", text: EVIL }] });
@@ -27,6 +27,7 @@ beforeAll(() => {
 		if (pathname === "/x/related") return Response.json(search.includes("id=s2") ? { session: "s2", project: "shop", files_changed: 0, total: 0, truncated: false, sessions: [] } : { session: "s1", project: EVIL, files_changed: 3, total: 1, truncated: true, sessions: [{ ...session, session_id: "s3", files_shared: 3, files: ["src/a.ts", EVIL] }] });
 		if (pathname === "/x/hours") return Response.json({ seconds: 5400, pause_minutes: 15, days: [{ day: "2026-01-01", seconds: 4800 }] });
 		if (pathname === "/x/code") return Response.json(search.includes("query=none") ? { total: 0, truncated: false, blocks: [] } : { total: 90, truncated: true, blocks: [{ language: "html", code: `\n${EVIL}`, project: EVIL, times: 2, last_ts: session.last_ts, machine: "mac", event: "e:2" }, { language: null, code: "x", project: "shop", times: 1, last_ts: session.last_ts, machine: "mac", event: "e:3" }] });
+		if (pathname === "/x/links") return Response.json({ total: 2, truncated: true, links: [{ url: `https://a.example/?x=${EVIL}`, project: EVIL, times: 2, sessions: 1, last_ts: session.last_ts, event: "e:2" }, { url: "javascript://a/%0aalert(1)", project: "shop", times: 1, sessions: 1, last_ts: session.last_ts, event: "e:3" }] });
 		if (pathname === "/x/file") return Response.json({ truncated: false, sessions: [{ ...session, calls: 4, changes: 2, event: "e:1" }, { ...session, calls: 1, changes: 0, event: "e:2" }] });
 		if (search.includes("id=diff")) {
 			const edit = (uuid: string, file_path: string, old_string: string, new_string: string) => { const text = JSON.stringify({ file_path, old_string, new_string }); return { ...event, uuid, kind: "tool", tool: "Edit", text, length: text.length }; };
@@ -60,7 +61,7 @@ test("only the browser that opened the address gets in, and only once", async ()
 	expect((await read("/")).status).toBe(200);
 });
 test("stored text never becomes markup, and no page holds a script or the token", async () => {
-	for (const path of ["/", "/?project=shop", `/?tag=${encodeURIComponent(EVIL)}&exact=true&q=x`, `/?tag=${encodeURIComponent(EVIL)}`, "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/related?id=s1", "/code", `/code?q=${encodeURIComponent(EVIL)}&language=${encodeURIComponent(EVIL)}`, "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
+	for (const path of ["/", "/?project=shop", `/?tag=${encodeURIComponent(EVIL)}&exact=true&q=x`, `/?tag=${encodeURIComponent(EVIL)}`, "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/related?id=s1", "/projects", "/links", "/code", `/code?q=${encodeURIComponent(EVIL)}&language=${encodeURIComponent(EVIL)}`, "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
 		const page = await read(path), text = await page.text();
 		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
 		expect(text).not.toContain("<script");
@@ -224,4 +225,21 @@ test("a search can keep to a tag, to the exact text and to an order, and offers 
 	expect(asked.map((a) => a.path)).toContain("/x/sessions?tag=release&limit=50");
 	expect(tagged).toContain("<h1>#release</h1>");
 	expect(tagged).toContain('<a href="/?tag=release">#release</a>');
+});
+test("web addresses open in the browser only when they are of the web", async () => {
+	const text = await (await read("/links?q=example&project=shop&since=7d")).text();
+	expect(asked.map((a) => a.path)).toContain("/x/links?query=example&project=shop&since=7d&limit=100");
+	expect(text).toContain("<h2>2 addresses</h2>");
+	expect(text).toMatch(/<a href="https:\/\/a\.example\/\?x=&#60;script[^"]*" rel="noopener noreferrer">/);
+	expect(text).toContain("<p>javascript://a/%0aalert(1)</p>");
+	expect(text).not.toContain('href="javascript');
+	expect(text).toContain('<a href="/session?around=e%3A2#hit">Last there on ');
+	await read("/links?session=s1");
+	expect(asked.map((a) => a.path)).toContain("/x/links?session=s1&limit=100");
+	expect(await (await read("/session?id=s1")).text()).toContain('href="/links?session=s1"');
+});
+test("one page says where every project stands", async () => {
+	const text = await (await read("/projects")).text();
+	expect(text).toContain("<h2>2 projects</h2>");
+	expect(text).toMatch(/<a href="\/\?project=shop">shop<\/a><\/p><p class="soft">\d+ days ago, 3 sessions, 2 open items \(1 overdue\)<\/p>\n<p dir="auto">Last: <a href="\/session\?id=s1">[^]*todo: pay \(overdue since 2020-01-31\)<\/p><p dir="auto">doing: tag it<\/p>/);
 });

@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.149.0
+
+### Added
+
+- `extra-memory browse` shows where every project stands: its last work and what is open.
+- It also shows the web addresses in the memory, of every project, of one or of one session.
+
 ## 2.148.0
 
 ### Added
