@@ -79,7 +79,7 @@ test("what the AI models read and wrote, and what that costs", async () => {
 		const { pathname, searchParams } = new URL(req.url), since = searchParams.get("since");
 		if (pathname === "/x/tokens") {
 			asked++;
-			return old ? Response.json({ error: "not found" }, { status: 404 }) : Response.json({ since, totals: sum(1_000_000, 20_000, 500_000), models: [{ model: "big-1", ...sum(1_000_000, 10_000) }, { model: "<new>", ...sum(0, 10_000, 500_000) }], projects: [{ project: "shop", ...sum(1_000_000, 20_000, 500_000) }] });
+			return old ? Response.json({ error: "not found" }, { status: 404 }) : Response.json({ since, totals: sum(1_000_000, 20_000, 500_000), models: [{ model: "big-1", ...sum(1_000_000, 10_000) }, { model: "<new>", ...sum(0, 10_000, 500_000) }], projects: [{ project: "shop", ...sum(1_000_000, 20_000, 500_000), models: [{ model: "big-1", ...sum(1_000_000, 10_000) }] }] });
 		}
 		return Response.json({ since, until: null, truncated: false, entries: [], lists: [], seconds: 5400, days: [{ day: "a" }], projects: [{ project: "shop", seconds: 3600 }, { project: "blog", seconds: 1800 }] });
 	} });
@@ -94,7 +94,7 @@ test("what the AI models read and wrote, and what that costs", async () => {
 		expect((await report(config, { prices })).text).toContain("wrote 20.0k, for 5.25 without <new>, as a price is missing.\n");
 		const html = (await report(config, { prices }, true)).text;
 		expect(html).toContain("for 5.25 without &#60;new&#62;, as a price is missing.</p>");
-		expect(html).toContain('<p class="soft">AI models read 1.5M tokens and wrote 20.0k</p>');
+		expect(html).toContain('<p class="soft">AI models read 1.5M tokens and wrote 20.0k, for 5.25</p>');
 		old = true;
 		await expect(report(config, { tokens: true })).rejects.toThrow();
 	} finally { server.stop(true); await rm(prices, { force: true }); }
