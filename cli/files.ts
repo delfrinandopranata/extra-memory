@@ -7,6 +7,7 @@ import { passwordFrom } from "../server/encrypt";
 import { type Counts, endsOf, isSetting, type Page, type Part, readExport, writeExport } from "../server/transfer";
 import { APPS, hasChats, isChatExport, readChats, type Source } from "./chats";
 import { importMarkdown, markdownIn } from "./markdown";
+import { projectTags } from "./tag";
 import { OldMemoryError, UsageError } from "./usage";
 
 /** A problem with the file itself, not with the API. */
@@ -21,6 +22,9 @@ const howSafe = (encrypted: boolean) => (encrypted ? "It is encrypted. Without t
 /** Problems with the password file are the user's to fix, not the API's. */
 const passwordOf = (file: string) => passwordFrom(file).catch((error: Error) => { throw new FileError(error.message); });
 
+/** The tags that new sessions of a project get, each as `<tag> <project>`. */
+const newTagsOf = async (config: ClientConfig, project?: string) => (await projectTags(config, project)).map((r) => `${r.tag} ${r.project}`);
+
 export async function exportTo(config: ClientConfig, file: string, force: boolean, passwordFile?: string) {
 	const password = passwordFile ? await passwordOf(passwordFile) : undefined;
 	if (!force && existsSync(file)) throw new FileError(`${file} exists. Add --force to replace it.`);
@@ -33,7 +37,7 @@ export async function exportTo(config: ClientConfig, file: string, force: boolea
 	const hidden = await api<{ folders: string[] }>(config, "/x/private", { timeoutMs: TIMEOUT_MS }).catch(orNone({ folders: [] }));
 	const { pinned } = await api<{ pinned: { session_id: string; until?: string | null }[] }>(config, "/x/pins", { timeoutMs: TIMEOUT_MS }).catch(orNone({ pinned: [] }));
 	const counts = await writeExport(file, (part, after) =>
-		api<Page>(config, `/x/export?${new URLSearchParams({ part, ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS }), folders, password, hidden.folders, pinned.map((s) => s.session_id).reverse(), endsOf(pinned));
+		api<Page>(config, `/x/export?${new URLSearchParams({ part, ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS }), folders, password, hidden.folders, pinned.map((s) => s.session_id).reverse(), endsOf(pinned), await newTagsOf(config));
 	return { data: { file, encrypted: password !== undefined, ...counts }, text: `Saved ${words(counts)} to ${file}\n${howSafe(password !== undefined)}` };
 }
 
@@ -50,7 +54,7 @@ export async function exportProject(config: ClientConfig, project: string, file:
 	// Before anything is written: a mistyped name must not replace a good file.
 	if ((await page("events", null)).rows.length + (await page("lists", null)).rows.length === 0) throw new FileError(`Nothing is stored for project ${project}, so there is no file.\nFind names with: extra-memory projects`);
 	const { pinned } = await api<{ pinned: { session_id: string; until?: string | null }[] }>(config, `/x/pins?${new URLSearchParams({ project })}`, { timeoutMs: TIMEOUT_MS });
-	const { events, lists } = await writeExport(file, page, [], password, [], pinned.map((s) => s.session_id).reverse(), endsOf(pinned));
+	const { events, lists } = await writeExport(file, page, [], password, [], pinned.map((s) => s.session_id).reverse(), endsOf(pinned), await newTagsOf(config, project));
 	return { data: { file, project, encrypted: password !== undefined, events, lists }, text: `Saved project ${project}, ${events} events and ${lists} list entries, to ${file}\n${howSafe(password !== undefined)}` };
 }
 
@@ -100,11 +104,12 @@ export async function importFrom(config: ClientConfig, file: string, passwordFil
 		throw new FileError(`${file}: ${(error as Error).message}\nNothing was imported.`);
 	}
 	if (dryRun) return { data: { file, dry_run: true, read: holds, added }, text: `The file is valid. It holds ${words(holds)}. Nothing was imported.` };
-	let pinned: string[] = [];
+	let pinned: string[] = [], newTags: string[] = [];
 	const ends = new Map<string, string>();
 	try {
 		for await (const { part, rows } of readExport(file, passwordFile)) {
 			if (part === "pinned_sessions") { pinned = rows; continue; }
+			if (part === "project_tags") { newTags = rows; continue; }
 			if (part === "pin_ends") { for (const row of rows) { const [until, ...id] = row.split(" "); ends.set(id.join(" "), until); } continue; }
 			if (part === "project_folders" || part === "private_folders") {
 				const path = part === "project_folders" ? "/x/projects" : "/x/private";
@@ -117,6 +122,8 @@ export async function importFrom(config: ClientConfig, file: string, passwordFil
 			read[part] += rows.length;
 			added[part] += reply.inserted;
 		}
+		// After the events: a session of the file keeps the tags that it has there.
+		for (const row of newTags) { const at = row.indexOf(" "); await api(config, "/x/project/tags", { body: { project: row.slice(at + 1), add: [row.slice(0, at)] }, timeoutMs: TIMEOUT_MS }); }
 		// After the events: only a stored session can be pinned. One that was deleted here stays away.
 		for (const id of pinned) {
 			const until = ends.get(id);

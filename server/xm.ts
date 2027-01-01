@@ -145,7 +145,7 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 			ON CONFLICT (uuid) DO NOTHING
 			RETURNING uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client`;
 		// Session rows are folded from only the newly inserted events, so re-ingesting never double counts.
-		await tx`INSERT INTO xm.sessions AS s (session_id, project, cwd, machine, account, client, first_ts, last_ts, first_prompt, last_reply, last_reply_ts, events, title)
+		const folded: { session_id: string; project: string; fresh: boolean }[] = await tx`INSERT INTO xm.sessions AS s (session_id, project, cwd, machine, account, client, first_ts, last_ts, first_prompt, last_reply, last_reply_ts, events, title)
 			SELECT session_id, (array_agg(project ORDER BY ts))[1], (array_agg(cwd ORDER BY ts) FILTER (WHERE cwd IS NOT NULL))[1], min(machine), min(account), min(client), min(ts), max(ts),
 				left((array_agg(text ORDER BY ts) FILTER (WHERE kind = 'prompt'))[1], 2000),
 				left((array_agg(text ORDER BY ts DESC) FILTER (WHERE kind = 'reply'))[1], 4000),
@@ -164,7 +164,9 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 					THEN EXCLUDED.last_reply ELSE s.last_reply END,
 				last_reply_ts = greatest(s.last_reply_ts, EXCLUDED.last_reply_ts),
 				account = coalesce(s.account, EXCLUDED.account), client = coalesce(s.client, EXCLUDED.client),
-				title = coalesce(s.title, EXCLUDED.title), events = s.events + EXCLUDED.events`;
+				title = coalesce(s.title, EXCLUDED.title), events = s.events + EXCLUDED.events
+			RETURNING session_id, project, xmax = 0 AS fresh`;
+		await tagFresh(tx, folded.filter((s) => s.fresh));
 		if (body.own === true) {
 			// The machine that ran these events wins the label over a synced copy ingested elsewhere first. Only this
 			// batch's events: earlier turns of the session may have run on another machine or account.
@@ -178,6 +180,19 @@ async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response>
 		return added.length;
 	});
 	return json(200, { inserted, ...(open.length < events.length ? { private: events.length - open.length } : {}) });
+}
+
+/** Gives sessions that are stored for the first time the tags of their project. */
+async function tagFresh(tx: Query, sessions: { session_id: string; project: string }[]): Promise<void> {
+	if (sessions.length === 0) return;
+	const rules = await projectTags(tx);
+	const rows = sessions.flatMap((s) => rules.filter((r) => r.project === s.project).map((r) => ({ session_id: s.session_id, text: r.tag, uuid: tagUuid(s.session_id, r.tag) })));
+	if (rows.length === 0) return;
+	await tx`WITH added AS (INSERT INTO xm.events (uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client)
+			SELECT r.uuid, session_id, first_ts, 'tool', 'session_tag', r.text, project, cwd, machine, account, client
+			FROM jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) AS r(uuid text, session_id text, text text) JOIN xm.sessions USING (session_id)
+			ON CONFLICT (uuid) DO NOTHING RETURNING session_id)
+		UPDATE xm.sessions s SET events = s.events + a.n FROM (SELECT session_id, count(*)::int AS n FROM added GROUP BY 1) a WHERE s.session_id = a.session_id`;
 }
 
 /** A caller's mistake: answered as 400 with this message. */
@@ -812,6 +827,8 @@ async function deleteProject(sql: Db, url: URL): Promise<Response> {
 			await tx`DELETE FROM xm.events WHERE session_id IN (SELECT session_id FROM xm.sessions WHERE project = ${project})`;
 			await tx`DELETE FROM xm.sessions WHERE project = ${project}`;
 			await tx`DELETE FROM xm.work_state WHERE project = ${project}`;
+			const rules = await projectTags(tx);
+			if (rules.some((r) => r.project === project)) await saveProjectTags(tx, rules.filter((r) => r.project !== project));
 		}
 		return json(200, { project, ...counts, other_sessions: others.map((r: { session_id: string }) => r.session_id), dry_run });
 	});
@@ -1378,6 +1395,36 @@ function tagsOf(value: unknown, name: string): string[] {
 const oneTag = (value: unknown) => { const given = optional(value, "tag"); return given === null ? null : tagsOf([given], "tag")[0]!; };
 
 /** Gives a session tags or takes some off. `remove: true` takes off every one. */
+const tagUuid = (id: string, tag: string) => `tag:${createHash("sha256").update(`${id}\n${tag}`).digest("hex")}`;
+
+/** The tags that new sessions of a project get, stored as `<tag> <project>`. */
+async function projectTags(sql: Query): Promise<{ tag: string; project: string }[]> {
+	const [row] = await sql`SELECT value FROM xm.settings WHERE key = 'project_tags'`;
+	return ((row?.value ?? []) as string[]).map((r) => { const at = r.indexOf(" "); return { tag: r.slice(0, at), project: r.slice(at + 1) }; });
+}
+
+async function saveProjectTags(tx: Query, rules: { tag: string; project: string }[]): Promise<void> {
+	await tx`INSERT INTO xm.settings (key, value) VALUES ('project_tags', ${JSON.stringify([...new Set(rules.map((r) => `${r.tag} ${r.project}`))].sort())}::text::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+}
+
+/** GET: which tags new sessions of which project get. POST: adds some for a project, or takes them off. */
+async function newTags(sql: Db, request: Request, url: URL): Promise<Response> {
+	if (request.method === "GET") {
+		const project = optional(url.searchParams.get("project"), "project");
+		return json(200, { project_tags: (await projectTags(sql)).filter((r) => project === null || r.project === project) });
+	}
+	const body = await objectBody(request), project = optional(body.project, "project");
+	if (project === null || project === "*" || (body.add === undefined) === (body.remove === undefined)) throw new BadRequest("one project, and add or remove, are required");
+	const add = body.add === undefined ? [] : tagsOf(body.add, "add"), remove = body.remove === undefined || body.remove === true ? null : tagsOf(body.remove, "remove");
+	return sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const rules = await projectTags(tx), kept = body.add !== undefined ? rules : rules.filter((r) => r.project !== project || (remove !== null && !remove.includes(r.tag)));
+		const all = [...kept, ...add.map((tag) => ({ tag, project }))];
+		await saveProjectTags(tx, all);
+		return json(200, { project, tags: [...new Set(all.filter((r) => r.project === project).map((r) => r.tag))].sort() });
+	});
+}
+
 async function tagSession(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const given = optional(body.id, "id");
 	if (given === null || (body.add === undefined) === (body.remove === undefined)) throw new BadRequest("id, and add or remove, are required");
@@ -1386,7 +1433,7 @@ async function tagSession(sql: Db, body: Record<string, unknown>): Promise<Respo
 		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
 		const found = await findSession(tx, given);
 		if (!found) return json(404, { error: "session not found" });
-		const id: string = found.session_id, rows = add.map((text) => ({ text, uuid: `tag:${createHash("sha256").update(`${id}\n${text}`).digest("hex")}` }));
+		const id: string = found.session_id, rows = add.map((text) => ({ text, uuid: tagUuid(id, text) }));
 		const added = await tx`INSERT INTO xm.events (uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client)
 			SELECT r.uuid, session_id, first_ts, 'tool', 'session_tag', r.text, project, cwd, machine, account, client
 			FROM jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) AS r(uuid text, text text), xm.sessions WHERE session_id = ${id}
@@ -1461,6 +1508,8 @@ async function renameProject(sql: Db, body: Record<string, unknown>): Promise<Re
 			await tx`UPDATE xm.events SET project = ${to} WHERE project = ${project}`;
 			await tx`UPDATE xm.sessions SET project = ${to} WHERE project = ${project}`;
 			await tx`UPDATE xm.work_state SET project = ${to} WHERE project = ${project}`;
+			const rules = await projectTags(tx);
+			if (rules.some((r) => r.project === project)) await saveProjectTags(tx, rules.map((r) => (r.project === project ? { ...r, project: to } : r)));
 		}
 		return json(200, { project, to, ...moved, merged: there.sessions + there.events + there.list_entries > 0, dry_run });
 	});
@@ -1526,6 +1575,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/session" && request.method === "DELETE") return deleteSession(sql, url);
 	if (pathname === "/x/redact" && request.method === "POST") return redactStored(sql, await objectBody(request));
 	if (pathname === "/x/session/name" && request.method === "POST") return nameSession(sql, await objectBody(request));
+	if (pathname === "/x/project/tags" && (request.method === "GET" || request.method === "POST")) return newTags(sql, request, new URL(request.url));
 	if (pathname === "/x/session/tag" && request.method === "POST") return tagSession(sql, await objectBody(request));
 	if (pathname === "/x/tags" && request.method === "GET") return tags(sql, url);
 	if (pathname === "/x/note" && request.method === "POST") return editNote(sql, await objectBody(request));

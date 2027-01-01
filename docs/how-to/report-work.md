@@ -11,6 +11,8 @@ The memory knows when you worked with an AI tool, on which project and on what. 
    extra-memory tag acme --project shop-app --since 2026-12-01 --until 2027-01-01
    ```
 
+   With `--new` in place of the dates, the sessions to come get the tag by themselves.
+
    With only one project you need no tag: use `--project shop` in place of `--tag acme` below. Then the report has the to-do items too.
    A single session gets a tag with `extra-memory tag <id> acme`, and loses it with `--remove`.
 

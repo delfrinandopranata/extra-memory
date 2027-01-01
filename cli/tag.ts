@@ -6,10 +6,24 @@ const TIMEOUT_MS = 10_000;
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const list = (tags: string[]) => tags.map((t) => `#${t}`).join(" ");
 
+/** Which tags new sessions of which project get. A memory from before 2.154.0 has none. */
+export async function projectTags(config: ClientConfig, project?: string) {
+	try {
+		return (await api<{ project_tags: { tag: string; project: string }[] }>(config, `/x/project/tags${project === undefined ? "" : `?${new URLSearchParams({ project })}`}`, { timeoutMs: TIMEOUT_MS })).project_tags;
+	} catch (error) { if (/ 404: /.test(String(error))) return []; throw error; }
+}
+
+/** Says which tags new sessions of a project get from now on. What is stored already does not change. */
+export async function tagNew(config: ClientConfig, words: string[], project: string, remove: boolean) {
+	const data = await api<{ project: string; tags: string[] }>(config, "/x/project/tags", { body: { project, ...(remove ? { remove: words } : { add: words }) }, timeoutMs: TIMEOUT_MS });
+	return { data, text: data.tags.length > 0 ? `New sessions of ${data.project} get: ${list(data.tags)}` : `New sessions of ${data.project} get no tag.` };
+}
+
 export async function tags(config: ClientConfig, project: string | undefined) {
 	const data = await api<{ tags: { tag: string; sessions: number; last_ts: string }[] }>(config, `/x/tags${project === undefined ? "" : `?${new URLSearchParams({ project })}`}`, { timeoutMs: TIMEOUT_MS });
-	return { data, text: data.tags.length === 0 ? `No session ${project === undefined ? "" : `of project ${project} `}has a tag yet. Give one with: extra-memory tag <id> <tag>`
-		: data.tags.map((t) => `#${t.tag}  ${count(t.sessions, "session")}, last on ${t.last_ts.slice(0, 10)}`).join("\n") };
+	const auto = await projectTags(config, project), rules = [...Map.groupBy(auto, (r) => r.project)].map(([name, all]) => `New sessions of ${name} get: ${list(all.map((r) => r.tag))}`);
+	return { data: { ...data, project_tags: auto }, text: [data.tags.length === 0 ? `No session ${project === undefined ? "" : `of project ${project} `}has a tag yet. Give one with: extra-memory tag <id> <tag>`
+		: data.tags.map((t) => `#${t.tag}  ${count(t.sessions, "session")}, last on ${t.last_ts.slice(0, 10)}`).join("\n"), ...(rules.length > 0 ? ["", ...rules] : [])].join("\n") };
 }
 
 export async function tag(config: ClientConfig, id: string, words: string[], remove: boolean) {
@@ -36,7 +50,12 @@ export async function renameTag(config: ClientConfig, given: string, wanted: str
 			done.add(id);
 		}
 	}
-	if (done.size === 0) throw new InputError(`No session has the tag #${from}.\nSee all tags with: extra-memory tag`);
+	const rules = (await projectTags(config)).filter((r) => r.tag === from);
+	for (const { project } of rules) {
+		await api(config, "/x/project/tags", { body: { project, add: [to] }, timeoutMs: TIMEOUT_MS });
+		await api(config, "/x/project/tags", { body: { project, remove: [from] }, timeoutMs: TIMEOUT_MS });
+	}
+	if (done.size + rules.length === 0) throw new InputError(`No session has the tag #${from}.\nSee all tags with: extra-memory tag`);
 	return { data: { tag: from, to, sessions: done.size }, text: `#${from} is now #${to}, in ${count(done.size, "session")}.` };
 }
 

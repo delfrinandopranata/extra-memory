@@ -158,8 +158,8 @@ test("a wrong number of backups to keep is refused", () => {
 });
 test("the folders that hold projects, the private ones and the pins come first", async () => {
 	const file = join(dir, "folders.gz");
-	await writeExport(file, async () => ({ rows: [], next: null }), ["a/b"], undefined, ["c"], ["s1"], ["2027-01-01T00:00:00Z s1"]);
-	expect(await Array.fromAsync(readExport(file))).toEqual([{ part: "project_folders", rows: ["a/b"] }, { part: "private_folders", rows: ["c"] }, { part: "pinned_sessions", rows: ["s1"] }, { part: "pin_ends", rows: ["2027-01-01T00:00:00Z s1"] }]);
+	await writeExport(file, async () => ({ rows: [], next: null }), ["a/b"], undefined, ["c"], ["s1"], ["2027-01-01T00:00:00Z s1"], ["acme a b"]);
+	expect(await Array.fromAsync(readExport(file))).toEqual([{ part: "project_folders", rows: ["a/b"] }, { part: "private_folders", rows: ["c"] }, { part: "pinned_sessions", rows: ["s1"] }, { part: "pin_ends", rows: ["2027-01-01T00:00:00Z s1"] }, { part: "project_tags", rows: ["acme a b"] }]);
 });
 test("a cut or foreign file is an error", async () => {
 	const file = join(dir, "whole.gz"), read = async (path: string) => { for await (const _ of readExport(path)); };

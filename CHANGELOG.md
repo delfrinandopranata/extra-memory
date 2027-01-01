@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.154.0
+
+### Added
+
+- `extra-memory tag acme --project shop --new` gives every new session of a project [the tag](docs/reference/cli.md#tag) from now on. Exports and backups keep that.
+
 ## 2.153.0
 
 ### Added
