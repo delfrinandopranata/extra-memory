@@ -27,7 +27,7 @@ const ONLY = { type: "string", enum: ["prompt", "reply", "tool"] };
 const TOOLS = [
 	{
 		name: "search",
-		description: "Full-text search over past AI sessions on every machine and in every AI tool (prompts, replies, tool calls). Newest first unless sort is relevance. Any part of a file path matches. Without results, `try` is a wider query that has some. A hit shows at most 400 characters: open it with `session`, passing its uuid as `around`.",
+		description: "Full-text search over past AI sessions on every machine and in every AI tool (prompts, replies, tool calls). Newest first unless sort says otherwise. Any part of a file path matches. Without results, `try` is a wider query that has some. A hit shows at most 400 characters: open it with `session`, passing its uuid as `around`.",
 		inputSchema: { type: "object", required: ["query"], properties: {
 			query: { ...str, description: "Words or a phrase; supports \"quotes\", OR, -exclude, and begin* for every word that begins so" },
 			tag: { ...str, description: "only sessions that the user gave this tag" }, project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
@@ -35,7 +35,7 @@ const TOOLS = [
 			only: { ...ONLY, description: "Only prompts, replies or tool calls" },
 			tool: { ...str, description: "Only calls of this tool, by its name, such as Bash or WebFetch" },
 			exact: { type: "boolean", description: "Find the query as one text, with its punctuation and capitals: for code, error messages and ids" },
-			sort: { type: "string", enum: ["recent", "relevance"], description: "default recent. Not together with exact" },
+			sort: { type: "string", enum: ["recent", "oldest", "relevance"], description: "default recent. oldest shows when something first came up. relevance not together with exact" },
 			limit: { type: "number", description: "1-50, default 20" },
 		} },
 	},

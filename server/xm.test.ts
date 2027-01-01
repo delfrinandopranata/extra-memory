@@ -132,6 +132,11 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 	test("relevance puts the densest match first", async () => {
 		expect((await search({ query: "tunnel", sort: "relevance" }))[0]).toBe("b:0");
 	});
+	test("oldest puts the first time first", async () => {
+		expect(await search({ query: "tunnel", sort: "oldest" })).toEqual(["a:0", "b:0", "c:0"]);
+		expect(await search({ query: "tunnel", sort: "oldest", limit: 1, since: "2026-12-05" })).toEqual(["b:0"]);
+		expect(await search({ query: "tunnel", sort: "oldest", exact: true, limit: 2 })).toEqual(["a:0", "b:0"]);
+	});
 	test("bad input is a 400 that names the field", async () => {
 		for (const [body, field] of [[{}, "query"], [{ query: 5 }, "query"], [{ query: "x", project: 5 }, "project"],
 			[{ query: "x", kind: "nope" }, "kind"], [{ query: "x", since: "soon" }, "since"], [{ query: "x", sort: "best" }, "sort"]] as const) {

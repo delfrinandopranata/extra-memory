@@ -143,6 +143,7 @@ test("search stays in one session, and says so when the memory is too old for th
 	expect(await cli(["search", "x", "--exact"])).toMatchObject({ code: 1, out: "" }); // this stand-in is an old memory
 	expect(await cli(["search", "x", "--tool", "Bash"])).toMatchObject({ code: 1, out: "" });
 	expect(await cli(["search", "x", "--exact", "--relevance"])).toMatchObject({ code: 2, out: "" });
+	expect(await cli(["search", "x", "--oldest", "--relevance"])).toMatchObject({ code: 2, out: "" });
 	expect((await cli(["search", "x", "--session", "full"])).out).toBe("No matches in session full-id.\n");
 	expect(requests.at(-1)?.body).toEqual({ query: "x", session: "full", limit: 20 });
 	expect((await cli(["search", "deploy", "--session", "wide"])).out).toContain("This wider search has matches: deploy*\n");

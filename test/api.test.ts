@@ -148,6 +148,7 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect(await found("ฐานข้อมูล")).toEqual([3]);
 		expect(await found("数据库", { limit: 1 })).toEqual([5]);
 		expect((await found("数据库", { sort: "relevance" })).sort()).toEqual([0, 1, 5]);
+		expect(await found("数据库", { sort: "oldest", limit: 2 })).toEqual([0, 1]);
 		expect(await found("没有")).toEqual([]);
 		expect(await found("100%数")).toEqual([]);
 		expect((await call("/x/search", { query: "数据库", project: mine, limit: 1 })).body.results[0].text).toContain("数据库");
