@@ -11,9 +11,9 @@ import { InputError, UsageError } from "./usage";
 const TOOLS: Record<string, (id: string) => string[]> = {
 	"claude-code": (id) => ["claude", "--resume", id], codebuddy: (id) => ["codebuddy", "--resume", id], droid: (id) => ["droid", "--resume", id], crush: (id) => ["crush", "--session", id], goose: (id) => ["goose", "session", "--resume", "--session-id", gooseOwnId(id)], cline: (id) => ["cline", "--id", id], codex: (id) => ["codex", "resume", id], copilot: (id) => ["copilot", `--resume=${id}`],
 	gemini: (id) => ["gemini", "--resume", id], opencode: (id) => ["opencode", "--session", id], kilo: (id) => ["kilo", "--session", id], qwen: (id) => ["qwen", "--resume", id],
-	"grok-build": (id) => ["grok", "--resume", id], interpreter: (id) => ["interpreter", "resume", id], kimi: (id) => ["kimi", "--session", id], letta: (id) => ["letta", ...lettaResume(id)], omp: (id) => ["omp", "--resume", id], pi: (id) => ["pi", "--session", id], openhands: (id) => ["openhands", "--resume", id], vibe: (id) => ["vibe", "--resume", id],
+	"grok-build": (id) => ["grok", "--resume", id], interpreter: (id) => ["interpreter", "resume", id], kimi: (id) => ["kimi", "--session", id], letta: (id) => ["letta", ...lettaResume(id)], nanocoder: (id) => ["nanocoder", "--resume", id], omp: (id) => ["omp", "--resume", id], pi: (id) => ["pi", "--session", id], openhands: (id) => ["openhands", "--resume", id], vibe: (id) => ["vibe", "--resume", id],
 };
-/** How a tool starts in its own interface with a first prompt. Cline, Crush, Kimi Code and Letta Code cannot, or only without their interface. */
+/** How a tool starts in its own interface with a first prompt. Cline, Crush, Kimi Code, Letta Code and Nanocoder cannot, or only without their interface. */
 const plain = (program: string) => (prompt: string) => [program, prompt], flagged = (program: string, flag: string) => (prompt: string) => [program, flag, prompt];
 const STARTS: Record<string, (prompt: string) => string[]> = {
 	"claude-code": plain("claude"), codebuddy: plain("codebuddy"), codex: plain("codex"), copilot: flagged("copilot", "-i"), droid: plain("droid"), gemini: flagged("gemini", "-i"), goose: (prompt) => ["goose", "run", "-s", "-t", prompt],

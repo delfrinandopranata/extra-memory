@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const run = async (args: string[], env: Record<string, string> = {}) => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", XUM_ROOT: "", MUX_ROOT: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", XUM_ROOT: "", MUX_ROOT: "", NANOCODER_CONFIG_DIR: "", NANOCODER_DATA_DIR: "", XDG_DATA_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -83,6 +83,8 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".openhands/hooks.json"), '{"pre_tool_use":[{"matcher":"terminal","hooks":[{"command":"./x.sh"}]}]}');
 	await Bun.write(file(".openhands/mcp.json"), '{"mcpServers":{"extra-memory":{"command":"old","env":{"XM_URL":"u"}}}}');
 	await Bun.write(file(".config/goose/config.yaml"), "GOOSE_MODEL: m # mine\nextensions:\n  developer:\n    enabled: true\n");
+	const nanocoder = process.platform === "darwin" ? "Library/Preferences/nanocoder" : ".config/nanocoder";
+	await Bun.write(file(`${nanocoder}/agents.config.json`), '{"nanocoder":{"providers":[{"name":"p"}],"hooks":{"session-end":[{"command":"./x.sh"}]}}}');
 	await Bun.write(file(".cursor/keep"), "");
 	await Bun.write(file(".config/opencode/keep"), "");
 	await Bun.write(file(".config/kilo/kilo.jsonc"), '{\n  // mine\n  "model": "m"\n}\n');
@@ -150,6 +152,10 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((Bun.YAML.parse(goose) as any).extensions).toMatchObject({ developer: { enabled: true }, "extra-memory": { enabled: true, type: "stdio", cmd: process.execPath } });
 	expect((await file(".agents/plugins/extra-memory/hooks/hooks.json").json()).hooks.Stop[0].hooks[0]).toMatchObject({ type: "command", timeout: 5, command: expect.stringContaining("stop --client goose") });
 	expect(await file(".agents/plugins/extra-memory/plugin.json").json()).toMatchObject({ name: "extra-memory" });
+	const ours = (await file(`${nanocoder}/agents.config.json`).json()).nanocoder;
+	expect(ours).toMatchObject({ providers: [{ name: "p" }], hooks: { "session-end": [{ command: "./x.sh" }, { timeout: 5000, command: expect.stringContaining("stop --client nanocoder") }] } });
+	expect(Object.keys(ours.hooks).sort()).toEqual(["pre-compact", "session-end", "session-start", "user-prompt-submit"]);
+	expect((await file(`${nanocoder}/.mcp.json`).json()).mcpServers["extra-memory"]).toMatchObject({ transport: "stdio", command: process.execPath });
 	const events: string[] = [];
 	(await import(file(".pi/agent/extensions/extra-memory.js").name!)).default({ on: (event: string) => events.push(event) });
 	expect(events).toEqual(["before_agent_start", "agent_settled"]);

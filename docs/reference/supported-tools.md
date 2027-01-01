@@ -24,6 +24,7 @@
 | `omp` | Oh My Pi | Extension in `~/.omp/agent/extensions/extra-memory.js`, and MCP server in `~/.omp/agent/mcp.json` |
 | `letta` | Letta Code | Mod in `~/.letta/mods/extra-memory.js`, which also offers the search tools |
 | `grok-build` | Grok Build | Hooks in `~/.grok/hooks/extra-memory.json`, and MCP server in `~/.grok/config.toml` |
+| `nanocoder` | Nanocoder | Hooks in `~/.config/nanocoder/agents.config.json`, and MCP server in `~/.config/nanocoder/.mcp.json`. On macOS in `~/Library/Preferences/nanocoder` |
 | `cursor` | Cursor | Hooks in `~/.cursor/hooks.json`, and MCP server in `~/.cursor/mcp.json` |
 | `vscode` | VS Code | Hooks in `~/.copilot/hooks/extra-memory.json`, which its Copilot agent shares with Copilot CLI, and `code --add-mcp` |
 | `copilot` | GitHub Copilot CLI | Hooks in `~/.copilot/hooks/extra-memory.json`, and MCP server in `~/.copilot/mcp-config.json` |
@@ -33,12 +34,12 @@
 | `opencode` | opencode | Plugin in `~/.config/opencode/plugins/extra-memory.js`, and MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 | `kilo` | Kilo Code | Plugin in `~/.config/kilo/plugins/extra-memory.js`, and MCP server in `~/.config/kilo/kilo.json` or `kilo.jsonc` |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `INTERPRETER_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `CRUSH_GLOBAL_CONFIG`, `FACTORY_HOME_OVERRIDE`, `GOOSE_PATH_ROOT`, `OPENHANDS_PERSISTENCE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR`, `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR`, `GROK_HOME`, `XUM_ROOT`, `MUX_ROOT` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `INTERPRETER_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `CRUSH_GLOBAL_CONFIG`, `FACTORY_HOME_OVERRIDE`, `GOOSE_PATH_ROOT`, `OPENHANDS_PERSISTENCE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR`, `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR`, `GROK_HOME`, `NANOCODER_CONFIG_DIR`, `XUM_ROOT`, `MUX_ROOT` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Grok Build, Kilo Code, Kimi Code, Letta Code, Mistral Vibe, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
+Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Grok Build, Kilo Code, Kimi Code, Letta Code, Mistral Vibe, Nanocoder, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
 Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter was not run itself: Codex CLI ran in its folder.
 
 | Tool | Version | Tested | Not tested |
@@ -64,6 +65,7 @@ Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter 
 | Oh My Pi | 19.9.1 | Install, sessions stored from `omp -p`, also from before the install, recall in the model request, a call of the MCP search tool, subagents, a session continued with `--resume` | Its terminal interface, its desktop and editor versions |
 | Letta Code | 0.34.135 | With agents on this machine: install, conversations stored from `letta -p`, also from before the install, recall in the model request, a call of the search tool, a conversation continued with `--conv` | Agents in Letta Cloud, its terminal interface, its desktop app |
 | Grok Build | 1.0.122 | With a stand-in model: install, sessions stored from `grok -p`, with subagents, recall in the model request, a call of the search tool, a session continued with `-c` | Its terminal interface, a real model, a login |
+| Nanocoder | 1.33.0 | With a stand-in model: install, sessions stored from its terminal interface and from `nanocoder run --save-session`, one that `/compact` shortened, recall in the model request, a call of the search tool, a session continued with `--resume` | macOS, a real model, its editor extensions, forks: read as its source writes them |
 | Xum | 0.32.5 | Its server on Linux: install, chats stored, with tool calls and a subagent, a call of the search tool | Its windows, a real model, chats on other machines, a chat that Xum shortened |
 | Zed | 1.33.0 | Install, MCP server connects, threads with tool calls stored | Its macOS version, subagents, and a model that calls the MCP tools |
 | Claude Desktop | None | The file that `install` writes, against its documentation | The app itself |
@@ -130,6 +132,12 @@ If a tool works or fails for you, please open an issue with its version.
 - **opencode** and **Kilo Code**, which is built on it, download a plugin package when they first find a plugin, so their next
   start can take a minute or two. They also read the recalled text when they make up the title of a session. Sessions from
   before the plugin was installed are stored when you continue them.
+- **Nanocoder**: a session is stored every minute while Nanocoder is open, and when it closes. Its messages have no time, so they get
+  that of the save in which they are first seen. `nanocoder run` keeps a session only with `--save-session`, `--continue` or
+  `--resume`. Nanocoder takes the title of a session from the first line of its first message, so a session that began with
+  recalled text is called `<hook-context>` in its own list: `/rename` gives it a name. A project that has hooks in an
+  `agents.config.json` of its own uses only those. Nanocoder deletes sessions after 30 days and keeps at most 100. What is stored
+  here stays.
 - **Xum**: a chat is stored about a minute after each answer, or the next time you send a message in Xum. Its MCP server runs
   only while a chat is in use. A chat belongs to the project itself, and not to the copy of it that Xum works in. Xum offers the
   tools of MCP servers only after the AI looks for them, and passes on nothing at the start of a chat. To have the AI search

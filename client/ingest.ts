@@ -1,6 +1,6 @@
 /**
  * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions), Open Interpreter (~/.openinterpreter/sessions), Copilot CLI
- * (~/.copilot/session-state), Cline (~/.cline/data/sessions), CodeBuddy Code (~/.codebuddy/projects), droid (~/.factory/sessions), Crush (.crush/crush.db in each project), goose (~/.local/share/goose/sessions), Grok Build (~/.grok/sessions), OpenHands CLI (~/.openhands/conversations), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions), Oh My Pi (~/.omp/agent/sessions) Xum (~/.xum/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * (~/.copilot/session-state), Cline (~/.cline/data/sessions), CodeBuddy Code (~/.codebuddy/projects), droid (~/.factory/sessions), Crush (.crush/crush.db in each project), goose (~/.local/share/goose/sessions), Grok Build (~/.grok/sessions), OpenHands CLI (~/.openhands/conversations), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions), Oh My Pi (~/.omp/agent/sessions), Nanocoder (~/.local/share/nanocoder/sessions), Xum (~/.xum/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
  * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
  *
  * Usage: bun client/ingest.ts --help
@@ -24,6 +24,7 @@ import { isKimiFile, kimiEvents, kimiMeta, kimiSessions } from "./kimi";
 import { isOpenclawFile, openclawFiles, openclawSessions } from "./openclaw";
 import { isLettaFile, lettaEvents, lettaMeta, lettaSessions } from "./letta";
 import { isOpenhandsDir, openhandsNew, openhandsSessions } from "./openhands";
+import { isNanocoderFile, nanocoderEvents, nanocoderFiles } from "./nanocoder";
 import { sendOutbox } from "./outbox";
 import { isPiFile, ompSessions, piEvents, piMeta, piSessions } from "./pi";
 import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
@@ -215,6 +216,15 @@ export async function ingestXum(config: ClientConfig, file: string, state: State
 	return sent;
 }
 
+/** Sends one session of Nanocoder when it was saved again. The API leaves out what it has. */
+export async function ingestNanocoder(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
+	const { mtimeMs } = await stat(file);
+	if (state[file]?.size === mtimeMs) return 0;
+	const sent = await sendEvents(config, nanocoderEvents(await Bun.file(file).text(), mtimeMs), own);
+	state[file] = { offset: 0, size: mtimeMs };
+	return sent;
+}
+
 /** Sends what is new in the database of one project of Crush. */
 export async function ingestCrush(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
 	const before = state[file]?.offset ?? 0, { events, newest } = crushMessages(file, before - OVERLAP_MS);
@@ -287,7 +297,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, droid, Crush, goose, Grok Build, OpenHands CLI, Qwen Code, Kimi Code, Letta Code, Pi, Oh My Pi, Open Interpreter, Mistral Vibe, OpenClaw, Xum and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, droid, Crush, goose, Grok Build, OpenHands CLI, Qwen Code, Kimi Code, Letta Code, Pi, Oh My Pi, Open Interpreter, Mistral Vibe, Nanocoder, OpenClaw, Xum and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -314,7 +324,7 @@ export function parseIngestArgs(argv: string[]): IngestArgs {
 		help: { type: "boolean", short: "h", default: false } } });
 	const days = values["since-days"] === undefined ? null : Number(values["since-days"]);
 	if (days !== null && !(days > 0)) throw new Error("--since-days needs a number of days above 0");
-	const wrong = files.find((f) => !f.endsWith(".jsonl") && !isVibeSession(f) && !isOpenclawFile(f) && !isClineFile(f) && !isCrushFile(f) && !isGooseFile(f) && !isOpenhandsDir(f));
+	const wrong = files.find((f) => !f.endsWith(".jsonl") && !isVibeSession(f) && !isNanocoderFile(f) && !isOpenclawFile(f) && !isClineFile(f) && !isCrushFile(f) && !isGooseFile(f) && !isOpenhandsDir(f));
 	if (wrong !== undefined) throw new Error(`not a transcript (.jsonl): ${wrong}`);
 	if (!values.help && files.length === 0 && !values.all && !values.recent && !values.outbox && days === null) throw new Error("nothing to ingest: give files, --since-days, --recent, --outbox or --all");
 	return { files, own: values.own, all: values.all, recent: values.recent, days, account: values.account ?? null, outbox: values.outbox, help: values.help };
@@ -337,6 +347,7 @@ async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): A
 	if (sinceMs === null) return;
 	for (const path of crushFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for (const path of gooseFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
+	for (const path of nanocoderFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for (const path of xumFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for (const path of openclawFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for await (const path of clineFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
@@ -374,7 +385,7 @@ if (import.meta.main) {
 	for await (const { path, own } of targetsOf(args, sinceMs)) {
 		try {
 			if (own && isPiFile(path) && (await piMeta(path))?.client !== "pi") await Bun.sleep(SAVES_MS); // also when the file is not there yet
-			total += isXumFile(path) ? await ingestXum(config, path, state, own) : isVibeSession(path) ? await ingestVibe(config, path, state, own) : isClineFile(path) ? await ingestCline(config, path, state, own) : isCrushFile(path) ? await ingestCrush(config, path, state, own) : isGooseFile(path) ? await ingestGoose(config, path, state, own) : isOpenhandsDir(path) ? await ingestOpenhands(config, path, state, own) : isOpenclawFile(path) ? await ingestOpenclaw(config, path, state, own) : await ingestFile(config, path, state, own, own ? account : null);
+			total += isNanocoderFile(path) ? await ingestNanocoder(config, path, state, own) : isXumFile(path) ? await ingestXum(config, path, state, own) : isVibeSession(path) ? await ingestVibe(config, path, state, own) : isClineFile(path) ? await ingestCline(config, path, state, own) : isCrushFile(path) ? await ingestCrush(config, path, state, own) : isGooseFile(path) ? await ingestGoose(config, path, state, own) : isOpenhandsDir(path) ? await ingestOpenhands(config, path, state, own) : isOpenclawFile(path) ? await ingestOpenclaw(config, path, state, own) : await ingestFile(config, path, state, own, own ? account : null);
 			count++;
 			if (count % 200 === 0) { await saveState(state); console.log(`${count} files, ${total} events`); }
 		} catch (error) {

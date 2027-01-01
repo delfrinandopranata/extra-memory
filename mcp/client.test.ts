@@ -7,7 +7,7 @@ import { toolOf } from "./client";
 test("a tool is known by the name that it gives an MCP server", () => {
 	for (const [says, name] of [["claude-code", "claude-code"], ["codex-mcp-client", "codex"], ["github-copilot-developer", "copilot"], ["crush", "crush"],
 		["factory-cli", "droid"], ["gemini-cli-mcp-client", "gemini"], ["kimi-code", "kimi"], ["qwen-cli-mcp-client-extra-memory", "qwen"],
-		["mistral-vibe", "vibe"], ["mistralai-vibe-local-harness", "vibe"], ["xum", "xum"], ["Zed", "zed"]]) expect(toolOf(says!)).toEqual({ name: name!, stored: true });
+		["mistral-vibe", "vibe"], ["mistralai-vibe-local-harness", "vibe"], ["nanocoder-mcp-client", "nanocoder"], ["xum", "xum"], ["Zed", "zed"]]) expect(toolOf(says!)).toEqual({ name: name!, stored: true });
 	expect(toolOf("pipeline-tool")).toEqual({ name: "pipeline-tool", stored: false });
 	expect(toolOf("claude-ai")).toEqual({ name: "claude-ai", stored: false });
 });

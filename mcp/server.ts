@@ -7,6 +7,7 @@ import { api, currentAccount, dayStart, loadConfig, MACHINE, projectAt, projectO
 import { clip, MAX_PROMPT, type XmEvent } from "../client/events";
 import { handoverOf } from "../client/handover";
 import { RECENT_OK } from "../client/ingest";
+import { nanocoderChanged } from "../client/nanocoder";
 import { xumChanged, xumProject } from "../client/xum";
 import { QUIET_MS, zedChanged } from "../client/zed";
 import { version } from "../package.json";
@@ -279,13 +280,13 @@ const MODERN = "2026-07-28";
 const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const META = "io.modelcontextprotocol/";
 
-/** The tools that have no hooks: when they last changed a session, and for how long a session is then still unfinished. */
-const WATCHED: Record<string, [changed: () => number | null, quietMs: number]> = { xum: [xumChanged, 0], zed: [zedChanged, QUIET_MS] };
+/** The tools that have no hooks, or none that runs after a session is saved: when they last changed a session, and for how long a session is then still unfinished. */
+const WATCHED: Record<string, [changed: () => number | null, quietMs: number]> = { nanocoder: [nanocoderChanged, 0], xum: [xumChanged, 0], zed: [zedChanged, QUIET_MS] };
 let isWatched = false;
 function setClient(info: unknown): void {
 	const name = (info as { name?: unknown } | null | undefined)?.name;
 	clientName = typeof name === "string" ? name.slice(0, 100) || null : null;
-	const watched = WATCHED[clientName?.toLowerCase() ?? ""];
+	const watched = WATCHED[toolOf(clientName ?? "").name];
 	if (!import.meta.main || isWatched || !watched) return;
 	isWatched = true;
 	watch(...watched);

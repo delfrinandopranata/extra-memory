@@ -15,6 +15,7 @@ import { kimiDir } from "../client/kimi";
 import { openclawDir, openclawLinked, openclawPluginDir } from "../client/openclaw";
 import { interpreterDir } from "../client/codex";
 import { lettaDir, lettaMod } from "../client/letta";
+import { nanocoderDir, nanocoderSettings } from "../client/nanocoder";
 import { openhandsDir, openhandsHooks } from "../client/openhands";
 import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
@@ -52,7 +53,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "grok-build" | "interpreter" | "kimi" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "grok-build" | "interpreter" | "kimi" | "nanocoder" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** The setting that holds "hooks", where it is not at the top of the file. */ within?: string; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
 
 type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
@@ -335,8 +336,15 @@ const claudeDesktopDir = () => (process.platform === "darwin" ? inHome("Library"
 const has = (program: string) => Bun.which(program) !== null;
 const STDIO = { command: BUN, args: [SERVER] };
 
-const installHooks = (set: HookSet & { file: () => string }, dryRun: boolean) =>
-	editJson(set.file(), dryRun, (s) => withHooks(s, set, BUN, REPO).settings);
+const installHooks = (set: HookSet & { file: () => string }, dryRun: boolean) => editJson(set.file(), dryRun, (s) => {
+	if (!set.within) return withHooks(s, set, BUN, REPO).settings;
+	return { ...s, [set.within]: withHooks(hooksWithin(s, set.within), set, BUN, REPO).settings };
+});
+function hooksWithin(settings: Settings, name: string): Settings {
+	const inner = settings[name] ?? {}, hooks = isObject(inner) ? inner.hooks ?? {} : null;
+	if (!isObject(hooks) || !Object.values(hooks).every((v) => Array.isArray(v) && v.every(isObject))) throw new Error(`"${name}" does not have the expected form. Nothing in it was changed`);
+	return inner as Settings;
+}
 
 const claudeHooks = { hooks: CLAUDE_HOOKS, timeout: 5, file: () => join(claudeDir(), "settings.json") };
 const codexHooks = { hooks: CLAUDE_HOOKS, client: "codex" as const, timeout: 5, file: () => join(codexDir(), "hooks.json") };
@@ -354,6 +362,8 @@ const GROK_HOOKS: Hooks = { SessionStart: "session-start", UserPromptSubmit: "pr
 const grokHookSet = { hooks: GROK_HOOKS, client: "grok-build" as const, timeout: 5, file: grokHooks };
 /** What a SessionStart hook says does not reach the model, so the first prompt brings that too. A SessionEnd hook makes the CLI print an error when it closes. */
 const openhandsHookSet = { hooks: { UserPromptSubmit: "prompt", Stop: "stop" } as Hooks, client: "openhands" as const, timeout: 5, bare: true, file: openhandsHooks };
+/** Nanocoder saves a session up to 30 seconds after a turn, so the MCP server stores it meanwhile, and the last hook stores the end. What it shortens is stored before. */
+const nanocoderHooks = { hooks: { "session-start": "session-start", "user-prompt-submit": "prompt", "pre-compact": "stop", "session-end": "stop" } as Hooks, client: "nanocoder" as const, timeout: 5000, flat: true, within: "nanocoder", file: nanocoderSettings };
 const droidHooks = { hooks: CLAUDE_HOOKS, client: "droid" as const, timeout: 5, file: () => join(droidDir(), "settings.json") };
 const qwenHooks = { hooks: CLAUDE_HOOKS, client: "qwen" as const, timeout: 5000, file: () => join(qwenDir(), "settings.json") };
 /** Not ~/.kimi, which belongs to the older kimi-cli. */
@@ -434,6 +444,12 @@ export const CLIENTS: Record<string, Client> = {
 		hooks: kimiHooks,
 		install: async (dryRun) => [...await installTomlHooks(kimiHooks, dryRun),
 			...await editJson(join(kimiDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
+	},
+	nanocoder: {
+		label: "Nanocoder",
+		found: () => has("nanocoder") || existsSync(nanocoderDir()),
+		hooks: nanocoderHooks,
+		install: async (dryRun) => [...await installHooks(nanocoderHooks, dryRun), ...await editJson(join(nanocoderDir(), ".mcp.json"), dryRun, (s) => withServer(s, "mcpServers", { transport: "stdio", ...STDIO }))],
 	},
 	vibe: {
 		label: "Mistral Vibe",
@@ -580,7 +596,7 @@ async function commandsOf(hooks: HookSet & { file: () => string }): Promise<(eve
 		const all = tomlHooks(await readText(file) ?? "", file);
 		return (event) => all.filter((h) => eventOf(h) === event).map((h) => h.command);
 	}
-	const { settings } = await readJson(file);
+	const { settings: whole } = await readJson(file), settings = hooks.within ? hooksWithin(whole, hooks.within) : whole;
 	const all = isBare(settings, hooks) ? settings as Settings["hooks"] : settings.hooks;
 	return (event) => { const groups = all?.[event] ?? (hooks.bare ? all?.[snake(event)] : undefined); return (Array.isArray(groups) ? groups : []).flatMap(hooksOf).map((h) => h.command); };
 }

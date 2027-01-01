@@ -23,6 +23,8 @@ test("the input of every AI tool gives the same change", () => {
 		["str_replace_editor", { command: "str_replace", path: "a.ts", old_str: "old", new_str: "new" }], ["edit", { path: "a.ts", edits: [{ oldText: "old", newText: "new" }] }],
 		["apply_patch", "*** Begin Patch\n*** Update File: a.ts\n-old\n+new\n*** End Patch"], ["apply_patch", { input: "*** Begin Patch\n*** Update File: a.ts\n-old\n+new\n*** End Patch" }],
 		["edit", { input: "@@:open a.ts\n@@:find\nold\n@@:rep\nnew" }], ["edit_file", { path: "a.ts", diff: "-old\n+new" }]] as [string, unknown][]) expect(of(tool, input)).toEqual(change);
+	for (const [tool, input] of [["string_replace", { path: "a.ts", old_str: "old", new_str: "new" }], ["diff_edit", { path: "a.ts", diff: "-old\n+new" }]] as [string, unknown][]) expect(of(tool, input)).toEqual(change); // Nanocoder
+	expect(of("edit_notebook", { path: "a.ipynb", operation: "insert", source: "x" })).toEqual([{ path: "a.ipynb", lines: ["+x"] }]);
 	expect(of("Write", { file_path: "a.ts", content: "x\ny" })).toEqual([{ path: "a.ts", lines: ["+x", "+y"] }]);
 	expect(of("MultiEdit", { file_path: "a.ts", edits: [{ old_string: "1", new_string: "2" }, { old_string: "3", new_string: "4" }] })).toEqual([{ path: "a.ts", lines: ["-1", "+2", "@@", "-3", "+4"] }]);
 	expect(of("apply_patch", "*** Begin Patch\n*** Delete File: a.ts\n*** Update File: b.ts\n*** Move to: c.ts\n@@ f\n x\n*** End Patch")).toEqual([{ path: "a.ts", lines: ["(the file was deleted)"] }, { path: "b.ts", lines: ["(moved to c.ts)", "@@ f", " x"] }]);

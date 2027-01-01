@@ -31,6 +31,8 @@ Use this when a session holds something that should not be kept, such as a paste
    one database too: delete the session with `goose session remove --session-id <session-id>`, without the last 9 characters
    of the id, such as `20261231_1`. The OpenHands CLI keeps each session in a folder of `~/.openhands/conversations`, named by
    the id without its dashes: delete that folder.
+   Nanocoder keeps each session in `~/.local/share/nanocoder/sessions/<session-id>.json`, on macOS in
+   `~/Library/Application Support/nanocoder/sessions`: delete it with `/resume delete <session-id>`.
    Xum keeps each chat in a folder of `~/.xum/sessions`: delete the chat in Xum.
    Grok Build keeps each session in a folder of `~/.grok/sessions/<project folder>`, named by the id: delete that folder.
    Letta Code names its folders by a code: `grep -l '"id":"local-conv-3"' ~/.letta/lc-local-backend/conversations/*/messages.jsonl` finds

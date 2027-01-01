@@ -92,7 +92,7 @@ export function changesOf(tool: string, text: string): Change[] {
 	if (tool.toLowerCase() === "delete_file") return [{ path, lines: ["(the file was deleted)"] }];
 	const lines = [given, ...(Array.isArray(given.edits) ? given.edits as Input[] : [])].flatMap((edit, n) => {
 		if (typeof edit !== "object" || edit === null) return [];
-		const before = textOf(edit, "old_string", "oldString", "old_str", "oldText", "old_text"), after = textOf(edit, "new_string", "newString", "new_str", "newText", "new_text", "content", "contents", "file_text", "code_edit", "new_source", "insert_text");
+		const before = textOf(edit, "old_string", "oldString", "old_str", "oldText", "old_text"), after = textOf(edit, "new_string", "newString", "new_str", "newText", "new_text", "content", "contents", "file_text", "code_edit", "new_source", "insert_text", "source");
 		return before === undefined && after === undefined ? [] : [...(n > 1 ? ["@@"] : []), ...diffLines(before ?? "", after ?? "")];
 	});
 	return [{ path, lines: lines.length > 0 || patch === undefined ? lines : split(patch) }];

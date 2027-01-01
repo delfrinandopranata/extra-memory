@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.95.0
+
+### Added
+
+- [Nanocoder](docs/reference/supported-tools.md) is supported: `extra-memory install nanocoder` adds hooks and the MCP server.
+  Its sessions are stored with their tool calls, past work is recalled, and `resume` opens a session again.
+- `files`, `file` and `changes` know the files that Nanocoder changed, and `commands` the commands it ran.
+
 ## 2.94.0
 
 ### Added

@@ -55,6 +55,9 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		delete env.PI_CONFIG_DIR;
 		delete env.LETTA_CONFIG_DIR;
 		delete env.GROK_HOME;
+		delete env.NANOCODER_CONFIG_DIR;
+		delete env.NANOCODER_DATA_DIR;
+		delete env.XDG_DATA_HOME;
 		delete env.XUM_ROOT;
 		delete env.MUX_ROOT;
 		delete env.LETTA_LOCAL_BACKEND_DIR;
