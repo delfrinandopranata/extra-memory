@@ -1,17 +1,43 @@
-/** `extra-memory completion`: a script that lets a shell complete commands, flags and AI tool names with Tab. */
+/** `extra-memory completion`: a script that lets a shell complete commands, flags and names with Tab. For names it asks `extra-memory completion <kind>`. */
+import { api, loadConfig } from "../client/common";
 import { UsageError } from "./usage";
 
-export interface Completable { name: string; summary: string; flags: { name: string; short?: string; help: string }[]; words: string[] }
+export interface Completable { name: string; summary: string; flags: { name: string; short?: string; help: string; value?: boolean }[]; words: string[] }
 
 /** Single-quoted for a shell. Fish also reads a backslash in it. */
 const quoted = (s: string, fish = false) => `'${(fish ? s.replace(/\\/g, "\\\\") : s).replace(/'/g, fish ? "\\'" : "'\\''")}'`;
 /** Fits on one line of the list that the shell shows. */
 const firstPart = (s: string) => s.split(/[.;(]/)[0].trim();
 
+/** The flags whose values are names that the memory knows. */
+const NAMED: Record<string, string[]> = { project: ["--project", "-p"], tag: ["--tag"], machine: ["--machine"], client: ["--client"] };
+const TIMEOUT_MS = 3000;
+
+/** The names of one kind, each on its own line. Nothing when the memory does not answer: a shell that completes is no place for an error. */
+export async function names(kind: string, clients: string[]): Promise<string[]> {
+	const of = async (path: string, list: string, key: string) => ((await api<Record<string, Record<string, string>[]>>(await loadConfig(), path, { timeoutMs: TIMEOUT_MS }))[list] ?? []).map((row) => row[key]!);
+	try {
+		const found = kind === "project" ? await of("/x/projects", "projects", "project") : kind === "tag" ? await of("/x/tags", "tags", "tag") : kind === "machine" ? await of("/x/machines", "machines", "machine") : [...clients, "note"];
+		return found.filter((name) => !/\p{C}/u.test(name)); // a control character could do harm in a terminal
+	} catch { return []; }
+}
+export const isKind = (kind: string) => Object.hasOwn(NAMED, kind);
+
 function bash(commands: Completable[]): string {
 	return `_extra_memory() {
 	local cur="\${COMP_WORDS[COMP_CWORD]}" words=""
 	COMPREPLY=()
+	case "\${COMP_WORDS[COMP_CWORD-1]}" in
+${Object.entries(NAMED).map(([kind, flags]) => `		${flags.join("|")}) words=${kind} ;;`).join("\n")}
+	esac
+	if [ -n "$words" ] && [ "$COMP_CWORD" -gt 2 ]; then
+		local name
+		while IFS= read -r name; do
+			case "$name" in "$cur"*) COMPREPLY+=("$(printf %q "$name")") ;; esac
+		done < <(extra-memory completion "$words" 2>/dev/null)
+		return
+	fi
+	words=""
 	if [ "$COMP_CWORD" -eq 1 ]; then
 		words=${quoted([...commands.map((c) => c.name), "help", "--help", "--version"].join(" "))}
 	else
@@ -39,6 +65,14 @@ _extra_memory() {
 		_describe command items
 		return
 	fi
+	local kind=""
+	case "$words[CURRENT-1]" in
+${Object.entries(NAMED).map(([kind, flags]) => `		${flags.join("|")}) kind=${kind} ;;`).join("\n")}
+	esac
+	if [[ -n "$kind" ]] && (( CURRENT > 3 )); then
+		compadd -- \${(f)"$(extra-memory completion $kind 2>/dev/null)"}
+		return
+	fi
 	case "$words[2]" in
 		help) items=(${commands.map((c) => pair(c.name, c.summary)).join(" ")}) ;;
 ${commands.map((c) => `		${c.name})
@@ -56,12 +90,12 @@ function fish(commands: Completable[]): string {
 		line(`-n '__fish_seen_subcommand_from help' -f -a ${quoted(commands.map((c) => c.name).join(" "), true)}`),
 		...commands.flatMap((c) => [
 			...(c.words.length > 0 ? [line(`-n '__fish_seen_subcommand_from ${c.name}' -f -a ${quoted(c.words.join(" "), true)}`)] : []),
-			...c.flags.map((f) => line(`-n '__fish_seen_subcommand_from ${c.name}' -l ${f.name}${f.short ? ` -s ${f.short}` : ""} -d ${quoted(firstPart(f.help), true)}`))])].join("\n");
+			...c.flags.map((f) => line(`-n '__fish_seen_subcommand_from ${c.name}' -l ${f.name}${f.short ? ` -s ${f.short}` : ""}${Object.hasOwn(NAMED, f.name) ? ` -x -a '(extra-memory completion ${f.name} 2>/dev/null)'` : f.value ? " -r" : ""} -d ${quoted(firstPart(f.help), true)}`))])].join("\n");
 }
 
 const SHELLS: Record<string, (commands: Completable[]) => string> = { bash, zsh, fish };
 
 export function completion(shell: string, commands: Completable[]): string {
-	if (!Object.hasOwn(SHELLS, shell)) throw new UsageError(`completion knows ${Object.keys(SHELLS).join(", ")}, not "${shell}"`);
+	if (!Object.hasOwn(SHELLS, shell)) throw new UsageError(`completion knows ${[...Object.keys(SHELLS), ...Object.keys(NAMED)].join(", ")}, not "${shell}"`);
 	return SHELLS[shell](commands);
 }
