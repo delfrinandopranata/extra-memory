@@ -54,7 +54,7 @@ test("only the browser that opened the address gets in, and only once", async ()
 	expect((await read("/")).status).toBe(200);
 });
 test("stored text never becomes markup, and no page holds a script or the token", async () => {
-	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
+	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
 		const page = await read(path), text = await page.text();
 		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
 		expect(text).not.toContain("<script");
@@ -149,4 +149,26 @@ test("a file leads to its text, put together from the changes", async () => {
 	const none = await read("/text?path=src/b.ts");
 	expect(none.status).toBe(404);
 	expect(await none.text()).toContain("cannot be put together");
+});
+test("a line of a file leads to the session that wrote it", async () => {
+	const write = JSON.stringify({ file_path: "/w/shop/src/a.ts", content: `one\n${EVIL}\n` }), at = (n: number) => `2026-01-01T10:0${n}:00Z`;
+	const events = [{ ...event, uuid: "p", ts: at(1), text: `please ${EVIL}` }, { ...event, uuid: "w", ts: at(2), kind: "tool", tool: "Write", text: write }, { ...event, uuid: "r", ts: at(3), kind: "reply", text: "x".repeat(4000) }].map((e) => ({ ...e, length: e.text.length }));
+	const own = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
+		const { pathname, searchParams } = new URL(req.url);
+		if (pathname === "/x/search") { asked.push({ path: pathname, body: await req.json() }); return Response.json({ results: (asked.at(-1)!.body.query === EVIL.trim()) ? [{ uuid: "w" }] : [] }); }
+		const found = events.filter((e) => (searchParams.has("around") ? e.uuid === searchParams.get("around") : e.kind === searchParams.get("kind")));
+		return Response.json({ session: { ...session, cwd: "/w/shop" }, events: found, total: found.length, next_offset: null });
+	} });
+	const other = startBrowse({ url: `http://127.0.0.1:${own.port}`, token: "t" });
+	try {
+		const first = await fetch(other.url, { redirect: "manual" }), headers = { cookie: first.headers.get("set-cookie")!.split(";")[0]! };
+		const open = async (line: string) => fetch(`${new URL(other.url).origin}/why?${new URLSearchParams({ path: "src/a.ts", project: "shop", line })}`, { headers });
+		const text = await (await open(`  ${EVIL}`)).text();
+		expect(asked.at(-1)?.body).toMatchObject({ exact: true, kind: "tool", project: "shop" });
+		expect(text).toMatch(/href="\/session\?around=w#hit">Written on [^]*shop, on mac \(codex\)[^]*around=p#hit">Asked<[^]*please &#60;script[^]*around=r#hit">Answered<[^]*x…<\/pre>/);
+		expect(text).not.toContain("<script");
+		expect(await (await open("no such line")).text()).toContain("No stored change added this line");
+		expect((await open("}")).status).toBe(400);
+	} finally { await other.stop(); await own.stop(true); }
+	expect(await (await read("/file?path=src/a.ts&project=shop")).text()).toMatch(/<form action="\/why"><input type="hidden" name="path" value="src\/a\.ts"><input type="hidden" name="project" value="shop">/);
 });

@@ -12,6 +12,7 @@ import { plain, warn } from "./print";
 import type { Entry } from "./recap";
 import { recover } from "./recover";
 import { InputError } from "./usage";
+import { why } from "./why";
 
 interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
 interface Event { uuid: string; ts: string; kind: string; tool: string | null; text: string; length?: number }
@@ -141,11 +142,14 @@ async function files(get: Get, q: URLSearchParams): Promise<Response> {
 		data.truncated && html`<p>Only the newest 5,000 changes were counted.</p>`]);
 }
 
+/** Finds the session that wrote a line. */
+const lineForm = (path: string, project: string | undefined, line = "") => html`<form action="/why"><input type="hidden" name="path" value="${path}">${project && html`<input type="hidden" name="project" value="${project}">`}<div class="words"><label for="line">Who wrote this line? Paste all of it</label><input id="line" name="line" required value="${line}"></div><button type="submit">Find</button></form>`;
+
 /** The sessions that changed or named one file. */
 async function file(get: Get, q: URLSearchParams): Promise<Response> {
 	const path = q.get("path") ?? "", project = q.get("project") || undefined;
 	const data = await get<{ truncated: boolean; sessions: Found[] }>(link("/x/file", { path, project, limit: 100 }));
-	return page(label(path, "File"), [html`<p class="soft">${project ? `Project ${project}` : "Every project"}</p>${data.sessions.some((s) => s.changes > 0) && html`<p><a href="${link("/text", { path, project })}">The text of the file, as the AI tools left it</a></p>`}<h2>${data.sessions.length === 0 ? "No session changed or named it" : data.sessions.length === 100 ? "The latest 100 sessions" : count(data.sessions.length, "session")}</h2>
+	return page(label(path, "File"), [html`<p class="soft">${project ? `Project ${project}` : "Every project"}</p>${data.sessions.some((s) => s.changes > 0) && html`<p><a href="${link("/text", { path, project })}">The text of the file, as the AI tools left it</a></p>${lineForm(path, project)}`}<h2>${data.sessions.length === 0 ? "No session changed or named it" : data.sessions.length === 100 ? "The latest 100 sessions" : count(data.sessions.length, "session")}</h2>
 <ul>${data.sessions.map((s) => html`<li><p dir="auto"><a href="${link("/session", { around: s.event })}#hit">${label(s.first_prompt, s.session_id)}</a></p><p class="soft">${s.changes > 0 ? `Changed it ${count(s.changes, "time")}` : `Named it in ${count(s.calls, "call")}`}, ${when(s.last_ts)}, ${place(s)}</p>${s.changes > 0 && html`<p><a href="${link("/changes", { id: s.session_id, path })}">What changed on ${when(s.last_ts)}</a></p>`}</li>`)}</ul>`,
 		data.truncated && html`<p>Only the newest 2,000 calls that name this file were counted.</p>`]);
 }
@@ -160,6 +164,17 @@ async function text(config: ClientConfig, q: URLSearchParams): Promise<Response>
 		if (error instanceof InputError) return page(`No text of ${label(path, "a file")}`, [back, html`<p>${error.message.split("\n")[0]}</p>`], 404);
 		throw error;
 	}
+}
+
+/** The session that wrote a line of a file, with what was asked there and what the AI answered. */
+async function writer(config: ClientConfig, q: URLSearchParams): Promise<Response> {
+	const path = q.get("path") ?? "", project = q.get("project") || undefined, line = (q.get("line") ?? "").trim();
+	const top = [html`<p><a href="${link("/file", { path, project })}">Back to its history</a></p>`, lineForm(path, project, line)], name = `A line of ${label(path, "a file")}`;
+	if (!/[\p{L}\p{N}]/u.test(line)) return page(name, [top, html`<p>Give a line with words in it.</p>`], 400);
+	const { data: { change, prompt, reply } } = await why(config, path, line, { project }, path);
+	if (!change) return page(name, [top, html`<h2>No stored change added this line</h2><p>It may be older than the memory, written by hand, or lie beyond the part of a long change that is stored.</p>`]);
+	const said = (heading: string, e: { event: string; text: string } | null) => e && html`<h2><a href="${link("/session", { around: e.event })}#hit">${heading}</a></h2><pre class="said" dir="auto">\n${e.text.length > 3000 ? `${e.text.slice(0, 3000)}…` : e.text}</pre>`;
+	return page(name, [top, html`<p><a href="${link("/session", { around: change.event })}#hit">Written on ${when(change.ts)}</a></p><p class="soft">${place(change)}</p>`, said("Asked", prompt), said("Answered", reply)]);
 }
 
 const CHANGES = 100;
@@ -217,6 +232,7 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 			if (url.pathname === "/lists") return await lists(get);
 			if (url.pathname === "/files") return await files(get, url.searchParams);
 			if (url.pathname === "/file") return await file(get, url.searchParams);
+			if (url.pathname === "/why") return await writer(config, url.searchParams);
 			if (url.pathname === "/text") return await text(config, url.searchParams);
 			return page("Not found", "There is no such page.", 404);
 		} catch (error) {

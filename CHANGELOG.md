@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.137.0
+
+### Added
+
+- `extra-memory browse` finds the session that wrote a line of a file, with what was asked there and what the AI answered. Paste the line in the
+  history of the file.
+
 ## 2.136.0
 
 ### Added
