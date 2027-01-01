@@ -42,6 +42,17 @@ describe.each(databases)("token counts on %s", (_name, open) => {
 		expect((await counted("&tag=acme")).totals).toMatchObject({ sessions: 1, output: 10 });
 		expect(await counted("&since=2027-01-01&machine=none")).toMatchObject({ totals: { sessions: 0, input: 0 }, days: [], models: [], sessions: [] });
 	});
+	test("weeks begin on Monday, and a session counts once in each", async () => {
+		const day = (n: number, ts: string) => count(n, "a", { ts: `${ts}T10:00:00Z`, output: 1 });
+		await call("/x/tokens", { counts: [day(20, "2025-12-28"), day(21, "2025-12-29"), day(22, "2026-01-01"), day(23, "2026-01-05")] });
+		const periods = async (per: string) => (await call(`/x/tokens?project=${project}&since=2025-12-01&until=2026-02-01&per=${per}`)).body.periods.map((p: any) => [p.start, p.sessions, p.output]);
+		expect(await periods("week")).toEqual([["2026-01-05", 1, 1], ["2025-12-29", 1, 2], ["2025-12-22", 1, 1]]);
+		expect(await periods("month")).toEqual([["2026-01", 1, 2], ["2025-12", 1, 2]]);
+		expect((await counted("&until=2026-04-02&per=week")).periods).toEqual([]);
+		expect("periods" in await counted()).toBe(false);
+		expect((await call("/x/tokens?per=year")).status).toBe(400);
+		await sql`DELETE FROM xm.tokens WHERE ts < '2026-04-01' AND uuid LIKE ${`${run}-t2%`}`;
+	});
 	test("counts that are not valid are refused", async () => {
 		for (const counts of [undefined, {}, [null], [count(9, "a", { output: -1 })], [count(9, "a", { input: 1.5 })], [count(9, "a", { ts: "soon" })], [count(9, "a", { uuid: "" })], [count(9, "a", { model: "a\u0000" })]]) {
 			expect((await call("/x/tokens", { counts })).status).toBe(400);

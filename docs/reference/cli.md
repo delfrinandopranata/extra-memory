@@ -607,7 +607,10 @@ in your own file, each for a million tokens:
 The numbers above are examples, so put in those of your provider. A name stands for every model that starts with it, and the longest one that
 fits counts. A model is named apart, without a cost, when a price that it needs is missing.
 
-`extra-memory tokens --csv` prints the days with exact numbers, for a spreadsheet.
+`extra-memory tokens --during 2026 --per month` shows all months of the year in place of the days, and `--per week` the weeks, each from its Monday
+on. `extra-memory tokens --during last-month --compare` also shows how the month differs from the one before, and with `--prices` what both cost.
+
+`extra-memory tokens --csv` prints the days with exact numbers, for a spreadsheet. With `--per` it prints the weeks or months.
 
 Sessions from before version 2.189.0 are counted when their files are read again: run `bun client/ingest.ts --all` once on each machine. Those of
 Deep Agents Code, Hermes Agent and Mastra Code are read again by themselves the next time you use the tool. Those of Gemini CLI, Kilo Code and opencode are
@@ -621,6 +624,8 @@ counted from version 2.171.0 on. Files that the AI tool has deleted since then c
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
 | `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
+| `--per <period>` | Show weeks or months in place of days: `week` or `month` |
+| `--compare` | Also show how much more or less it is than in the time just before, as long as this one. Not with `--csv` |
 | `--csv` | Print the days as comma-separated values |
 | `--prices <file>` | Also show the cost of each model, at the prices in this JSON file. Not with `--csv` |
 

@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.193.0
+
+### Added
+
+- [`extra-memory tokens --per week` or `--per month`](docs/reference/cli.md#tokens) shows weeks or months in place of days, all of them. The MCP tool `tokens` and `GET /x/tokens` take `per` too.
+- `extra-memory tokens --compare` also shows how the tokens, and with `--prices` their cost, differ from the time just before.
+
 ## 2.192.0
 
 ### Added

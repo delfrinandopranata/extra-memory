@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { costs, readPrices, short, tokenLine, tokens } from "./tokens";
+import { comparedTokens, costs, readPrices, short, tokenLine, tokens } from "./tokens";
 
 test("shows the tokens per model, day and project", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "xm-tokens-")), sql = await openBuiltIn(join(dir, "db"));
@@ -32,6 +32,13 @@ test("shows the tokens per model, day and project", async () => {
 		expect(priced.data).toMatchObject({ cost: { models: [{ model: "gpt-x" }], without_price: [] } });
 		expect(tokens(config, filter, true, prices)).rejects.toThrow("--csv");
 		expect((await tokens(config, filter, true)).text).toBe("day,input,output,cache_read,cache_write\n2026-05-01,1234,56,7890000,0\n2026-04-01,1,560,0,0");
+		expect((await tokens(config, filter, true, undefined, "month")).text).toBe("month,input,output,cache_read,cache_write\n2026-05,1234,56,7890000,0\n2026-04,1,560,0,0");
+		const weeks = (await tokens(config, filter, false, undefined, "week")).text;
+		expect(weeks).toMatch(/week from\n.* 2026-04-27\n.* 2026-03-30\n/);
+		expect(weeks).not.toContain("  day\n");
+		const compared = await comparedTokens(config, { since: "2026-05-01", until: "2026-06-01" }, prices);
+		expect(compared.text).toEndWith("\n\nCompared with 2026-04-01 00:00 to 2026-05-01 00:00 UTC\n   new input  1234 times as much, 1.2k instead of 1\n      output  90% less, 56 instead of 560\n  from cache  7.9M instead of 0\n    to cache  the same, 0\n        cost  705 times as much, 3.95 instead of 0.01");
+		expect(compared.data.compared).toMatchObject({ since: "2026-04-01T00:00:00.000Z", totals: { output: 560 } });
 	} finally { await server.stop(true); await sql.close(); await rm(dir, { recursive: true }); }
 }, 30_000);
 test("an older memory says so", async () => {
