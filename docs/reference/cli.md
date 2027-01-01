@@ -570,8 +570,14 @@ partly in this one: these stay.
 | `-a`, `--all` | Include finished lists and items |
 | `--due <day>` | With `add` or `start`: the day by which the item is due, as `today`, `tomorrow`, `3d`, `2w` or `2027-01-31`. `none` takes it off |
 | `--due <day>` | Without an action: only open items that are due by that day, or overdue |
+| `--markdown` | Without an action: print the items with check boxes, as Markdown |
+| `--dry-run` | With `import`: say what would change, and change nothing |
 
 Items that are due first come first, here and in what a new AI session sees.
+
+`extra-memory lists import <list> <file>` brings a list up to date with the check boxes of a Markdown file, such as a `TODO.md`, or of standard
+input with `-`. `[ ]` is to do, `[/]` in progress, `[x]` done and `[-]` dropped, and ` (due 2027-01-31)` at the end is the day. Items that the file does
+not have stay as they are. Finished ones that the list does not have are passed over. `lists --markdown` writes the same form.
 
 ## start
 

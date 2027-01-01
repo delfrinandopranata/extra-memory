@@ -64,7 +64,7 @@ test("import puts each file in a note of its own, and its current text in the on
 		sent.length = 0;
 		const again = await importFrom(config, folder);
 		expect(again.data).toMatchObject({ added: { events: 0 }, updated: 2, deleted: 1 });
-		expect(again.text).toContain("1 were deleted from the memory before, and stay deleted.");
+		expect(again.text).toContain("2 were there already, with the current text now. 1 was deleted from the memory before, and not added again.");
 		const changed = sent.filter(([path, body]) => path === "/x/note" && stored.has(body.id)).map(([, body]) => body);
 		expect(changed).toMatchObject([{ id: [...stored][0] }, { id: [...stored][1], text: "shop/docs/b.md\n\nAny time" }, { text: "shop/docs/long.md\n\nshort now" }, { id: [...stored][3], text: "shop/docs/long.md, part 2\n\n(The file has no such part any more.)" }]);
 		put("new.md", "One file");

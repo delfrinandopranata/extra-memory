@@ -12,6 +12,7 @@ const TIMEOUT_MS = 30_000;
 const NAMED = 5;
 const MAX_FILE = 1_000_000;
 const GONE = "(The file has no such part any more.)";
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`, were = (n: number) => (n === 1 ? "was" : "were");
 const isMarkdown = (name: string) => /\.(?:md|markdown)$/i.test(name);
 
 /** The Markdown files at a path. Hidden folders, node_modules and links are passed over. */
@@ -61,7 +62,7 @@ export async function importMarkdown(config: ClientConfig, path: string, files: 
 	const notes = read.reduce((n, r) => n + r.events.length, 0);
 	const data = { file: path, dry_run: dryRun, project, files: files.length, added: { events: 0 }, updated: 0, deleted: 0, skipped };
 	const passed = skipped.slice(0, NAMED).map((s) => `\nPassed over ${s.file}: ${s.why}`).join("") + (skipped.length > NAMED ? `\nPassed over ${skipped.length - NAMED} more. See them with --json` : "");
-	if (dryRun) return { data, text: `${read.length} of ${files.length} Markdown files would become ${notes} notes of project ${project}. Nothing was imported.${passed}` };
+	if (dryRun) return { data, text: `${read.length} of ${files.length} Markdown files would become ${count(notes, "note")} of project ${project}. Nothing was imported.${passed}` };
 	/** False when the memory has no such note. */
 	const change = (id: string, text: string) => api(config, "/x/note", { body: { id, text }, timeoutMs: TIMEOUT_MS }).then(() => true, (error: Error) => {
 		if (error.message.includes('404: {"error":"session not found"}')) return false;
@@ -78,5 +79,5 @@ export async function importMarkdown(config: ClientConfig, path: string, files: 
 		// A deleted note never comes back, and the file can grow again. So the notes of parts that it no longer has are emptied.
 		for (let part = events.length + 1; await change(idOf(name, part), `${name}, part ${part}\n\n${GONE}`); part++);
 	}
-	return { data, text: `Added ${data.added.events} notes to project ${project}. ${data.updated} were there already, and have the current text now.${data.deleted ? ` ${data.deleted} were deleted from the memory before, and stay deleted.` : ""}${passed}\nFind them with: extra-memory search <words> --client note --project ${project}` };
+	return { data, text: `Added ${count(data.added.events, "note")} to project ${project}.${data.updated ? ` ${data.updated} ${were(data.updated)} there already, with the current text now.` : ""}${data.deleted ? ` ${data.deleted} ${were(data.deleted)} deleted from the memory before, and not added again.` : ""}${passed}\nFind them with: extra-memory search <words> --client note --project ${project}` };
 }

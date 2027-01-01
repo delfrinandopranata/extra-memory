@@ -7,6 +7,7 @@ const context = (pinned: ReturnType<typeof session>[] | undefined, sessions = [s
 test("pins come before the recent sessions, and a pinned session is not repeated", () => {
 	const text = context([session("n", { client: "note", first_prompt: "never  on\nfriday", last_reply: null }), session("b")]);
 	expect(text).toContain("Pinned by the user:\n- 2026-12-01 never on friday\n- 2026-12-01 ask b\n  last reply: answer b\n\nRecent sessions:\n");
+	expect(context([session("a")], [session("a")])).not.toContain("Recent sessions");
 	expect(text.split("ask b")).toHaveLength(2);
 	for (const none of [undefined, []]) expect(context(none)).not.toContain("Pinned");
 });
