@@ -491,6 +491,9 @@ It leaves out replies, file paths, machines and ids. First prompts and to-do ite
 `extra-memory report --rate 90` also has what the time costs at 90 an hour, in total and for each project, counted as
 [`hours`](#hours) counts it.
 
+`extra-memory report --tokens` also has how many tokens the AI models read, from the cache too, and wrote: in total, and for the 20 projects with
+most. With `--prices prices.json`, a file as for [`tokens`](#tokens), it has their cost in total too. It names the models that have no price there.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project. Default: every project |
@@ -499,6 +502,8 @@ It leaves out replies, file paths, machines and ids. First prompts and to-do ite
 | `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour |
 | `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
+| `--tokens` | Also show how many tokens the AI models read and wrote |
+| `--prices <file>` | The same, with their cost at the prices in this JSON file |
 | `--html` | Print a web page instead of Markdown |
 
 ## overview

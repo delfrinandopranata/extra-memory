@@ -84,6 +84,7 @@ const OPTIONS = {
 	rate: { type: "string" },
 	compare: { type: "boolean" },
 	prices: { type: "string" },
+	tokens: { type: "boolean" },
 	pause: { type: "string" },
 	during: { type: "string" },
 	budget: { type: "string" },
@@ -529,10 +530,10 @@ export const COMMANDS: Record<string, Command> = {
 	report: {
 		summary: "Sum up the work of a week or a month as one text to send",
 		usage: "report",
-		examples: ["report", "report --project shop --during 2026-12 > december.md", "report --since 30d --html > report.html   (to print, or save as PDF)", "report --tag acme --since 30d   (one client, over several projects)", "report --tag acme --since 30d --rate 90   (with what it costs)"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", html: "Print a web page instead of Markdown" },
+		examples: ["report", "report --project shop --during 2026-12 > december.md", "report --since 30d --html > report.html   (to print, or save as PDF)", "report --tag acme --since 30d   (one client, over several projects)", "report --tag acme --since 30d --rate 90   (with what it costs)", "report --since 30d --prices prices.json   (with what the AI models took and cost)"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", tokens: "Also show how many tokens the AI models read and wrote", prices: "The same, with their cost at the prices in this JSON file", html: "Print a web page instead of Markdown" },
 		args: [0, 0],
-		run: (config, _args, values) => report(config, { pause: values.pause === undefined ? undefined : pauseOf(values.pause), rate: values.rate === undefined ? undefined : rateOf(values.rate), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
+		run: (config, _args, values) => report(config, { tokens: values.tokens, prices: values.prices, pause: values.pause === undefined ? undefined : pauseOf(values.pause), rate: values.rate === undefined ? undefined : rateOf(values.rate), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
 	},
 	overview: {
 		summary: "Show where every project stands: the last work and what is open",
