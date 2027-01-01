@@ -17,6 +17,7 @@ import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { hours } from "./hours";
+import { when } from "./when";
 import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
@@ -435,6 +436,14 @@ export const COMMANDS: Record<string, Command> = {
 				...(data.database_bytes === undefined ? [] : ["", `The whole database takes ${(data.database_bytes / 1e6).toFixed(1)} MB.`])].join("\n") };
 		},
 	},
+	when: {
+		summary: "Show in which days, weeks or months something came up",
+		usage: "when <words...>",
+		examples: ["when redis", "when payment retries --project '*'", "when 'deploy* -docker' --since 2026-01-01"],
+		flags: { project: `${PROJECT_HELP}; '*' searches every project`, kind: "Only in prompt, reply or tool", tag: "Only sessions with this tag", ...RANGE_FLAGS },
+		args: [1, Infinity],
+		run: (config, args, values) => when(config, args.join(" ").trim(), { ...projectFilter(values), kind: kindOf(values), tag: values.tag, machine: values.machine, client: values.client, since: values.since, until: values.until }),
+	},
 	hours: {
 		summary: "Show how long was worked on each day and project",
 		usage: "hours",
@@ -784,7 +793,7 @@ const COMMON_FLAGS = [flagLine("json", "Print JSON"), flagLine("help", "Show thi
 /** The commands by what someone wants to do. One that stands in no group is shown last. */
 export const GROUPS: Record<string, string[]> = {
 	"Find past work": ["search", "show", "session", "sessions", "related", "brief", "browse", "follow"],
-	"See what was done": ["recap", "hours", "stats", "file", "files", "changes", "commands", "code", "links", "prompts"],
+	"See what was done": ["recap", "when", "hours", "stats", "file", "files", "changes", "commands", "code", "links", "prompts"],
 	"Go on with work": ["resume", "context", "start", "recall", "lists"],
 	"Write down and put in order": ["note", "notes", "pin", "name", "tag", "move", "projects", "machines"],
 	"Delete and protect": ["delete", "keep", "redact", "private", "space", "compact"],

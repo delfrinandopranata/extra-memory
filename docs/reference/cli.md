@@ -15,7 +15,7 @@ lists the commands that have to do with it.
 | To | Commands |
 |---|---|
 | Find past work | [`search`](#search), [`show`](#show), [`session`](#session), [`sessions`](#sessions), [`related`](#related), [`brief`](#brief), [`browse`](#browse), [`follow`](#follow) |
-| See what was done | [`recap`](#recap), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
+| See what was done | [`recap`](#recap), [`when`](#when), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
 | Go on with work | [`resume`](#resume), [`context`](#context), [`start`](#start), [`recall`](#recall), [`lists`](#lists) |
 | Write down and put in order | [`note`](#note), [`notes`](#notes), [`pin`](#pin), [`name`](#name), [`tag`](#tag), [`move`](#move), [`projects`](#projects), [`machines`](#machines) |
 | Delete and protect | [`delete`](#delete), [`keep`](#keep), [`redact`](#redact), [`private`](#private), [`space`](#space), [`compact`](#compact) |
@@ -360,6 +360,21 @@ The last line is the size of the whole database, whatever the flags.
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
+
+## when
+
+`extra-memory when <words...>` shows in which days, weeks or months something came up, with the first and the last session about it. The words
+work as for [`search`](#search). Matches within about two weeks are counted per day, within about four months per week, from Monday on, and
+otherwise per month.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project. `'*'` searches every project |
+| `--kind <kind>` | Only in `prompt`, `reply` or `tool` |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `search` |
 
 ## hours
 

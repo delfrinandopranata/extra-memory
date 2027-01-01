@@ -62,6 +62,7 @@
 | `cli/recap.ts` | What was done on each day, as Markdown |
 | `cli/follow.ts` | New work as it is stored |
 | `cli/history.ts` | Which past sessions changed or read a file, which files changed, which shell commands ran, which web addresses were there, what was asked more than once, and which sessions changed the same files |
+| `cli/when.ts` | In which days, weeks or months something came up |
 | `cli/hours.ts` | How long was worked per day and project |
 | `cli/completion.ts` | Scripts that complete commands and flags in bash, zsh and fish |
 | `cli/docker.ts` | Lets `update` build when Docker's password helper hangs |
