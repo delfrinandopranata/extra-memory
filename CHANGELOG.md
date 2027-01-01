@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.158.0
+
+### Added
+
+- AI tools can look up how long you worked, for a project or a tag, with the new MCP tool [`hours`](docs/reference/mcp-tools.md).
+- The MCP tool `recap` takes a `tag`.
+
 ## 2.157.0
 
 ### Changed

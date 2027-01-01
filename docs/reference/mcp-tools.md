@@ -18,13 +18,14 @@ The server speaks MCP 2026-07-28, in which every request names its version, and 
 | `files` | `query`, `project` or `session`, `machine`, `client`, `since`, `until`, `sort`, `limit` (1 to 100) | Files that edit tools changed, latest first, or most changed first with `sort` as `often`, with the number of changes and sessions. `total` counts them all |
 | `commands` | `query`, `project` or `session`, `machine`, `client`, `since`, `until`, `sort`, `limit` (1 to 100) | Shell commands that were run, latest first, or most run first with `sort` as `often`, each once with its number of runs |
 | `stats` | `project` (default: every project), `since` (default `7d`) | Sessions and events per project, machine and AI tool, and the most used tool calls |
-| `recap` | `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `timezone` | What was done on each day, per project and session, with up to 10 of the files it changed |
+| `recap` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `timezone` | What was done on each day, per project and session, with up to 10 of the files it changed |
+| `hours` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `per` (`week` or `month`), `rate` | How long was worked on each day and project, as the text that [`hours`](cli.md#hours) prints. With `rate`, an amount for an hour, also what it costs |
 | `context` | `project`, `limit` | Pinned sessions, recent sessions with the files they changed, and open lists |
 | `remember` | `text`, `request`, `project` | Stores a note as a session of its own, labelled with the AI tool. For tools without hooks |
 | `work_state_read` | `project`, `list`, `include_closed` | Open lists, one list, or closed items too |
 | `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open. An item can have a day in `due`, such as `2027-01-31` |
 
-In `search`, `sessions`, `file`, `files`, `commands`, `recap`, `stats` and `work_state_read`, `project: "*"` means every project.
+In `search`, `sessions`, `file`, `files`, `commands`, `recap`, `hours`, `stats` and `work_state_read`, `project: "*"` means every project.
 
 ## Prompts
 

@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathInRepository } from "../cli/history";
+import { hours, PERIODS, rateOf } from "../cli/hours";
 import { recover } from "../cli/recover";
 import { report } from "../cli/report";
 import { standup } from "../cli/standup";
@@ -107,9 +108,20 @@ const TOOLS = [
 		name: "recap",
 		description: "What was done on each day, per project and session: times, number of prompts, first prompt, files changed and last reply of that day. Use it for a summary of a day or week.",
 		inputSchema: { type: "object", properties: {
+			tag: { ...str, description: "Only sessions that the user gave this tag" },
 			project: { ...str, description: "Defaults to every project" }, machine: MACHINE_ARG, client: CLIENT_ARG,
 			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL,
 			timezone: { ...str, description: "Where a day starts, such as Asia/Jakarta. Defaults to the zone of this machine" },
+		} },
+	},
+	{
+		name: "hours",
+		description: "How long the user worked with AI tools, on each day and project, as ready text such as 2h 05m. Pauses of more than 15 minutes are not counted. Use it for a time sheet or a bill, and give its numbers as they are.",
+		inputSchema: { type: "object", properties: {
+			project: { ...str, description: "Defaults to every project" }, tag: { ...str, description: "Only sessions that the user gave this tag, such as the name of a client" }, machine: MACHINE_ARG, client: CLIENT_ARG,
+			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL,
+			per: { ...str, enum: [...PERIODS], description: "Add the days up, per week or month" },
+			rate: { type: "number", description: "Also say what the time costs, at this amount for an hour" },
 		} },
 	},
 	{
@@ -305,9 +317,17 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 		case "stats":
 			return api(config, `/x/stats?${queryOf({ project: args.project === "*" ? undefined : args.project, since: args.since })}`);
 		case "recap": {
-			const { machine, client, since, until } = args;
+			const { tag, machine, client, since, until } = args;
 			const timezone = args.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-			return api(config, `/x/recap?${queryOf({ project: args.project === "*" ? undefined : args.project, machine, client, since, until, timezone })}`);
+			const found = await api<{ tag?: string }>(config, `/x/recap?${queryOf({ tag, project: args.project === "*" ? undefined : args.project, machine, client, since, until, timezone })}`);
+			if (tag && !found.tag) throw new Error("The memory is too old for tags. On the host, run: extra-memory update");
+			return found;
+		}
+		case "hours": {
+			const text = (value: unknown) => (value === undefined || value === null || value === "" ? undefined : String(value)), per = PERIODS.find((p) => p === args.per);
+			if (text(args.per) !== undefined && per === undefined) throw new Error(`per must be ${PERIODS.join(" or ")}`);
+			return { hours: (await hours(config, { project: args.project === "*" ? undefined : text(args.project), tag: text(args.tag), machine: text(args.machine), client: text(args.client), since: text(args.since), until: text(args.until) },
+				false, per, text(args.rate) === undefined ? undefined : rateOf(text(args.rate)!))).text };
 		}
 		case "context":
 			return api(config, `/x/context?${queryOf({ ...projectArg(args), limit: Number(args.limit ?? 8) })}`);

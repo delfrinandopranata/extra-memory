@@ -55,4 +55,7 @@ The memory knows when you worked with an AI tool, on which project and on what. 
 
 ## In an AI tool
 
+Ask for it in your own words, such as "How many hours did I work for acme in December, per week, at 90 an hour?". The AI takes them from the
+[`hours`](../reference/mcp-tools.md) tool of extra-memory.
+
 The [prompts](../reference/mcp-tools.md#prompts) `standup` and `report` hand the same record to your AI tool, which writes it in its own words.
