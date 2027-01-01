@@ -6,6 +6,16 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.110.0
+
+### Changed
+
+- `extra-memory --help` groups the commands by what you want to do, and so does the [reference](docs/reference/cli.md).
+
+### Added
+
+- `extra-memory help <word>` lists the commands that have to do with a word, such as `extra-memory help password`.
+
 ## 2.109.0
 
 ### Added

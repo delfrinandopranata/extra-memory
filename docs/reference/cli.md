@@ -9,7 +9,18 @@ Run the command from the repository with `bun cli/main.ts <command>`. To run it 
 ln -s "$PWD/cli/main.ts" ~/.bun/bin/extra-memory
 ```
 
-`extra-memory --help` lists the commands, and `extra-memory help <command>` describes one.
+`extra-memory --help` lists the commands, and `extra-memory help <command>` describes one. Any other word, as in `extra-memory help password`,
+lists the commands that have to do with it.
+
+| To | Commands |
+|---|---|
+| Find past work | [`search`](#search), [`show`](#show), [`session`](#session), [`sessions`](#sessions), [`related`](#related), [`brief`](#brief), [`browse`](#browse), [`follow`](#follow) |
+| See what was done | [`recap`](#recap), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
+| Go on with work | [`resume`](#resume), [`context`](#context), [`start`](#start), [`recall`](#recall), [`lists`](#lists) |
+| Write down and put in order | [`note`](#note), [`notes`](#notes), [`pin`](#pin), [`name`](#name), [`tag`](#tag), [`move`](#move), [`projects`](#projects), [`machines`](#machines) |
+| Delete and protect | [`delete`](#delete), [`keep`](#keep), [`redact`](#redact), [`private`](#private), [`space`](#space), [`compact`](#compact) |
+| Set up and connect | [`demo`](#demo), [`setup`](#setup), [`serve`](#serve), [`install`](#install), [`uninstall`](#uninstall), [`doctor`](#doctor), [`update`](#update), [`completion`](#completion) |
+| Back up and carry over | [`export`](#export), [`import`](#import), [`copies`](#copies), [`restore`](#restore) |
 
 ## Common behavior
 

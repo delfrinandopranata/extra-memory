@@ -778,15 +778,37 @@ const flagLine = (name: Flag, help: string) => {
 };
 const COMMON_FLAGS = [flagLine("json", "Print JSON"), flagLine("help", "Show this help")];
 
+/** The commands by what someone wants to do. One that stands in no group is shown last. */
+export const GROUPS: Record<string, string[]> = {
+	"Find past work": ["search", "show", "session", "sessions", "related", "brief", "browse", "follow"],
+	"See what was done": ["recap", "hours", "stats", "file", "files", "changes", "commands", "code", "links", "prompts"],
+	"Go on with work": ["resume", "context", "start", "recall", "lists"],
+	"Write down and put in order": ["note", "notes", "pin", "name", "tag", "move", "projects", "machines"],
+	"Delete and protect": ["delete", "keep", "redact", "private", "space", "compact"],
+	"Set up and connect": ["demo", "setup", "serve", "install", "uninstall", "doctor", "update", "completion"],
+	"Back up and carry over": ["export", "import", "copies", "restore"],
+};
+
+const commandLine = (name: string) => `  ${name.padEnd(12)}${COMMANDS[name]!.summary}`;
+
+/** Commands with a word in their name, summary or flags, for who does not know the name. */
+export function commandsAbout(word: string): string[] {
+	const wanted = word.toLowerCase();
+	const about = (texts: string[]) => texts.some((text) => text.toLowerCase().includes(wanted));
+	const near = Object.entries(COMMANDS).filter(([name, c]) => about([name, c.summary])).map(([name]) => name);
+	return near.length > 0 ? near : Object.entries(COMMANDS).filter(([, c]) => about(Object.values(c.flags))).map(([name]) => name);
+}
+
 export function help(name?: string): string {
 	const command = name === undefined ? undefined : COMMANDS[name];
 	if (!command) {
 		return ["Search and read the shared memory of your AI sessions.", "",
 			"Usage: extra-memory <command> [flags]", "",
 			"Examples:", "  extra-memory search tunnel timeout", "  extra-memory context", "",
-			"Commands:", ...Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(12)}${c.summary}`), "",
+			"Commands:", ...[...Object.entries(GROUPS), ["More", Object.keys(COMMANDS).filter((n) => !Object.values(GROUPS).flat().includes(n))] as const]
+				.filter(([, names]) => names.length > 0).flatMap(([title, names]) => ["", title, ...names.map(commandLine)]), "",
 			"Flags:", ...COMMON_FLAGS, flagLine("version", "Show the version"), "",
-			"Run 'extra-memory help <command>' for one command.", `Docs: ${DOCS}`].join("\n");
+			"Run 'extra-memory help <command>' for one command, or 'extra-memory help <word>' to find one.", `Docs: ${DOCS}`].join("\n");
 	}
 	return [`${command.summary}.`, "", `Usage: extra-memory ${command.usage} [flags]`, "",
 		"Examples:", ...command.examples.map((e) => `  extra-memory ${e}`), "",
@@ -846,6 +868,8 @@ export async function main(argv: string[]): Promise<number> {
 			throw new UsageError("a command is required");
 		}
 		if (!Object.hasOwn(COMMANDS, name)) {
+			const about = values.help && name.length > 2 ? commandsAbout(name) : [];
+			if (about.length > 0) { console.log([`Commands that have to do with "${name}":`, "", ...about.map(commandLine), "", "Run 'extra-memory help <command>' for one command."].join("\n")); return 0; }
 			const near = suggest(name);
 			throw new UsageError(`unknown command "${name}"${near ? `. Did you mean "${near}"?` : ""}`);
 		}
