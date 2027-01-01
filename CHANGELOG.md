@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.197.0
+
+### Added
+
+- [`extra-memory browse`](docs/reference/cli.md#browse) has a page "Report": the work of a week, a month or a year for a client or a colleague, with the price and the tokens if you want. It can be saved as a web page or as Markdown.
+
 ## 2.196.0
 
 ### Added

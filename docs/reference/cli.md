@@ -391,7 +391,8 @@ itself, such as `localhost`, and of `example.com` are left out. The newest 5,000
 you press Ctrl-C. Nothing can be changed there. Times are in the time zone of this machine. A search can keep to a project, a
 kind of text, a time, a [tag](#tag) or the exact text, show the newest, the oldest or the best matches first, and show each session once.
 
-"Projects" shows where every project stands, as [`overview`](#overview) does. "Days" shows what was done, as [`recap`](#recap) does, one week at a time, and how long, as [`hours`](#hours) does. "To-do lists" shows the open lists of every project.
+"Projects" shows where every project stands, as [`overview`](#overview) does. "Days" shows what was done, as [`recap`](#recap) does, one week at a time, and how long, as [`hours`](#hours) does.
+"Report" sums up a week, a month or a year, as [`report`](#report) does, and saves it as a web page or as Markdown. "To-do lists" shows the open lists of every project.
 "Changed files" lists what [`files`](#files) lists, the latest 100. A file opens its history, as [`file`](#file) shows it.
 From a session, or from the history of a file, you can open what changed in the files, as [`changes`](#changes) shows it.
 The history of a file also leads to its text as the AI tools left it, as [`recover`](#recover) prints it,
