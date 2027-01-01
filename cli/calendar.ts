@@ -1,5 +1,6 @@
 /** `extra-memory lists --calendar`: the open items with a due day as all-day events of an iCalendar file (RFC 5545), for any calendar app. */
 import { dayOf, dueOf } from "../client/due";
+import { stepOf } from "../server/repeat";
 import type { List } from "./lists";
 import { line } from "./recap";
 
@@ -28,8 +29,11 @@ export function calendar(lists: List[], project: string | null, now = new Date()
 	const events = lists.flatMap((l) => l.items.filter((i) => !["done", "dropped"].includes(String(i.status ?? "").toLowerCase())).flatMap((i) => {
 		const due = dueOf(i), where = l.project ?? project ?? "", task = String(i.task);
 		if (due === null || !exists(due)) return [];
+		const step = stepOf(i.every);
+		// A calendar passes over the months without that day, so such an item has only its next one.
+		const rule = step === null || (["month", "year"].includes(step.unit) && Number(due.slice(8)) > 28) ? [] : [`RRULE:FREQ=${{ day: "DAILY", week: "WEEKLY", month: "MONTHLY", year: "YEARLY" }[step.unit]};INTERVAL=${step.n}`];
 		const id = new Bun.CryptoHasher("sha256").update(JSON.stringify([where, l.list, task])).digest("hex").slice(0, 32);
-		return [["BEGIN:VEVENT", `UID:${id}@extra-memory`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${compact(due)}`, `SUMMARY:${escaped(line(task, 200))}`,
+		return [["BEGIN:VEVENT", `UID:${id}@extra-memory`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${compact(due)}`, ...rule, `SUMMARY:${escaped(line(task, 200))}`,
 			`DESCRIPTION:${escaped(line(`Project ${where}, list ${l.list}`, 400))}`, "TRANSP:TRANSPARENT", "END:VEVENT"]];
 	}));
 	if (events.length === 0) return null;

@@ -14,6 +14,7 @@ import { render, transcript, type Entry } from "../cli/transcript";
 import { why } from "../cli/why";
 import { api, currentAccount, dayStart, loadConfig, MACHINE, PERIOD_FORMS, periodAt, projectAt, projectOf, type ClientConfig } from "../client/common";
 import { clip, MAX_PROMPT, type XmEvent } from "../client/events";
+import { dayOf } from "../client/due";
 import { clean, handoverOf } from "../client/handover";
 import { RECENT_OK } from "../client/ingest";
 import { nanocoderChanged } from "../client/nanocoder";
@@ -174,7 +175,7 @@ const TOOLS = [
 	},
 	{
 		name: "work_state_write",
-		description: "Append one entry to a list. To-do item: fields {\"task\": \"<name>\", \"status\": \"todo\"|\"doing\"|\"done\"|\"dropped\", \"due\": \"2027-01-31\" when it has a deadline, ...}. Other fields are list state (latest wins, null clears, \"status\":\"done\" closes the list). Returns what is still open.",
+		description: "Append one entry to a list. To-do item: fields {\"task\": \"<name>\", \"status\": \"todo\"|\"doing\"|\"done\"|\"dropped\", \"due\": \"2027-01-31\" when it has a deadline, \"every\": \"1w\" (or 1d, 1m, 1y) only when the user wants it to come back after it is done, ...}. Other fields are list state (latest wins, null clears, \"status\":\"done\" closes the list). Returns what is still open.",
 		inputSchema: { type: "object", required: ["list", "fields"], properties: {
 			list: str, project: str,
 			fields: { type: "object", additionalProperties: { type: ["string", "number", "boolean", "null"] } },
@@ -444,7 +445,7 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			return api(config, `/x/work-state?${q}`);
 		}
 		case "work_state_write":
-			return api(config, "/x/work-state", { body: { ...projectArg(args), from: here(), list: args.list, fields: args.fields, machine: MACHINE, account: await accountOf() } });
+			return api(config, "/x/work-state", { body: { ...projectArg(args), from: here(), list: args.list, fields: args.fields, today: dayOf(), machine: MACHINE, account: await accountOf() } });
 		default:
 			throw new Error(`unknown tool ${name}`);
 	}

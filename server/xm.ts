@@ -13,6 +13,7 @@ import { codeBlocks, languageOf } from "./code";
 import { cleanPath, EDIT_TOOLS, editedPaths, editPattern, pathInProject } from "./file";
 import { isAutomatic, isPrivate, privateFolder, projectFolder, projectOf } from "./project";
 import { redact, textRemover } from "./redact";
+import { comesBack, dayIn, stepOf } from "./repeat";
 import { exportPage, importRows, PARTS, type Part } from "./transfer";
 
 export const XM_SCHEMA = `
@@ -1259,7 +1260,10 @@ async function openWorkState(sql: Db, project: string | null, list: string | nul
 		entry.updated = r.created_at;
 		const task = typeof r.fields.task === "string" || typeof r.fields.task === "number" ? String(r.fields.task) : null;
 		if (task !== null) {
-			entry.items.set(task, { ...(entry.items.get(task) ?? {}), ...r.fields, updated: r.created_at });
+			const item: Record<string, unknown> = { ...(entry.items.get(task) ?? {}), ...r.fields, updated: r.created_at };
+			// An item that comes back is open again at once, so each time that it was done is kept here.
+			if (String(r.fields.status).toLowerCase() === "done" && (item.done_at || stepOf(item.every))) item.done_at = [...(Array.isArray(item.done_at) ? item.done_at : []), r.created_at];
+			entry.items.set(task, item);
 		} else {
 			for (const [k, v] of Object.entries(r.fields)) v === null ? delete entry.state[k] : (entry.state[k] = v);
 		}
@@ -1297,10 +1301,15 @@ async function workState(sql: Db, request: Request, url: URL): Promise<Response>
 	if (!project || !list || !valid) {
 		return json(400, { error: "project, list and fields (string/number/boolean/null values) are required" });
 	}
-	await sql`INSERT INTO xm.work_state (project, list_name, fields, machine, account)
-		VALUES (${project}, ${list}, ${JSON.stringify(fields, (_k, v) => (typeof v === "string" ? redact(clean(v) as string) : v))}::text::jsonb, ${machine},
-			${account?.slice(0, 320) ?? null})`;
-	return json(200, { project, lists: await openWorkState(sql, project, list, false) });
+	const today = dayIn(body.today) ?? new Date().toISOString().slice(0, 10), { task } = fields, done = (typeof task === "string" || typeof task === "number") && String(fields.status).toLowerCase() === "done";
+	const stored = (value: unknown) => (typeof value === "string" ? redact(clean(value) as string) : value);
+	const known = done ? (await openWorkState(sql, project, list, true))[0]?.items.find((i) => String(i.task) === String(stored(task))) : undefined, next = done ? comesBack({ ...known, ...fields }, today) : null;
+	const entries = next === null ? [fields] : next.fields ? [fields, { task, ...next.fields }] : [{ ...fields, status: "todo", due: next.due }];
+	await sql.begin(async (tx: Query) => {
+		for (const entry of entries) await tx`INSERT INTO xm.work_state (project, list_name, fields, machine, account)
+			VALUES (${project}, ${list}, ${JSON.stringify(entry, (_k, v) => stored(v))}::text::jsonb, ${machine}, ${account?.slice(0, 320) ?? null})`;
+	});
+	return json(200, { project, ...(stepOf(fields.every) ? { every: fields.every } : {}), ...(next === null ? {} : { comes_back: next.due }), lists: await openWorkState(sql, project, list, false) });
 }
 
 /** Gives an item another text, in every entry about it, so that it keeps its status, its day and its place. */
