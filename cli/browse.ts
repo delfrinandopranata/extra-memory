@@ -119,9 +119,9 @@ async function home(get: Get, q: URLSearchParams): Promise<Response> {
 	const since = q.get("since") ? dayStart(q.get("since")!) : undefined;
 	const form = await searchForm(get, q);
 	if (words) {
-		const { results, try: wider } = await get<{ results: (Hit & { matches?: number })[]; try?: string }>("/x/search", { query: words, project, kind, tag, since, sort, exact, per, limit: 50 });
+		const { results, try: wider, respelled } = await get<{ results: (Hit & { matches?: number })[]; try?: string; respelled?: object }>("/x/search", { query: words, project, kind, tag, since, sort, exact, per, limit: 50 });
 		const first = `The ${sort === "oldest" ? "oldest" : sort === "relevance" ? "best" : "newest"} 50 ${per ? "sessions" : "matches"}`, found = per ? count(results.length, "session") : `${results.length} ${results.length === 1 ? "match" : "matches"}`;
-		return page(`Search: ${words}`, [form, html`<h2>${results.length === 0 ? "Nothing found" : results.length === 50 ? first : found}</h2>${wider && html`<p>Wider: <a href="${link("/", { q: wider, project, kind, tag, since: q.get("since") || undefined, sort, per })}">${label(wider, "search again")}</a></p>`}${results.length > 0 && !exact && html`<p><a href="${link("/when", { q: words, project })}">When it came up</a></p>`}
+		return page(`Search: ${words}`, [form, html`<h2>${results.length === 0 ? "Nothing found" : results.length === 50 ? first : found}</h2>${wider && html`<p>${respelled ? "Did you mean" : "Wider"}: <a href="${link("/", { q: wider, project, kind, tag, since: q.get("since") || undefined, sort, per })}">${label(wider, "search again")}</a></p>`}${results.length > 0 && !exact && html`<p><a href="${link("/when", { q: words, project })}">When it came up</a></p>`}
 <ul>${results.map((h) => html`<li><p dir="auto"><a href="${link("/session", { around: h.uuid })}#hit">${label(h.text, h.uuid)}</a></p><p class="soft">${title(h)}, ${when(h.ts)}, ${place(h)}${h.matches !== undefined && h.matches > 1 && html`, <a href="${link("/session", { id: h.session_id })}">${h.matches} matches in this session</a>`}</p></li>`)}</ul>`]);
 	}
 	const lists = project ? (await get<{ work_state: List[] }>(link("/x/context", { project, limit: 1 }))).work_state : [];

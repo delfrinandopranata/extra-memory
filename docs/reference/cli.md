@@ -55,6 +55,9 @@ match. `"a phrase"` and `OR` work too, and `'deploy*'` finds every word that beg
 matches, the answer names a wider search that does, with longer or fewer words, if there is one. To leave a word
 out, put `--` first: `search -- tunnel -docker`.
 
+A word of 5 letters or more that the memory does not know is compared with those of the newest 10,000 events: `search serach` asks
+"Did you mean: search". It takes a word with the same first letter and one other letter, or two from 8 letters on.
+
 `search --exact 'retry(3, {'` finds the text as it stands, with its punctuation and capitals: for code, error messages and ids. It
 reads the texts themselves, so it is slower in a large memory.
 

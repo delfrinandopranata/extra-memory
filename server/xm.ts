@@ -14,6 +14,7 @@ import { cleanPath, EDIT_TOOLS, editedPaths, editPattern, pathInProject } from "
 import { isAutomatic, isPrivate, privateFolder, projectFolder, projectOf } from "./project";
 import { redact, textRemover } from "./redact";
 import { comesBack, dayIn, stepOf } from "./repeat";
+import { allowed, canRespell, closest } from "./spelling";
 import { exportPage, importRows, PARTS, type Part } from "./transfer";
 
 export const XM_SCHEMA = `
@@ -526,6 +527,24 @@ async function fewerWords(query: string, matches: (query: string) => Promise<boo
 	return known.map((word) => all([word])).join(" OR ");
 }
 
+/** The words of so many of the newest events are looked through for another spelling. More would take longer than a second. */
+const SPELLING_POOL = 10_000;
+
+/** The query with each word that the whole memory does not know in the spelling of a close one that it knows. Null without such a word. */
+async function respelled(sql: Db, query: string, project: string | null): Promise<{ query: string; words: Record<string, string> } | null> {
+	const terms = termsOf(query), words: Record<string, string> = {};
+	if (terms.length > MAX_TRIED) return null;
+	for (const { text } of terms.filter((t) => !t.quoted && !t.negated && canRespell(t.text) && !UNSPACED.test(t.text))) {
+		const [{ known }] = await sql`SELECT EXISTS (SELECT 1 FROM xm.events WHERE fts @@ plainto_tsquery('simple', ${text})) AS known`;
+		if (known) continue;
+		const from = text.length - allowed(text), to = text.length + allowed(text);
+		const near = closest(text, await sql`SELECT word, ndoc FROM ts_stat(format('SELECT fts FROM xm.events WHERE (%1$L::text IS NULL OR project = %1$L) ORDER BY ts DESC LIMIT %2$s', ${project}::text, ${SPELLING_POOL}::int))
+			WHERE length(word) BETWEEN ${from}::int AND ${to}::int AND starts_with(word, lower(left(${text}::text, 1)))`);
+		if (near !== null) words[text] = near;
+	}
+	return Object.keys(words).length === 0 ? null : { query: terms.map((t) => written(!t.quoted && !t.negated && Object.hasOwn(words, t.text) ? { ...t, text: words[t.text]! } : t)).join(" "), words };
+}
+
 /** Without a match, `try` is a wider query that has some. */
 async function search(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	if (body.suggest !== undefined && typeof body.suggest !== "boolean") throw new BadRequest("suggest must be true or false");
@@ -533,12 +552,14 @@ async function search(sql: Db, body: Record<string, unknown>): Promise<Response>
 	// A wider query takes many searches, and the hook before every prompt has no use for one.
 	if (body.suggest === false) return response;
 	if (!response.ok) return response;
-	const found = await response.json() as { results: unknown[] };
+	const found = await response.json() as { project: string | null; results: unknown[] };
 	if (found.results.length > 0) return json(200, found);
 	const given = (body.query as string).slice(0, MAX_QUERY).trim();
 	const matches = async (query: string) => query.length <= MAX_QUERY && ((await (await find(sql, { ...body, query, limit: 1 })).json()) as { results?: unknown[] }).results?.length === 1;
 	const wide = widened(given);
 	if (wide !== null && await matches(wide)) return json(200, { ...found, try: wide });
+	const other = body.exact === true ? null : await respelled(sql, given, found.project);
+	if (other !== null && await matches(other.query)) return json(200, { ...found, try: other.query, respelled: other.words });
 	const fewer = await fewerWords(given, matches);
 	return json(200, fewer === null ? found : { ...found, try: fewer });
 }

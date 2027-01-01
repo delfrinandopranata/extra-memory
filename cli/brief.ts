@@ -6,7 +6,7 @@ import { InputError, OldMemoryError } from "./usage";
 
 interface Hit { uuid: string; session_id: string; ts: string; kind: string }
 interface Page { session: { session_id: string; project: string; machine: string; client: string | null; last_ts: string; first_prompt: string | null }; total: number; events: { uuid: string; ts: string; kind: string; text: string }[] }
-interface Found { tag?: string; results: Hit[]; try?: string }
+interface Found { tag?: string; results: Hit[]; try?: string; /** Words in another spelling, which can be quite other words. */ respelled?: Record<string, string> }
 
 const TIMEOUT_MS = 30_000;
 /** So much fits into one message of a chat on the web. */
@@ -33,10 +33,10 @@ export async function brief(config: ClientConfig, words: string[], filter: Recor
 	const query = words.join(" ").trim(), search = (kind: string, text = query) => api<Found>(config, "/x/search", { body: { ...filter, query: text, kind, sort: "relevance", limit: 50 }, timeoutMs: TIMEOUT_MS });
 	let found = await Promise.all([search("prompt"), search("reply")]);
 	if (filter.tag?.trim() && !found[0]!.tag) throw new OldMemoryError();
-	const wider = found.every((f) => f.results.length === 0) ? found.find((f) => f.try)?.try : undefined;
+	const wider = found.every((f) => f.results.length === 0) ? found.find((f) => f.try && !f.respelled)?.try : undefined, meant = found.find((f) => f.respelled)?.try;
 	if (wider) found = await Promise.all([search("prompt", wider), search("reply", wider)]);
 	const chosen = best(found.map((f) => f.results), limit);
-	if (chosen.length === 0) throw new InputError(`Nothing about "${query}" is stored${filter.project === undefined ? "" : " in this project. Look in every project with --project '*'"}.`);
+	if (chosen.length === 0) throw new InputError(`Nothing about "${query}" is stored${filter.project === undefined ? "" : " in this project. Look in every project with --project '*'"}.${meant ? `\nDid you mean: ${meant}` : ""}`);
 	const read = (args: Record<string, string>) => api<Page>(config, `/x/session?${new URLSearchParams(args)}`, { timeoutMs: TIMEOUT_MS });
 	const parts = await Promise.all(chosen.map(async (hits) => {
 		const id = hits[0]!.session_id, first = await read({ id, kind: "prompt", limit: "1", full: "true" }), { total } = await read({ id, kind: "reply", limit: "1" });

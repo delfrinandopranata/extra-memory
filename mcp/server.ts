@@ -37,7 +37,7 @@ const ONLY = { type: "string", enum: ["prompt", "reply", "tool"] };
 const TOOLS = [
 	{
 		name: "search",
-		description: "Full-text search over past AI sessions on every machine and in every AI tool (prompts, replies, tool calls). Newest first unless sort says otherwise. Any part of a file path matches. Without results, `try` is a wider query that has some. A hit shows at most 400 characters: open it with `session`, passing its uuid as `around`.",
+		description: "Full-text search over past AI sessions on every machine and in every AI tool (prompts, replies, tool calls). Newest first unless sort says otherwise. Any part of a file path matches. Without results, `try` is a wider query that has some, or with `respelled` one in another spelling. A hit shows at most 400 characters: open it with `session`, passing its uuid as `around`.",
 		inputSchema: { type: "object", required: ["query"], properties: {
 			query: { ...str, description: "Words or a phrase; supports \"quotes\", OR, -exclude, and begin* for every word that begins so" },
 			tag: { ...str, description: "only sessions that the user gave this tag" }, project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
