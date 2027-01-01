@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.206.0
+
+### Added
+
+- A [search](docs/reference/cli.md#search) for a mistyped word, such as `serach`, asks "Did you mean: search", when the memory knows no such word but a close one. `browse` offers it as a link, `brief` names it, and AI tools get it too.
+
 ## 2.205.0
 
 ### Added

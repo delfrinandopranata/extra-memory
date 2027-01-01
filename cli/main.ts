@@ -228,7 +228,7 @@ export const COMMANDS: Record<string, Command> = {
 			if (values.exact && values.relevance) throw new UsageError("an exact search is sorted by time, so --relevance does not apply");
 			if (values.oldest && values.relevance) throw new UsageError("give --oldest or --relevance, not both");
 			if (values.per !== undefined && values.per !== "session") throw new UsageError(`--per must be session, not "${values.per}"`);
-			const data = await api<{ project?: string | null; session?: string | null; per?: string; exact?: boolean; tool?: string; tag?: string; results: (Hit & { matches?: number })[]; try?: string }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
+			const data = await api<{ project?: string | null; session?: string | null; per?: string; exact?: boolean; tool?: string; tag?: string; results: (Hit & { matches?: number })[]; try?: string; respelled?: Record<string, string> }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
 				body: { query: args.join(" "), session, ...(session === undefined ? projectFilter(values) : {}), kind: kindOf(values), tool: values.tool, tag: values.tag, limit,
 					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : values.oldest ? "oldest" : undefined, exact: values.exact, per: values.per } })
 				.catch((error: Error) => { throw error.message.includes("sort must be recent or relevance") ? new OldMemoryError() : error; }); // before 2.114.0
@@ -245,7 +245,7 @@ export const COMMANDS: Record<string, Command> = {
 			const text = data.results.length === 0
 				? session !== undefined ? `No matches in session ${data.session}.` : `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
 				: data.results.map((h, i) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n${beside(near?.[i].before)}  ${oneLine(h.text, 200)}\n${beside(near?.[i].after)}  session ${h.session_id}${h.matches === undefined ? "" : `, ${h.matches} match${h.matches === 1 ? "" : "es"}`}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
-			const wider = data.try ? `\nThis wider search has matches: ${data.try}\nPut it in single quotes, with the same flags.` : "";
+			const wider = data.try && data.respelled ? `\nDid you mean: ${data.try}` : data.try ? `\nThis wider search has matches: ${data.try}\nPut it in single quotes, with the same flags.` : "";
 			return { data: near ? { ...data, results: near } : data, text: text + wider };
 		},
 	},

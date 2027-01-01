@@ -317,6 +317,20 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/search", { query: "beta -secret OR epsilon -secret", project: mine })).body.results).toHaveLength(2);
 	});
 
+	test("a mistyped word gets the spelling of a close one that the memory knows", async () => {
+		const mine = `${project}-spell`;
+		await call("/x/ingest", { events: ["Kubernetes zimbelkraut rollout", "zimbelkraut", "zimbelkrank 'quote\" here"].map((text, n) => event(18900 + n, { project: mine, text })) });
+		const hint = async (query: string, more = {}) => { const { try: other, respelled } = (await call("/x/search", { query, project: mine, ...more })).body; return [other, respelled]; };
+		expect(await hint("Zimbelkruat")).toEqual(["zimbelkraut", { Zimbelkruat: "zimbelkraut" }]);
+		expect(await hint("rollout zimblkraut -quote")).toEqual(["rollout zimbelkraut -quote", { zimblkraut: "zimbelkraut" }]);
+		expect(await hint("zimbelkraut kubernets", { per: "session" })).toEqual(["zimbelkraut kubernetes", { kubernets: "kubernetes" }]);
+		// Known elsewhere in the memory, another first letter, too far away, a phrase, or not asked for.
+		await call("/x/ingest", { events: [event(18910, { project: `${mine}-other`, text: "zimbelkrant" })] });
+		for (const query of ["zimbelkrant", "rimbelkraut", "zimbelkxxxx", '"zimbelkruat"']) expect(await hint(query)).toEqual([undefined, undefined]);
+		expect(await hint("zimbelkruat", { suggest: false })).toEqual([undefined, undefined]);
+		expect(await hint("zimbelkruat", { exact: true })).toEqual([undefined, undefined]);
+	});
+
 	test("the lists of every project are read together, and one is changed only by its project", async () => {
 		const [a, b] = [`${project}-la`, `${project}-lb`], list = `same-${run}`;
 		for (const [name, task] of [[a, "one"], [b, "two"], [b, "three"]]) await call("/x/work-state", { project: name, list, fields: { task, status: "todo" } });

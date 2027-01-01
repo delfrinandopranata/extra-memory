@@ -14,6 +14,7 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 	if (pathname === "/x/search") {
 		const { session } = await requests.at(-1)!.body;
 		if (session === "wide") return Response.json({ session: "w", results: [], try: "deploy*" });
+		if (session === "typo") return Response.json({ session: "t", results: [], try: "search", respelled: { serach: "search" } });
 		return Response.json(session === "full" ? { session: "full-id", results: [] } : { results: [HIT] });
 	}
 	if (pathname === "/x/session" && req.method === "DELETE") return Response.json({ deleted: "s1", events: 3 });
@@ -172,6 +173,7 @@ test("search stays in one session, and says so when the memory is too old for th
 	expect((await cli(["search", "x", "--session", "full"])).out).toBe("No matches in session full-id.\n");
 	expect(requests.at(-1)?.body).toEqual({ query: "x", session: "full", limit: 20 });
 	expect((await cli(["search", "deploy", "--session", "wide"])).out).toContain("This wider search has matches: deploy*\n");
+	expect((await cli(["search", "serach", "--session", "typo"])).out).toBe("No matches in session t.\nDid you mean: search\n");
 	expect(await cli(["search", "x", "--session", "old"])).toMatchObject({ code: 1, err: expect.stringContaining("older than this command") });
 	expect((await cli(["search", "x", "--session", "full", "--project", "p"])).code).toBe(2);
 });
