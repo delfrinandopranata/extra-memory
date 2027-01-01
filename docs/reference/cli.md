@@ -775,6 +775,7 @@ has at most 20,000 characters. Known [secrets](../explanation/security-model.md)
 | `-p`, `--project <name>` | Another project |
 | `--pin` | Also [pin](#pin) it |
 | `--until <time>` | With `--pin`: end the pin by itself, as for [`pin`](#pin). The note stays stored |
+| `--tag <tag>` | Give the note this [tag](#tag). Several with a comma: `--tag acme,billing` |
 | `--edit <id>` | Put the text in this note instead. The note keeps its id, time and pin. The old text is gone, except from backups |
 
 ## notes
@@ -785,6 +786,7 @@ has at most 20,000 characters. Known [secrets](../explanation/security-model.md)
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--tag <tag>` | Only notes with this [tag](#tag) |
 | `-n`, `--limit <n>` | 1 to 50 notes, default 20 |
 
 ## pin

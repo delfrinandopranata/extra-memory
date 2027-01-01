@@ -211,7 +211,7 @@ async function links(get: Get, q: URLSearchParams): Promise<Response> {
 async function notes(get: Get, q: URLSearchParams): Promise<Response> {
 	const project = q.get("project") || undefined, words = q.get("q")?.trim() || undefined;
 	const [{ pinned }, found, { project: projects }] = await Promise.all([words ? { pinned: [] } : get<{ pinned: Pinned[] }>(link("/x/pins", { project })),
-		words ? get<{ results: Note[] }>("/x/search", { query: words, project, client: "note", limit: 50 }).then((d) => d.results) : get<{ events: Note[] }>(link("/x/events", { project, client: "note", limit: 50 })).then((d) => d.events.toReversed()), choices(get, q)]);
+		words ? get<{ results: Note[] }>("/x/search", { query: words, project, client: "note", kind: "prompt", limit: 50 }).then((d) => d.results) : get<{ events: Note[] }>(link("/x/events", { project, client: "note", kind: "prompt", limit: 50 })).then((d) => d.events.toReversed()), choices(get, q)]);
 	return page("Notes and pins", [html`<form action="/notes" role="search"><div class="words"><label for="q">Words in the note</label><input id="q" name="q" type="search" value="${words}"></div>${projects}<button type="submit">Show</button></form>`,
 		pinned.length > 0 && html`<h2>Pinned, so every new session of the project sees it</h2>
 <ul>${pinned.map((s) => html`<li><p dir="auto"><a href="${link("/session", { id: s.session_id })}">${label(s.first_prompt, s.session_id)}</a></p><p class="soft">${when(s.last_ts)}, ${place(s)}${s.until && html`, pinned until ${when(s.until)}`}</p></li>`)}</ul>`,

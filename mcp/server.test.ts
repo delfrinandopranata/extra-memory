@@ -130,6 +130,25 @@ test("remember stores a request and what came of it, labelled with the client", 
 	await hidden.stop(true);
 	expect(refused).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("private") }] });
 });
+test("remember with tags makes a session of its own, and says when the tags are refused", async () => {
+	const seen: any[] = [];
+	const store = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+		const body = await request.json() as any;
+		seen.push(body);
+		if (!new URL(request.url).pathname.endsWith("/tag")) return Response.json({ inserted: 2 });
+		return body.add[0] === "a b" ? Response.json({ error: "a tag is one word" }, { status: 400 }) : Response.json({ tags: body.add });
+	} });
+	const ask = async (args: object) => (await handle({ url: `http://127.0.0.1:${store.port}`, token: "t" }, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "remember", arguments: { text: "x", project: "p", ...args } } }) as any);
+	try {
+		const plain = JSON.parse((await ask({})).content[0].text), tagged = JSON.parse((await ask({ tags: ["acme"] })).content[0].text);
+		expect(tagged).toEqual({ remembered: true, session_id: expect.not.stringContaining(plain.session_id), tags: ["acme"] });
+		expect(seen.slice(1).map((b) => b.id ?? b.events[0].session_id)).toEqual([tagged.session_id, tagged.session_id]);
+		expect(await ask({ tags: ["a b"] })).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Do not store it again") }] });
+		seen.length = 0;
+		expect((await ask({ tags: "acme" })).isError).toBe(true);
+		expect(seen).toEqual([]);
+	} finally { await store.stop(true); }
+});
 test("the instructions ask only clients without capture to store their work", async () => {
 	expect((await rpc("initialize", { clientInfo: { name: "Cursor" } })).instructions).toContain("not stored by itself");
 	expect((await rpc("initialize", { clientInfo: { name: "codex-mcp-client" } })).instructions).toContain("stored without your help");

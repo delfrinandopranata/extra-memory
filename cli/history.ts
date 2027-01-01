@@ -29,7 +29,7 @@ export function checkTag(tag: string | undefined, data: { tag?: string }): void 
 }
 
 /** Where nothing was found, and where to look next. */
-function looked(data: { project: string | null; session?: string | null; tag?: string }): string {
+export function looked(data: { project: string | null; session?: string | null; tag?: string }): string {
 	const tagged = data.tag ? ` with the tag #${data.tag}` : "";
 	return data.session ? `session ${data.session}${tagged}` : data.project === null ? `any project${tagged}` : `project ${data.project}${tagged}. Look in every project with --project '*'`;
 }

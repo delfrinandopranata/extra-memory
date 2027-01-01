@@ -737,14 +737,15 @@ async function findSession(sql: Query, id: string) {
 /** The newest events of a project or of all, the oldest of them first, as a log has it. */
 async function events(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
-	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client"), tag = oneTag(param("tag"));
 	const kind = kindOf(param("kind")), since = parseTime(param("since"), "since"), limit = clampLimit(param("limit"), 20, 500);
 	const rows = await sql`SELECT uuid, session_id, ts, kind, tool, left(text, ${CLIPPED}) AS text, project, machine, client FROM xm.events
 		WHERE (${project}::text IS NULL OR project = ${project}) AND (${machine}::text IS NULL OR machine = ${machine})
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client})) AND (${kind}::text IS NULL OR kind = ${kind})
 		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
+		  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
 		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${limit}`;
-	return json(200, { project, events: rows.reverse() });
+	return json(200, { project, ...(tag === null ? {} : { tag }), events: rows.reverse() });
 }
 
 /** Longer than any text that the clients send. Only an import can hold a longer one. */
