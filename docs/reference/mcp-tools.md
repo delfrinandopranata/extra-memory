@@ -40,6 +40,16 @@ prompts of MCP servers.
 | `open` | None | To list what is still open in the to-do lists of the project |
 | `remember` | `text` | To store this for later sessions |
 
+## Resources
+
+The 50 newest sessions of the project are also resources, which you attach to your prompt yourself. In Claude Code, type `@`
+and a word of the first prompt, then choose the session. Other tools have their own way, and some do not show resources of MCP
+servers.
+
+| Address | Content |
+|---|---|
+| `extra-memory://session/<id>` | The prompts and replies of the session as Markdown, without its tool calls. Of more than 100,000 characters, only the newest part. The address also works for sessions that are not in the list, and with the first characters of an id |
+
 ## Times
 
 `since` and `until` take `today` or `yesterday`, from midnight on the machine of the MCP server, a time ago (`30m`, `12h`, `7d`, `2w`) or an ISO date or time (`2026-12-01`, `2026-12-01T09:00`).

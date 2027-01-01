@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.115.0
+
+### Added
+
+- Past sessions can be attached to a prompt: the MCP server offers the newest ones of the project as
+  [resources](docs/reference/mcp-tools.md#resources). In Claude Code, type `@` and a word of the first prompt.
+
 ## 2.114.0
 
 ### Added
