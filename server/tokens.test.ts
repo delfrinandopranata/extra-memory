@@ -28,6 +28,7 @@ describe.each(databases)("token counts on %s", (_name, open) => {
 		const all = await counted();
 		expect(all.totals).toEqual({ sessions: 2, input: 3_000_000_001, output: 22, cache_read: 200, cache_write: 10 });
 		expect(all.models.map((m: any) => [m.model, m.output])).toEqual([["opus", 12], ["unknown", 10]]);
+		expect(all.sessions.map((s: any) => [s.session_id, s.first_prompt, s.client, s.output, s.input])).toEqual([[`${run}-a`, "hi", "claude-code", 12, 1], [`${run}-b`, "hi", "codex", 10, 3_000_000_000]]);
 		expect(all.days.map((d: any) => [d.day, d.sessions])).toEqual([["2026-05-03", 1], ["2026-05-01", 1]]);
 		expect([all.clients.map((c: any) => c.client), all.machines.map((m: any) => m.machine), all.projects.map((p: any) => p.project)]).toEqual([["claude-code", "codex"], ["mac", "box"], [project]]);
 	});
@@ -37,7 +38,7 @@ describe.each(databases)("token counts on %s", (_name, open) => {
 		expect((await counted("&until=2026-05-02")).totals).toMatchObject({ sessions: 1, output: 12 });
 		await call("/x/session/tag", { id: `${run}-b`, add: ["acme"] });
 		expect((await counted("&tag=acme")).totals).toMatchObject({ sessions: 1, output: 10 });
-		expect(await counted("&since=2027-01-01&machine=none")).toMatchObject({ totals: { sessions: 0, input: 0 }, days: [], models: [] });
+		expect(await counted("&since=2027-01-01&machine=none")).toMatchObject({ totals: { sessions: 0, input: 0 }, days: [], models: [], sessions: [] });
 	});
 	test("counts that are not valid are refused", async () => {
 		for (const counts of [undefined, {}, [null], [count(9, "a", { output: -1 })], [count(9, "a", { input: 1.5 })], [count(9, "a", { ts: "soon" })], [count(9, "a", { uuid: "" })], [count(9, "a", { model: "a\u0000" })]]) {
