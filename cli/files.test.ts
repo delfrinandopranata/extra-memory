@@ -5,14 +5,14 @@ import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { readExport } from "../server/transfer";
 import { handleXm, migrateXm } from "../server/xm";
-import { exportProject, importFrom } from "./files";
+import { exportProject, exportTag, importFrom } from "./files";
 import { OldMemoryError } from "./usage";
 
 let dir: string, sql: Db, old = false;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
 	const { pathname } = new URL(request.url), response = await handleXm(sql, request, pathname);
 	if (!old || pathname !== "/x/export") return response;
-	const { project: _, ...rest } = await response.json() as Record<string, unknown>;
+	const { project: _, tag: __, ...rest } = await response.json() as Record<string, unknown>;
 	return Response.json(rest);
 } });
 const config = { url: `http://127.0.0.1:${server.port}`, token: "t" };
@@ -38,6 +38,16 @@ test("one project is exported with its lists and pins, and nothing of the others
 	for await (const batch of readExport(file)) read.push(...batch.rows.map((row) => (typeof row === "string" ? `${batch.part} ${row}` : `${batch.part} ${row.project}`)));
 	expect(new Set(read)).toEqual(new Set(["pinned_sessions s1", "lists shop", "events shop"]));
 	expect(read).toHaveLength(1007);
+});
+test("the sessions with a tag are exported, without lists, pins and other tags", async () => {
+	const file = join(dir, "tag.gz");
+	await send("/x/session/tag", { id: "s2", add: ["acme", "private-word"] });
+	expect((await exportTag(config, "#Acme", undefined, file, false)).data).toEqual({ file, tag: "acme", encrypted: false, events: 2 });
+	const read = (await Array.fromAsync(readExport(file))).flatMap((b) => b.rows.map((r: any) => [b.part, r.session_id, r.text]));
+	expect(read.sort()).toEqual([["events", "s2", "acme"], ["events", "s2", "text of bank-1"]]);
+	await expect(exportTag(config, "acme", "shop", file, true)).rejects.toThrow("No session of project shop has the tag #acme");
+	old = true;
+	try { await expect(exportTag(config, "acme", undefined, file, true)).rejects.toThrow(OldMemoryError); } finally { old = false; }
 });
 test("the end of a pin is in the file, and comes back with an import", async () => {
 	const file = join(dir, "ends.gz"), until = new Date(Date.now() + 86_400_000).toISOString();

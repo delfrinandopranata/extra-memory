@@ -1574,7 +1574,8 @@ async function transfer(sql: Db, request: Request, url: URL): Promise<Response> 
 	if (part === null || !PARTS.includes(part) || (body && part === "events")) throw new BadRequest(`part must be one of ${PARTS.slice(0, body ? 2 : 3).join(", ")}`);
 	if (!body) {
 		const project = optional(url.searchParams.get("project"), "project");
-		return json(200, { project, ...await exportPage(sql, part, optional(url.searchParams.get("after"), "after"), project) });
+		const tag = oneTag(url.searchParams.get("tag"));
+		return json(200, { project, ...(tag === null ? {} : { tag }), ...await exportPage(sql, part, optional(url.searchParams.get("after"), "after"), project, tag) });
 	}
 	const required = part === "deleted" ? ["session_id", "deleted_at"] : ["project", "list_name", "created_at"];
 	const valid = (row: any) => typeof row === "object" && row !== null && required.every((key) => typeof row[key] === "string" && row[key])

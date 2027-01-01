@@ -811,6 +811,7 @@ delete from the memory stays in the folder. Such a folder cannot be imported.
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project: its events, lists and pins. Folder settings and the ids of deleted sessions are not in the file |
+| `--tag <tag>` | Only sessions with this [tag](#tag), of every project or of the one in `--project`. To-do lists and pins are not in the file, and neither are other tags of these sessions |
 | `--markdown` | Write Markdown files into a folder |
 | `-f`, `--force` | Replace the file if it exists. With `--markdown`: write every file again, for example after [`redact`](#redact) |
 | `--password-file <file>` | Encrypt with the password in this file. Default: the file in `XM_BACKUP_PASSWORD_FILE`, if that is set |

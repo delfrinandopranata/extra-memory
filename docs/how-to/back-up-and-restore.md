@@ -27,6 +27,9 @@ bun cli/main.ts export --project <name> project.jsonl.gz
 gunzip -c project.jsonl.gz | less
 ```
 
+With `--tag acme` in place of `--project <name>`, the file holds the sessions with that [tag](../reference/cli.md#tag), for example all work for one
+client.
+
 The daily backups are on the same disk as the memory. To have a copy on another machine, see
 [Survive the loss of the host](survive-the-loss-of-the-host.md).
 
