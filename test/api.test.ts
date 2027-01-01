@@ -334,6 +334,25 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await edit({ project: "*", task: "Test", to: "x" })).status).toBe(400);
 	});
 
+	test("an item moves to another list, and a list gets another name", async () => {
+		const mine = `${project}-move`, put = (list: string, fields: object) => call("/x/work-state", { project: mine, list, fields });
+		for (const fields of [{ task: "one", status: "todo", due: "2999-01-31" }, { task: "one", status: "doing" }, { task: "two", status: "todo" }, { note: "state" }]) await put("a", fields);
+		const move = (body: object) => call("/x/work-state/move", { project: mine, ...body });
+		const lists = async () => (await call(`/x/work-state?project=${mine}`)).body.lists.map((l: any) => [l.list, l.items.map((i: any) => [i.task, i.status, i.due])]).sort();
+		const { status, body } = await move({ list: "a", task: "one", to: "b" });
+		expect([status, body.entries, body.lists[0].list]).toEqual([200, 2, "b"]);
+		expect(await lists()).toEqual([["a", [["two", "todo", undefined]]], ["b", [["one", "doing", "2999-01-31"]]]]);
+		await put("a", { task: "one", status: "todo" });
+		expect((await move({ list: "a", task: "one", to: "b" })).body.error).toContain("already has an item");
+		expect((await move({ list: "a", to: "b" })).body.error).toContain("exists already");
+		expect((await move({ list: "a", to: "a" })).status).toBe(400);
+		expect((await move({ list: "a", task: "none", to: "b" })).status).toBe(404);
+		expect((await move({ list: "none", to: "c" })).status).toBe(404);
+		expect((await move({ project: "*", list: "a", to: "c" })).status).toBe(400);
+		expect((await move({ list: "a", to: "c" })).body).toMatchObject({ entries: 3, lists: [{ list: "c", state: { note: "state" } }] });
+		expect((await lists()).map((l: any) => l[0])).toEqual(["b", "c"]);
+	});
+
 	test("recap names the files that each session changed on each day", async () => {
 		const mine = `${project}-recap-files`, cwd = `/home/u/${mine}`;
 		const at = (n: number, ts: string, over = {}) => event(7800 + n, { project: mine, session_id: `recap-files-${run}`, ts, cwd, ...over });

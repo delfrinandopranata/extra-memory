@@ -633,6 +633,8 @@ partly in this one: these stay.
 `done` and `drop` take an item's text, or words that only one item contains. A list closes with its last open item.
 
 `extra-memory lists edit <list> <task> --to <text>` corrects the text of an item. It keeps its status, its day and its place.
+`lists move <list> <task> --to <other list>` puts an item into another list of the project, which it makes if there is none, and
+`lists rename <list> --to <name>` gives a whole list another name.
 
 | Flag | Meaning |
 |---|---|
@@ -641,7 +643,7 @@ partly in this one: these stay.
 | `-a`, `--all` | Include finished lists and items |
 | `--due <day>` | With `add` or `start`: the day by which the item is due, as `today`, `tomorrow`, `3d`, `2w` or `2027-01-31`. `none` takes it off |
 | `--due <day>` | Without an action: only open items that are due by that day, or overdue |
-| `--to <text>` | With `edit`: the new text of the item |
+| `--to <text>` | With `edit`: the new text of the item. With `move`: the other list. With `rename`: the new name |
 | `--markdown` | Without an action: print the items with check boxes, as Markdown |
 | `--calendar` | Without an action: print the open items with a due day as a calendar file |
 | `--dry-run` | With `import`: say what would change, and change nothing |
