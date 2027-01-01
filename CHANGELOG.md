@@ -6,6 +6,17 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.172.0
+
+### Added
+
+- `extra-memory note --tag acme <text>` gives a note a [tag](docs/reference/cli.md#tag) at once, and `extra-memory notes --tag acme` lists the notes with it. AI tools give `tags` to `remember`.
+- `GET /x/events` takes `tag`.
+
+### Fixed
+
+- `extra-memory notes` and the notes in the browser listed each tag and name of a note as a note of its own.
+
 ## 2.171.0
 
 ### Added

@@ -257,7 +257,7 @@ test("one page says where every project stands", async () => {
 });
 test("notes and pins are on one page, the newest note first", async () => {
 	const text = await (await read("/notes?project=shop")).text();
-	expect(asked.map((a) => a.path)).toEqual(expect.arrayContaining(["/x/pins?project=shop", "/x/events?project=shop&client=note&limit=50"]));
+	expect(asked.map((a) => a.path)).toEqual(expect.arrayContaining(["/x/pins?project=shop", "/x/events?project=shop&client=note&kind=prompt&limit=50"]));
 	expect(text).toContain("<h2>Pinned, so every new session");
 	expect(text.match(/pinned until <time/g)).toHaveLength(1);
 	expect(text).toContain("<h2>2 notes</h2>");
@@ -265,7 +265,7 @@ test("notes and pins are on one page, the newest note first", async () => {
 	expect(text.indexOf("id=note%3A2")).toBeLessThan(text.indexOf("id=note%3A1"));
 	asked.length = 0;
 	const found = await (await read("/notes?q=port")).text();
-	expect(asked.find((a) => a.path === "/x/search")?.body).toEqual({ query: "port", client: "note", limit: 50 });
+	expect(asked.find((a) => a.path === "/x/search")?.body).toEqual({ query: "port", client: "note", kind: "prompt", limit: 50 });
 	expect(found).toContain("<h2>No note</h2>");
 	expect(found).not.toContain("Pinned, so");
 });

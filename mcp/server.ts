@@ -146,6 +146,7 @@ const TOOLS = [
 			text: { ...str, description: "What to remember, understandable without this conversation" },
 			request: { ...str, description: "What the user asked for, in a sentence" },
 			project: { ...str, description: "Defaults to the current project" },
+			tags: { type: "array", items: str, description: "Tags for it, one word each, only when the user names them" },
 		} },
 	},
 	{
@@ -367,8 +368,11 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			if (!text) throw new Error("text is required");
 			const request = typeof args.request === "string" && args.request.trim() ? args.request.trim() : `Remember: ${clip(text, 200)}`;
 			const named = typeof args.project === "string" && args.project.trim() !== "*" ? args.project.trim() : "";
+			if (args.tags !== undefined && (!Array.isArray(args.tags) || args.tags.some((t) => typeof t !== "string" || !t.trim()))) throw new Error("tags must be a list of texts");
+			const tags = (args.tags ?? []) as string[];
 			const now = Date.now();
-			const base = { session_id: noteSession, tool: null, // A named project must not be replaced by that of the folder.
+			// A tag is for a whole session, so what gets one does not share a session with the other notes.
+			const base = { session_id: tags.length > 0 ? `mcp:${crypto.randomUUID()}` : noteSession, tool: null, // A named project must not be replaced by that of the folder.
 				...(named ? { project: named, cwd: null } : { project: projectOf(here()), cwd: here() }),
 				machine: MACHINE, account: await accountOf(), client: clientName === null ? null : toolOf(clientName).name };
 			const id = `mcp:${crypto.randomUUID()}`;
@@ -381,6 +385,11 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			if (stored.inserted === 0) {
 				noteSession = `mcp:${crypto.randomUUID()}`;
 				await api(config, "/x/ingest", { body: { cwd, events: events.map((e) => ({ ...e, session_id: noteSession })) } });
+			}
+			if (tags.length > 0) {
+				const tagged = await api<{ tags: string[] }>(config, "/x/session/tag", { body: { id: base.session_id, add: tags } })
+					.catch((error: Error) => { throw new Error(`It is stored as session ${base.session_id}, but without the tags: ${error.message}. Do not store it again: use the \`tag\` tool`); });
+				return { remembered: true, session_id: base.session_id, tags: tagged.tags };
 			}
 			return { remembered: true, session_id: noteSession };
 		}

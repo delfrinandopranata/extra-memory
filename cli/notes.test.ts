@@ -38,3 +38,17 @@ test("changes nothing but a note", async () => {
 	await expect(editNote(config, "note:none", [" "])).rejects.toThrow("the note is empty");
 	expect((await sql`SELECT text FROM xm.events WHERE uuid = 's-1'`)[0].text).toBe("the port");
 });
+
+test("a note gets tags at once, and its tags and name are no notes", async () => {
+	const { data, text } = await note(config, ["monthly invoices"], "bills", false, undefined, undefined, undefined, ["#Acme", "billing"]);
+	expect(data).toMatchObject({ tags: ["acme", "billing"] });
+	expect(text).toStartWith("Stored with #acme #billing. ");
+	await fetch(`${config.url}/x/session/name`, { method: "POST", body: JSON.stringify({ id: data.session_id, name: "acme wishes" }) });
+	await note(config, ["no tag"], "bills");
+	expect((await notes(config, [], { project: "bills" }, 20)).data.notes.map((n) => n.text)).toEqual(["no tag", "monthly invoices"]);
+	expect((await notes(config, [], { tag: "acme" }, 20)).data.notes.map((n) => n.session_id)).toEqual([data.session_id]);
+	expect((await notes(config, ["invoices"], { tag: "acme" }, 20)).data.notes).toHaveLength(1);
+	expect((await notes(config, ["acme"], { project: "bills" }, 20)).data.notes).toEqual([]);
+	expect((await notes(config, [], { project: "bills", tag: "none" }, 20)).text).toContain("in project bills with the tag #none.");
+	await expect(note(config, ["x"], "bills", false, undefined, undefined, undefined, ["a+b"])).rejects.toThrow("The note is stored, but without the tag");
+});
