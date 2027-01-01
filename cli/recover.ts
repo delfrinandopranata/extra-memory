@@ -1,7 +1,7 @@
 /** `extra-memory recover`: the text of a file as the AI tools left it, put together from their stored changes. */
 import { existsSync } from "node:fs";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { api, type ClientConfig } from "../client/common";
 import { cleanPath, EDIT_TOOLS } from "../server/file";
 import { CUT, type Input, isFile, readPartial, textOf } from "./changes";
@@ -111,7 +111,7 @@ export async function recover(config: ClientConfig, given: string, filter: Recor
 		const made = newestFirst()[0]?.[1], base = made?.[lastWrite(made)];
 		if (base && Date.parse(waiting[0]!.last_ts) < Date.parse(base.ts)) break;
 		await Promise.all(waiting.splice(0, AT_ONCE).map(async (session) => {
-			const { session: { cwd }, events } = (await transcript(config, session.session_id, "tool")).data as { session: { cwd?: string | null }; events: Entry[] };
+			const { session: { cwd }, events } = (await transcript(config, session.session_id, "tool", undefined, basename(path))).data as { session: { cwd?: string | null }; events: Entry[] };
 			for (const e of events) {
 				if (!EDIT_TOOLS.includes(String(e.tool).toLowerCase()) || Date.parse(e.ts) >= before) continue;
 				for (const step of stepsOf(e.tool!, e.text).filter((s) => wanted(s.path))) {
