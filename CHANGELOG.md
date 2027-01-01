@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.100.0
+
+### Added
+
+- [`extra-memory code`](docs/reference/cli.md#code) lists the code that an AI gave in its replies, by words and language.
+  `--raw` prints only the first match, to save it in a file.
+
 ## 2.99.0
 
 ### Added
