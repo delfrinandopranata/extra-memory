@@ -50,6 +50,18 @@ export function pauseOf(text: string): string {
 	return String(Number(text));
 }
 
+/** The hours of an agreed time, such as 40 or 7.5. */
+export function budgetOf(text: string): number {
+	if (!/^\d{1,5}(\.\d{1,2})?$/.test(text) || Number(text) === 0) throw new UsageError(`--budget must be a number of hours, such as 40 or 7.5, not "${text}"`);
+	return Number(text);
+}
+
+/** How much of an agreed time is used. It counts whole minutes, as the time is shown. */
+export function withBudget<T extends { data: { seconds: number }; text: string }>(result: T, hours: number) {
+	const agreed = Math.round(hours * 60), used = Math.round(result.data.seconds / 60), left = agreed - used;
+	return { data: { ...result.data, budget: { hours, seconds_left: left * 60 } }, text: `${length(used * 60)} of ${length(agreed * 60)} used (${Math.floor((used * 100) / agreed)}%), ${left < 0 ? `${length(-left * 60)} over` : `${length(left * 60)} left`}\n\n${result.text}` };
+}
+
 /** The time just before one, and as long. Before whole months, of UTC or of this machine, come as many whole months, also when those have fewer days. */
 export function timeBefore(since: string, until: string | null, now = new Date()): { since: string; until: string } {
 	const from = new Date(since), to = until === null ? now : new Date(until), first = (d: Date) => d.toISOString().slice(8) === "01T00:00:00.000Z";
