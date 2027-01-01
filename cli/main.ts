@@ -28,7 +28,7 @@ import { follow } from "./follow";
 import { move } from "./move";
 import { space } from "./space";
 import { start } from "./start";
-import { tag, tags } from "./tag";
+import { renameTag, tag, tags } from "./tag";
 import { webPage } from "./page";
 import { name } from "./name";
 import { exportMarkdown } from "./folder";
@@ -552,16 +552,21 @@ export const COMMANDS: Record<string, Command> = {
 	},
 	tag: {
 		summary: "Give a session tags, to find related work again, or list the tags",
-		usage: "tag [<id> <tags...>]",
-		examples: ["tag", "tag 0b9c2f6e release billing", "tag 0b9c2f6e billing --remove", "sessions --tag release --project '*'"],
-		flags: { project: "Without an id: only tags of this project (default: every project)", remove: "Take these tags off, or all of them" },
+		usage: "tag [<id> <tags...> | <tag> --to <new tag>]",
+		examples: ["tag", "tag 0b9c2f6e release billing", "tag 0b9c2f6e billing --remove", "tag relase --to release   (in every session)", "sessions --tag release --project '*'"],
+		flags: { project: "Without an id: only tags of this project (default: every project)", remove: "Take these tags off, or all of them", to: "Give this tag another name, in every session that has it" },
 		args: [0, Infinity],
 		run(config, [id, ...words], values) {
 			if (id === undefined) {
 				if (values.remove) throw new UsageError("say of which session: tag <id> --remove");
+				if (values.to !== undefined) throw new UsageError("say which tag: tag <old tag> --to <new tag>");
 				return tags(config, values.project === "*" ? undefined : values.project);
 			}
 			if (values.project !== undefined) throw new UsageError("give a session id or --project, not both");
+			if (values.to !== undefined) {
+				if (words.length > 0 || values.remove) throw new UsageError("usage: extra-memory tag <old tag> --to <new tag>");
+				return renameTag(config, id, values.to);
+			}
 			return tag(config, id, words, values.remove === true);
 		},
 	},

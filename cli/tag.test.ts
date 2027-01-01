@@ -6,7 +6,7 @@ import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
 import { hours } from "./hours";
 import { recap } from "./recap";
-import { tag, tags } from "./tag";
+import { renameTag, tag, tags } from "./tag";
 
 let dir: string, sql: Db;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
@@ -62,4 +62,18 @@ test("takes some tags off, or all, and refuses what is no tag", async () => {
 	await expect(tag(config, "none-1", ["x"], false)).rejects.toThrow("session not found");
 	await expect(tag(config, "aaaa", [], false)).rejects.toThrow("say the tag");
 	expect((await get("/x/sessions")).sessions.map((s: any) => s.tags)).toEqual([["release"], []]);
+});
+test("a tag gets another name in every session, also one that exists", async () => {
+	const many = Array.from({ length: 103 }, (_, n) => `many-${n}`);
+	await ingest(many.map((id, n) => event(id, n % 2 ? "p" : "q", n)));
+	for (const id of many) await tag(config, id, ["tpyo"], false);
+	await tag(config, "many-0", ["typo"], false);
+	expect((await renameTag(config, "#Tpyo", "TYPO")).text).toBe("#tpyo is now #typo, in 103 sessions.");
+	expect(await tagged("tpyo")).toEqual([]);
+	expect((await tags(config, undefined)).data.tags.find((t) => t.tag === "typo")?.sessions).toBe(103);
+	expect((await tagged("typo"))[0][1]).toEqual(["typo"]);
+	await expect(renameTag(config, "typo", "#Typo")).rejects.toThrow("two different tags");
+	await expect(renameTag(config, "none", "x")).rejects.toThrow("No session has the tag #none");
+	await expect(renameTag(config, "typo", "two words")).rejects.toThrow("one word");
+	expect((await tags(config, undefined)).data.tags.find((t) => t.tag === "typo")?.sessions).toBe(103);
 });
