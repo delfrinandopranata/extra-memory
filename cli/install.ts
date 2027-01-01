@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { clineDir, clineMcp, clinePlugin } from "../client/cline";
 import { codebuddyDir } from "../client/codebuddy";
 import { crushDir } from "../client/crush";
+import { disconnected, setDisconnected } from "../client/disconnected";
 import { droidDir } from "../client/droid";
 import { gooseConfig, gooseDb, gooseDir, gooseHooks, goosePluginDir } from "../client/goose";
 import { callsUs, cursorHooks, kiloDir, kiloPlugin, opencodeDir, opencodePlugin } from "../client/common";
@@ -26,16 +27,16 @@ import { xumDir } from "../client/xum";
 const REPO = resolve(import.meta.dir, "..");
 const BUN = process.execPath;
 const SERVER = join(REPO, "mcp", "server.ts");
-const NAME = "extra-memory";
+export const NAME = "extra-memory";
 /** The name before 2.0.0. Its hooks and MCP server are replaced. */
-const OLD_NAME = "claude-extra-mem";
+export const OLD_NAME = "claude-extra-mem";
 
 type Mode = "session-start" | "prompt" | "tool" | "stop";
 type Hooks = Record<string, Mode>;
 interface Hook { type?: string; command?: string; timeout?: number }
 /** Cursor puts the hook itself where the other tools have a group. */
-interface Group extends Hook { matcher?: string; hooks?: Hook[] }
-const hooksOf = (group: Group): Hook[] => group.hooks ?? (group.command === undefined ? [] : [group]);
+export interface Group extends Hook { matcher?: string; hooks?: Hook[] }
+export const hooksOf = (group: Group): Hook[] => group.hooks ?? (group.command === undefined ? [] : [group]);
 export interface Settings { hooks?: Record<string, Group[]>; [key: string]: unknown }
 
 const CLAUDE_HOOKS: Hooks = { SessionStart: "session-start", UserPromptSubmit: "prompt", Stop: "stop" };
@@ -60,8 +61,12 @@ type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 const hookCommand = (repo: string, mode: Mode, client: HookSet["client"], home?: string) =>
 	`${shellPath(join(repo, "client", "hook.ts"), home)} ${mode}${client ? ` --client ${client}` : ""}`;
 
+/** Whether a hook runs this copy of the repository, or another one. */
+export const isOurHook = (command: unknown, client: HookSet["client"]) => typeof command === "string" &&
+	(["session-start", "prompt", "tool", "stop"] as const).some((mode) => command.endsWith(hookCommand(REPO, mode, client)) || hookPattern(mode).test(command));
+
 /** OpenHands reads its events also without "hooks" around them, and as `user_prompt_submit`. Both forms at once are an error to it. */
-const isBare = (settings: Settings, set: HookSet) => set.bare === true && settings.hooks === undefined && Object.keys(settings).length > 0;
+export const isBare = (settings: Settings, set: HookSet) => set.bare === true && settings.hooks === undefined && Object.keys(settings).length > 0;
 const snake = (event: string) => event.replace(/(?<!^)[A-Z]/g, "_$&").toLowerCase();
 
 /** The settings with each hook registered exactly once. Everything else, other hooks included, stays as it is. */
@@ -91,11 +96,11 @@ export function withHooks(settings: Settings, set: HookSet, bun: string, repo: s
 	return { settings: next, changed };
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-const readText = (file: string): Promise<string | null> => Bun.file(file).text().catch((error) => { if (error.code === "ENOENT") return null; throw error; });
+export const readText = (file: string): Promise<string | null> => Bun.file(file).text().catch((error) => { if (error.code === "ENOENT") return null; throw error; });
 
-async function readJson(file: string): Promise<{ text: string | null; settings: Settings }> {
+export async function readJson(file: string): Promise<{ text: string | null; settings: Settings }> {
 	const text = await readText(file);
 	if (text === null || !text.trim()) return { text, settings: {} };
 	let settings: unknown;
@@ -115,7 +120,7 @@ const editJson = (link: string, dryRun: boolean, change: (settings: Settings) =>
 });
 
 /** Replaces a file in one step, with a backup of the old one. A linked file stays a link. */
-async function editFile(link: string, dryRun: boolean, change: (file: string) => Promise<{ text: string | null; next: string | null }>): Promise<string[]> {
+export async function editFile(link: string, dryRun: boolean, change: (file: string) => Promise<{ text: string | null; next: string | null }>): Promise<string[]> {
 	const file = await realpath(link).catch(() => link);
 	const { text, next } = await change(file);
 	if (next === null || next === text) return [`${file} is already right`];
@@ -220,7 +225,7 @@ const codexConfig = (dir: string, dryRun: boolean, env?: Record<string, string>)
 interface TomlHook { event?: unknown; type?: unknown; command?: unknown; [key: string]: unknown }
 const eventOf = (hook: TomlHook) => hook.event ?? hook.type;
 
-function tomlHooks(text: string, file: string): TomlHook[] {
+export function tomlHooks(text: string, file: string): TomlHook[] {
 	let hooks: unknown;
 	try { ({ hooks = [] } = Bun.TOML.parse(text) as { hooks?: unknown }); } catch { throw new Error(`${file} is not valid TOML. Nothing in it was changed`); }
 	if (!Array.isArray(hooks) || !hooks.every(isObject)) throw new Error(`"hooks" in ${file} does not have the expected form. Nothing in it was changed`);
@@ -330,9 +335,9 @@ interface Client {
 
 const inHome = (...parts: string[]) => join(homedir(), ...parts);
 const claudeDir = () => process.env.CLAUDE_CONFIG_DIR || inHome(".claude");
-const codexDir = () => process.env.CODEX_HOME || inHome(".codex");
-const zedSettings = () => join((process.platform === "linux" && process.env.XDG_CONFIG_HOME) || inHome(".config"), "zed", "settings.json");
-const claudeDesktopDir = () => (process.platform === "darwin" ? inHome("Library", "Application Support", "Claude") : join(process.env.XDG_CONFIG_HOME || inHome(".config"), "Claude"));
+export const codexDir = () => process.env.CODEX_HOME || inHome(".codex");
+export const zedSettings = () => join((process.platform === "linux" && process.env.XDG_CONFIG_HOME) || inHome(".config"), "zed", "settings.json");
+export const claudeDesktopDir = () => (process.platform === "darwin" ? inHome("Library", "Application Support", "Claude") : join(process.env.XDG_CONFIG_HOME || inHome(".config"), "Claude"));
 const has = (program: string) => Bun.which(program) !== null;
 const STDIO = { command: BUN, args: [SERVER] };
 
@@ -340,7 +345,7 @@ const installHooks = (set: HookSet & { file: () => string }, dryRun: boolean) =>
 	if (!set.within) return withHooks(s, set, BUN, REPO).settings;
 	return { ...s, [set.within]: withHooks(hooksWithin(s, set.within), set, BUN, REPO).settings };
 });
-function hooksWithin(settings: Settings, name: string): Settings {
+export function hooksWithin(settings: Settings, name: string): Settings {
 	const inner = settings[name] ?? {}, hooks = isObject(inner) ? inner.hooks ?? {} : null;
 	if (!isObject(hooks) || !Object.values(hooks).every((v) => Array.isArray(v) && v.every(isObject))) throw new Error(`"${name}" does not have the expected form. Nothing in it was changed`);
 	return inner as Settings;
@@ -603,7 +608,7 @@ async function commandsOf(hooks: HookSet & { file: () => string }): Promise<(eve
 
 /** For each tool found on this machine that has hooks: the hook events that are not registered. */
 export async function missingHooks(): Promise<{ found: string[]; problems: string[]; /** The tools that `install` can repair. */ fixes: string[] }> {
-	const found = Object.entries(CLIENTS).filter(([, c]) => c.found());
+	const off = disconnected(), found = Object.entries(CLIENTS).filter(([name, c]) => !off.includes(name) && c.found());
 	const problems: string[] = [], fixes: string[] = [];
 	for (const [name, { label, hooks, plugin }] of found) {
 		if (plugin && !plugin()) {
@@ -626,16 +631,24 @@ export async function missingHooks(): Promise<{ found: string[]; problems: strin
 
 /** Connects the named tools, or every tool found. One that fails does not stop the others; `ok` is then false. */
 export async function install(names: string[], dryRun: boolean): Promise<{ data: { ok: boolean; [key: string]: unknown }; text: string }> {
-	const chosen = names.length > 0 ? [...new Set(names)] : Object.keys(CLIENTS).filter((name) => CLIENTS[name].found());
+	const off = disconnected(), here = names.length > 0 ? [] : Object.keys(CLIENTS).filter((name) => CLIENTS[name].found());
+	const chosen = names.length > 0 ? [...new Set(names)] : here.filter((name) => !off.includes(name)), kept = here.filter((name) => off.includes(name));
+	if (kept.length > 0 && chosen.length === 0) throw new Error(`Every AI tool found here was disconnected. Name one to connect it again: ${kept.join(", ")}`);
 	if (chosen.length === 0) throw new Error(`No supported AI tool was found. Name one to connect it anyway: ${Object.keys(CLIENTS).join(", ")}`);
 	const results = [];
 	for (const name of chosen) {
 		// Some of these commands take seconds: say what is going on, apart from the result.
 		if (!dryRun) console.error(`Connecting ${CLIENTS[name].label} ...`);
-		try { results.push({ client: name, ok: true, steps: await CLIENTS[name].install(dryRun) }); }
+		try {
+			results.push({ client: name, ok: true, steps: await CLIENTS[name].install(dryRun) });
+			// VS Code and Copilot CLI share their hooks and sessions.
+			const on = ["vscode", "copilot"].includes(name) ? ["vscode", "copilot"] : [name], left = disconnected();
+			if (!dryRun && left.some((tool) => on.includes(tool))) await setDisconnected(left.filter((tool) => !on.includes(tool)));
+		}
 		catch (error) { results.push({ client: name, ok: false, steps: [(error as Error).message] }); }
 	}
 	const lines = results.flatMap((r) => [`${CLIENTS[r.client].label}${r.ok ? "" : ": failed"}`, ...r.steps.map((s) => `  ${s}`)]);
+	if (kept.length > 0) lines.push(`Left out, as you disconnected ${kept.length === 1 ? "it" : "them"}: ${kept.map((name) => CLIENTS[name].label).join(", ")}. To connect again: ${NAME} install ${kept.join(" ")}`);
 	if (!dryRun) lines.push(`New sessions use this. Check the connection with: ${NAME} doctor`);
 	return { data: { ok: results.every((r) => r.ok), dry_run: dryRun, clients: results }, text: lines.join("\n") };
 }

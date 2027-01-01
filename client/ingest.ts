@@ -17,6 +17,7 @@ import { api, loadConfig, MACHINE, projectOf, STATE_DIR, type ClientConfig } fro
 import { copilotEvents, copilotMeta, copilotSessions, isCopilotFile } from "./copilot";
 import { clip, MAX_PROMPT, MAX_REPLY, MAX_TOOL, sendEvents, type XmEvent } from "./events";
 import { crushFiles, crushMessages, isCrushFile } from "./crush";
+import { disconnected } from "./disconnected";
 import { droidEvents, droidMeta, droidSessions, isDroidFile } from "./droid";
 import { gooseFiles, gooseMessages, isGooseFile } from "./goose";
 import { grokEvents, grokMeta, grokSessions, isGrokFile } from "./grok";
@@ -345,16 +346,17 @@ async function sinceOf({ all, recent, days }: IngestArgs): Promise<number | null
 async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): AsyncGenerator<{ path: string; own: boolean }> {
 	for (const path of files) yield { path, own };
 	if (sinceMs === null) return;
-	for (const path of crushFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for (const path of gooseFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for (const path of nanocoderFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for (const path of xumFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for (const path of openclawFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for await (const path of clineFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for await (const path of openhandsSessions(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for await (const path of vibeSessions(sinceMs)) if (!files.includes(path)) yield { path, own: false };
-	for await (const path of transcripts(grokSessions(), sinceMs)) if (isGrokFile(path) && !files.includes(path)) yield { path, own: false }; // other files are there too
-	for (const dir of [PROJECTS, codexSessions(), interpreterSessions(), copilotSessions(), codebuddySessions(), droidSessions(), qwenSessions(), kimiSessions(), lettaSessions(), piSessions(), ompSessions()]) for await (const path of transcripts(dir, sinceMs)) if (!files.includes(path)) yield { path, own: false };
+	const off = disconnected(), dir = (sessions: string) => () => transcripts(sessions, sinceMs);
+	const sources: Record<string, () => Iterable<string> | AsyncIterable<string>> = {
+		crush: () => crushFiles(sinceMs), goose: () => gooseFiles(sinceMs), nanocoder: () => nanocoderFiles(sinceMs), xum: () => xumFiles(sinceMs), openclaw: () => openclawFiles(sinceMs),
+		cline: () => clineFiles(sinceMs), openhands: () => openhandsSessions(sinceMs), vibe: () => vibeSessions(sinceMs), "grok-build": dir(grokSessions()),
+		"claude-code": dir(PROJECTS), codex: dir(codexSessions()), interpreter: dir(interpreterSessions()), copilot: dir(copilotSessions()), codebuddy: dir(codebuddySessions()), droid: dir(droidSessions()),
+		qwen: dir(qwenSessions()), kimi: dir(kimiSessions()), letta: dir(lettaSessions()), pi: dir(piSessions()), omp: dir(ompSessions()),
+	};
+	for (const [client, paths] of Object.entries(sources)) {
+		if (off.includes(client)) continue;
+		for await (const path of paths()) if (!files.includes(path) && (client !== "grok-build" || isGrokFile(path))) yield { path, own: false }; // other files are there too
+	}
 }
 
 if (import.meta.main) {
@@ -375,7 +377,7 @@ if (import.meta.main) {
 	}
 	if (args.all || args.recent || args.days !== null) state = await afterRestore(config, state);
 	const sinceMs = await sinceOf(args);
-	if (sinceMs !== null) {
+	if (sinceMs !== null && !disconnected().includes("zed")) {
 		// The end of a thread can have been left out last time, as not finished.
 		try { total += await ingestZed(config, state, sinceMs - 2 * QUIET_MS); } catch (error) {
 			failed++;

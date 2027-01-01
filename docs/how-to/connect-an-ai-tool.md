@@ -67,3 +67,15 @@ follows that. If yours does not, add this line to its rules or instructions file
 ```text
 When a task is finished, call the extra-memory tool remember with what was asked, what was done and what was learned.
 ```
+
+## Disconnect a tool
+
+See what would change, then do it:
+
+```bash
+bun cli/main.ts uninstall codex --dry-run
+bun cli/main.ts uninstall codex
+```
+
+Then restart the tool. Its new sessions are no longer stored, and it no longer recalls or searches anything. What is already
+stored stays: [delete memory](delete-memory.md) says how to remove it. To connect it again, run `bun cli/main.ts install codex`.
