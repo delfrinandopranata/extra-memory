@@ -19,6 +19,8 @@ test("a tool that gives another name is named by its settings", () => {
 		expect(toolOf("codex-mcp-client").name).toBe("codex");
 		process.env.XM_CLIENT = "hermes";
 		expect(toolOf("mcp").name).toBe("hermes");
+		process.env.XM_CLIENT = "llxprt"; // LLxprt Code gives the name of Gemini CLI
+		expect(toolOf("gemini-cli-mcp-client").name).toBe("llxprt");
 		process.env.XM_CLIENT = "interpreter"; // Open Interpreter gives the name of Codex
 		expect(toolOf("codex-mcp-client")).toEqual({ name: "interpreter", stored: true });
 	} finally { delete process.env.XM_CLIENT; }

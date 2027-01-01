@@ -28,7 +28,7 @@ Only the memory API talks to Postgres.
 
 ## Capture reads transcripts, not the conversation
 
-Claude Code, Codex CLI, Open Interpreter, Copilot CLI, Qwen Code, Kimi Code, Mistral Vibe, Aider, Cline, CodeBuddy Code, Factory droid, OpenHands CLI, Letta Code, Grok Build, Nanocoder, Pi and Oh My Pi already write every session to files on your disk, and OpenClaw, Crush, goose and Hermes Agent to a database. extra-memory reads those files instead of
+Claude Code, Codex CLI, Open Interpreter, Copilot CLI, Qwen Code, Kimi Code, Mistral Vibe, Aider, Cline, CodeBuddy Code, Factory droid, OpenHands CLI, Letta Code, LLxprt Code, Grok Build, Nanocoder, Pi and Oh My Pi already write every session to files on your disk, and OpenClaw, Crush, goose and Hermes Agent to a database. extra-memory reads those files instead of
 watching the session. That has three effects:
 
 - It needs no AI. Text is stored as it is, only shortened when it is very long.
@@ -43,7 +43,8 @@ sessions without hooks, and whatever could not be sent while the host was asleep
 
 Gemini CLI and Cursor hand the prompt and the reply to their hooks (tool calls of Gemini CLI come from its session file), and opencode and Kilo Code hand their messages to a plugin, so they are taken from
 there. They wait in a small folder until the
-API has them.
+API has them. LLxprt Code keeps no file of a one-off run such as `llxprt "fix the test"`, so its hooks keep the prompt and the reply
+in the same way, and send them when the run ends.
 
 Zed has no hooks, but keeps its threads in a database on your disk. The MCP server that Zed starts reads them about 2
 minutes after a thread stops changing. An answer that is still being written waits for the next look. Xum is read in the same way, from the files of its chats.

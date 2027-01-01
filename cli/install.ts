@@ -18,6 +18,7 @@ import { kimiDir } from "../client/kimi";
 import { openclawDir, openclawLinked, openclawPluginDir } from "../client/openclaw";
 import { interpreterDir } from "../client/codex";
 import { lettaDir, lettaMod } from "../client/letta";
+import { llxprtDir, llxprtSettings } from "../client/llxprt";
 import { nanocoderDir, nanocoderSettings } from "../client/nanocoder";
 import { openhandsDir, openhandsHooks } from "../client/openhands";
 import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
@@ -57,7 +58,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "aider" | "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "grok-build" | "hermes" | "interpreter" | "kimi" | "nanocoder" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** The setting that holds "hooks", where it is not at the top of the file. */ within?: string; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+export interface HookSet { hooks: Hooks; client?: "aider" | "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "grok-build" | "hermes" | "interpreter" | "kimi" | "llxprt" | "nanocoder" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** The setting that holds "hooks", where it is not at the top of the file. */ within?: string; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
 
 type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
@@ -412,6 +413,8 @@ const claudeHooks = { hooks: CLAUDE_HOOKS, timeout: 5, file: () => join(claudeDi
 const codexHooks = { hooks: CLAUDE_HOOKS, client: "codex" as const, timeout: 5, file: () => join(codexDir(), "hooks.json") };
 const interpreterHooks = { ...codexHooks, client: "interpreter" as const, file: () => join(interpreterDir(), "hooks.json") };
 const geminiHooks = { hooks: GEMINI_HOOKS, client: "gemini" as const, timeout: 5000, file: () => inHome(".gemini", "settings.json") }; // milliseconds
+/** Its SessionEnd hook stores one-off runs, of which LLxprt keeps no file. */
+const llxprtHooks = { hooks: { ...GEMINI_HOOKS, SessionEnd: "stop" } as Hooks, client: "llxprt" as const, timeout: 5000, file: llxprtSettings };
 /** Newer versions count in seconds, but read 1000 and more as the milliseconds of older ones. */
 const codebuddyHooks = { hooks: CLAUDE_HOOKS, client: "codebuddy" as const, timeout: 5, file: () => join(codebuddyDir(), "settings.json") };
 /** Crush lets no hook add text to a prompt, so only the end of a turn matters. */
@@ -487,6 +490,17 @@ export const CLIENTS: Record<string, Client> = {
 		found: () => has("gemini") || existsSync(geminiHooks.file()),
 		hooks: geminiHooks,
 		install: (dryRun) => editJson(geminiHooks.file(), dryRun, (s) => withServer(withHooks(s, geminiHooks, BUN, REPO).settings, "mcpServers", STDIO)),
+	},
+	llxprt: {
+		label: "LLxprt Code",
+		found: () => has("llxprt") || existsSync(llxprtDir()),
+		hooks: llxprtHooks,
+		install: (dryRun) => editJson(llxprtSettings(), dryRun, (s) => {
+			const { hooksConfig = {} } = s;
+			if (!isObject(hooksConfig)) throw new Error('"hooksConfig" does not have the expected form. Nothing in it was changed');
+			// LLxprt runs no hooks without this. It gives an MCP server the name of Gemini CLI.
+			return { ...withServer(withHooks(s, llxprtHooks, BUN, REPO).settings, "mcpServers", { ...STDIO, env: { XM_CLIENT: "llxprt" } }), hooksConfig: { ...hooksConfig, enabled: true } };
+		}),
 	},
 	"grok-build": {
 		label: "Grok Build",

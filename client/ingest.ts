@@ -29,6 +29,7 @@ import { isLettaFile, lettaEvents, lettaMeta, lettaSessions } from "./letta";
 import { isOpenhandsDir, openhandsNew, openhandsSessions } from "./openhands";
 import { isNanocoderFile, nanocoderEvents, nanocoderFiles } from "./nanocoder";
 import { sendOutbox } from "./outbox";
+import { isLlxprtFile, llxprtEvents, llxprtMeta, llxprtSessions } from "./llxprt";
 import { isPiFile, ompSessions, piEvents, piMeta, piSessions } from "./pi";
 import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
 import { isVibeSession, vibeChanged, vibeEvents, vibeSessions } from "./vibe";
@@ -134,6 +135,7 @@ async function readerOf(path: string): Promise<((raw: string) => XmEvent[]) | nu
 	if (isGrokFile(path)) { const meta = await grokMeta(path); return meta && ((raw) => grokEvents(raw, meta)); }
 	if (isKimiFile(path)) { const meta = await kimiMeta(path); return meta && ((raw) => kimiEvents(raw, meta)); }
 	if (isLettaFile(path)) { const meta = await lettaMeta(path); return meta && ((raw) => lettaEvents(raw, meta)); }
+	if (isLlxprtFile(path)) { const meta = await llxprtMeta(path); return meta && ((raw) => llxprtEvents(raw, meta)); }
 	if (isPiFile(path)) { const meta = await piMeta(path); return meta && ((raw) => piEvents(raw, meta)); }
 	return (raw) => eventsOf(JSON.parse(raw) as Line);
 }
@@ -318,7 +320,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Aider, Cline, CodeBuddy Code, droid, Crush, goose, Grok Build, OpenHands CLI, Qwen Code, Kimi Code, Letta Code, Pi, Oh My Pi, Open Interpreter, Mistral Vibe, Nanocoder, OpenClaw, Xum and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Aider, Cline, CodeBuddy Code, droid, Crush, goose, Grok Build, OpenHands CLI, Qwen Code, Kimi Code, Letta Code, LLxprt Code, Pi, Oh My Pi, Open Interpreter, Mistral Vibe, Nanocoder, OpenClaw, Xum and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -371,11 +373,11 @@ async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): A
 		aider: () => aiderFiles(sinceMs), crush: () => crushFiles(sinceMs), goose: () => gooseFiles(sinceMs), hermes: () => hermesFiles(sinceMs), nanocoder: () => nanocoderFiles(sinceMs), xum: () => xumFiles(sinceMs), openclaw: () => openclawFiles(sinceMs),
 		cline: () => clineFiles(sinceMs), openhands: () => openhandsSessions(sinceMs), vibe: () => vibeSessions(sinceMs), "grok-build": dir(grokSessions()),
 		"claude-code": dir(PROJECTS), codex: dir(codexSessions()), interpreter: dir(interpreterSessions()), copilot: dir(copilotSessions()), codebuddy: dir(codebuddySessions()), droid: dir(droidSessions()),
-		qwen: dir(qwenSessions()), kimi: dir(kimiSessions()), letta: dir(lettaSessions()), pi: dir(piSessions()), omp: dir(ompSessions()),
+		qwen: dir(qwenSessions()), kimi: dir(kimiSessions()), letta: dir(lettaSessions()), llxprt: dir(llxprtSessions()), pi: dir(piSessions()), omp: dir(ompSessions()),
 	};
 	for (const [client, paths] of Object.entries(sources)) {
 		if (off.includes(client)) continue;
-		for await (const path of paths()) if (!files.includes(path) && (client !== "grok-build" || isGrokFile(path))) yield { path, own: false }; // other files are there too
+		for await (const path of paths()) if (!files.includes(path) && (client !== "grok-build" || isGrokFile(path)) && (client !== "llxprt" || isLlxprtFile(path))) yield { path, own: false }; // other files are there too
 	}
 }
 

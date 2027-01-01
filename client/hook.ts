@@ -1,10 +1,10 @@
 /**
- * Hook of Aider, Claude Code, Codex CLI, Hermes Agent, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose, Grok Build, OpenHands CLI, Nanocoder and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Aider, Claude Code, Codex CLI, Hermes Agent, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, LLxprt Code, Qwen Code, Kimi Code, Mistral Vibe, goose, Grok Build, OpenHands CLI, Nanocoder and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   tool           Grok Build only: gives the model what the other two found, with a tool call
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|tool|stop> [--client aider|cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|grok-build|hermes|interpreter|kilo|kimi|letta|nanocoder|omp|openclaw|opencode|openhands|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|tool|stop> [--client aider|cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|grok-build|hermes|interpreter|kilo|kimi|letta|llxprt|nanocoder|omp|openclaw|opencode|openhands|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -20,6 +20,7 @@ import { hermesDir, isLocalHermes } from "./hermes";
 import { api, currentAccount, loadConfig, projectAt } from "./common";
 import { kimiText } from "./kimi";
 import { isFromLettaChannel, lettaCloudEvents, lettaFile, lettaId, lettaTyped, type LettaTurn } from "./letta";
+import { keepLlxprtTurn, llxprtFile, llxprtTyped, takeLlxprtTurns } from "./llxprt";
 import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInput, type GeminiTurn, type OpencodeMessages } from "./outbox";
 import { nanocoderFiles, nanocoderSession } from "./nanocoder";
 import { isFirstPrompt, openhandsConversation, openhandsSessions } from "./openhands";
@@ -28,7 +29,7 @@ import { startSessions } from "./start";
 
 /** Open Interpreter is a fork of Codex. */
 const isCodex = (client: string) => client === "codex" || client === "interpreter";
-const CLIENTS = ["aider", "claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "grok-build", "hermes", "interpreter", "kilo", "kimi", "letta", "nanocoder", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
+const CLIENTS = ["aider", "claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "grok-build", "hermes", "interpreter", "kilo", "kimi", "letta", "llxprt", "nanocoder", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages">, Pick<LettaTurn, "agent_id"> { /** What a turn of Letta begins with. */ content?: unknown; transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null; /** Grok: set in a subagent. */ subagentType?: string; /** Hermes: what belongs to the event. */ extra?: { user_message?: unknown; is_first_turn?: boolean; platform?: string } }
 export interface ContextReply {
@@ -111,7 +112,7 @@ export function renderContext(ctx: ContextReply, max = MAX_CONTEXT): string {
 
 /** What the hook prints: Kimi Code gives a new session only what comes as JSON, and would pass on an empty object as text. Gemini CLI, Qwen Code, Mistral Vibe, Copilot CLI, OpenHands CLI and Cursor read only JSON, Codex wants JSON from a Stop hook, and the plugin of opencode and Kilo Code a sign that it worked. */
 export function output(client: Client, mode: string, event: string | undefined, text: string | null): string | null {
-	if (client === "gemini" || client === "qwen") return JSON.stringify(text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {});
+	if (client === "gemini" || client === "llxprt" || client === "qwen") return JSON.stringify(text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {});
 	if (client === "kimi" || client === "grok-build") return text && JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } });
 	if (client === "vibe") return text && JSON.stringify({ hook_specific_output: { additional_context: text } });
 	if (client === "hermes") return text && JSON.stringify({ context: text });
@@ -152,7 +153,12 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 	}
 	if (mode === "stop") {
 		const events = client === "gemini" ? geminiEvents(input, input.transcript_path ? await Bun.file(input.transcript_path).text().catch(() => "") : "") : client === "opencode" || client === "kilo" ? opencodeEvents(input, client) : client === "cursor" ? cursorEvents(input) : client === "letta" && input.messages ? lettaCloudEvents(input, input.cwd ?? null) : null;
-		if (events) {
+		if (client === "llxprt") {
+			const session = input.session_id ?? "", file = await llxprtFile(session);
+			if (input.hook_event_name !== "SessionEnd") await keepLlxprtTurn(input);
+			else await putInOutbox(await takeLlxprtTurns(session, file));
+			ingest(...(file ? ["--own", file] : []), "--recent");
+		} else if (events) {
 			await putInOutbox(events);
 			ingest("--outbox");
 		} else if (client === "cline" && input.session_id) {
@@ -199,6 +205,7 @@ if (import.meta.main) {
 		if (client === "letta" && input.conversation_id && input.agent_id) Object.assign(input, { session_id: lettaId(input.conversation_id, input.agent_id), prompt: lettaTyped(input.content), transcript_path: lettaFile(input.conversation_id, input.agent_id) });
 		if (client === "openhands") Object.assign(input, { prompt: input.message ?? undefined, cwd: input.working_dir ?? undefined });
 		if (client === "hermes" && typeof input.extra?.user_message === "string") input.prompt = input.extra.user_message;
+		if (client === "llxprt") input.prompt = llxprtTyped(input.prompt);
 		// OpenHands and Hermes pass no text of a session's start on to the model, so the first prompt brings it.
 		const start = mode === "prompt" && (client === "openhands" ? await isFirstPrompt(input.session_id ?? "") : client === "hermes" && input.extra?.is_first_turn) ? await textFor("session-start", client, input).catch(() => null) : null;
 		// Grok also runs the hooks of Claude Code and Cursor. It has its own.

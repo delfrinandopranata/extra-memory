@@ -25,6 +25,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | `backups/` | Daily backups of the built-in database |
 | `copies/` | Daily copies of the memory of another machine, made with `extra-memory copies on` |
 | `copies.json` | Says that this machine makes these copies, and the full path of the password file, if any |
+| `llxprt/` | Turns of LLxprt Code whose session has not ended yet |
 | `outbox/` | Turns of Gemini CLI, Cursor, opencode and Kilo Code that still have to be sent |
 | `disconnected.json` | The AI tools whose sessions are not stored on this machine. Made by `uninstall` |
 | `recall-off` | While it exists, prompts bring up nothing on this machine. Made by `recall --off` |
@@ -65,6 +66,7 @@ If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`
 | `NANOCODER_CONFIG_DIR`, `NANOCODER_DATA_DIR` | Where Nanocoder keeps its settings, and its sessions. Default `~/.config/nanocoder` and `~/.local/share/nanocoder`, and on macOS `~/Library/Preferences/nanocoder` and `~/Library/Application Support/nanocoder`. `sessions.directory` in its settings names another folder for sessions |
 | `XUM_ROOT`, `MUX_ROOT` | Where Xum keeps its settings and chats. Default `~/.xum`, or `~/.mux` when only that is there |
 | `HERMES_HOME` | Where Hermes Agent keeps its settings and sessions. Default `~/.hermes` |
+| `LLXPRT_CONFIG_HOME`, `LLXPRT_LOG_HOME` | Where LLxprt Code keeps its settings, and its sessions when that is another folder. Default `~/.config/llxprt-code` and `~/.local/state/llxprt-code`, and on macOS `~/Library/Preferences/llxprt-code` and `~/Library/Logs/llxprt-code` |
 | `GROK_HOME` | Where Grok Build keeps its settings, hooks and sessions. Default `~/.grok` |
 | `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR`, `LETTA_LOCAL_BACKEND_DIR` | Where Letta Code keeps its settings, and its mods and conversations when those are in other folders. Default `~/.letta` |
 | `XDG_DATA_HOME` | Where Zed keeps its threads on Linux. Default `~/.local/share` |

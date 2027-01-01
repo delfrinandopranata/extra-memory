@@ -34,6 +34,8 @@ Use this when a session holds something that should not be kept, such as a paste
    Nanocoder keeps each session in `~/.local/share/nanocoder/sessions/<session-id>.json`, on macOS in
    `~/Library/Application Support/nanocoder/sessions`: delete it with `/resume delete <session-id>`.
    Aider keeps the chats of a project in its `.aider.chat.history.md`: delete the chat there, from its line `# aider chat started at`.
+   LLxprt Code keeps each session in `~/.local/state/llxprt-code/tmp/<project>/chats`, on macOS in
+   `~/Library/Logs/llxprt-code/tmp/<project>/chats`: delete the file whose name ends with the first 12 characters of the id.
    Hermes Agent keeps its sessions in one database: delete the session with `hermes sessions delete <session-id>`.
    Xum keeps each chat in a folder of `~/.xum/sessions`: delete the chat in Xum.
    Grok Build keeps each session in a folder of `~/.grok/sessions/<project folder>`, named by the id: delete that folder.
