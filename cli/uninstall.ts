@@ -37,6 +37,7 @@ export const PARTS: Record<string, () => Parts> = {
 	interpreter: () => ({ server: [join(interpreterDir(), "config.toml"), "mcp_servers"] }),
 	gemini: () => ({ server: [CLIENTS.gemini.hooks!.file(), "mcpServers"] }),
 	"grok-build": () => ({ files: [CLIENTS["grok-build"].hooks!.file()], server: [join(grokDir(), "config.toml"), "mcp_servers"] }),
+	llxprt: () => ({ server: [CLIENTS.llxprt.hooks!.file(), "mcpServers"] }),
 	qwen: () => ({ server: [CLIENTS.qwen.hooks!.file(), "mcpServers"] }),
 	kimi: () => ({ server: [join(kimiDir(), "mcp.json"), "mcpServers"] }),
 	nanocoder: () => ({ server: [join(nanocoderDir(), ".mcp.json"), "mcpServers"] }),
@@ -205,6 +206,13 @@ export function withoutAider(text: string, file: string): string {
 	return next;
 }
 
+/** LLxprt runs hooks only when they are switched on, which install does. With no hook left, that goes too. */
+function withoutSwitch(settings: Settings): Settings {
+	if (settings.hooks || !isObject(settings.hooksConfig) || settings.hooksConfig.enabled !== true) return settings;
+	const left = without(settings.hooksConfig, "enabled");
+	return (Object.keys(left).length > 0 ? { ...settings, hooksConfig: left } : without(settings, "hooksConfig")) as Settings;
+}
+
 /** Changes one file that holds our hooks, our MCP server or both. A file that is not there stays so. */
 async function clean(file: string, set: HookSet | undefined, key: string | undefined, dryRun: boolean): Promise<string[]> {
 	if (!existsSync(file)) return [];
@@ -215,7 +223,7 @@ async function clean(file: string, set: HookSet | undefined, key: string | undef
 		if (file.endsWith(".yaml")) return { text, next: withoutYaml(text, path, set, key) };
 		if (!set && key) return { text, next: withoutCommented(text, key, path) };
 		const { settings } = await readJson(path);
-		const hookless = set ? withoutHooks(settings, set) : settings, next = key ? withoutServer(hookless, key) : hookless;
+		const hookless = set?.client === "llxprt" ? withoutSwitch(withoutHooks(settings, set)) : set ? withoutHooks(settings, set) : settings, next = key ? withoutServer(hookless, key) : hookless;
 		return { text, next: next === settings || Bun.deepEquals(next, settings) ? text : `${JSON.stringify(next, null, 2)}\n` };
 	});
 	return steps.filter((step) => !step.endsWith("is already right"));

@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.103.0
+
+### Added
+
+- [LLxprt Code](docs/reference/supported-tools.md) 0.11 is supported: `extra-memory install llxprt` adds hooks and the MCP server.
+  Its sessions are stored with their tool calls, one-off runs with prompt and reply, past work is recalled, and `resume` opens a session again.
+
 ## 2.102.0
 
 ### Added

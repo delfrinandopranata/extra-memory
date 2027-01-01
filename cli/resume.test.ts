@@ -13,6 +13,7 @@ test("each tool has its own command, in the folder of the session", () => {
 	expect(resumeCommand({ ...s, client: "interpreter" })).toBe("cd /home/me/app && interpreter resume 0b9c-1");
 	expect(resumeCommand({ ...s, client: "copilot" })).toBe("cd /home/me/app && copilot --resume=0b9c-1");
 	expect(resumeCommand({ ...s, client: "gemini" })).toBe("cd /home/me/app && gemini --resume 0b9c-1");
+	expect(resumeCommand({ ...s, client: "llxprt" })).toBe("cd /home/me/app && llxprt --continue 0b9c-1");
 	expect(resumeCommand({ ...s, client: "cline" })).toBe("cd /home/me/app && cline --id 0b9c-1");
 	expect(resumeCommand({ ...s, client: "codebuddy" })).toBe("cd /home/me/app && codebuddy --resume 0b9c-1");
 	expect(resumeCommand({ ...s, client: "droid" })).toBe("cd /home/me/app && droid --resume 0b9c-1");

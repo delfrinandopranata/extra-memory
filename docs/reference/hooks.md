@@ -91,6 +91,24 @@ Crush calls `stop` in its `TurnEnd` hook, with `--client crush`. No hook of Crus
 goose calls `stop` in its `Stop` and `SessionEnd` hooks, with `--client goose`. No hook of goose can add text to a prompt, so
 `session-start` and `prompt` are not used. The hooks are in a plugin of our own, `~/.agents/plugins/extra-memory/`.
 
+## LLxprt Code
+
+LLxprt Code calls `session-start` in its `SessionStart` hook, `prompt` in `BeforeAgent`, and `stop` in both `AfterAgent` and
+`SessionEnd`, with `--client llxprt`. `AfterAgent` keeps the prompt and the reply in `~/.extra-memory/llxprt/`, and `SessionEnd` sends
+those that LLxprt did not write to a session file. LLxprt runs hooks only when they are switched on, which `install` does. The settings are in
+`~/.config/llxprt-code/settings.json`, on macOS in `~/Library/Preferences/llxprt-code/settings.json`, and its timeouts are in milliseconds:
+
+```json
+{
+  "hooksConfig": { "enabled": true },
+  "hooks": {
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "timeout": 5000, "command": "\"/Users/me/.bun/bin/bun\" \"/Users/me/extra-memory/client/hook.ts\" stop --client llxprt" }] }
+    ]
+  }
+}
+```
+
 ## Hermes Agent
 
 Hermes Agent calls `prompt` in its `pre_llm_call` hook and `stop` in its `on_session_end` hook, which comes after every answer, with

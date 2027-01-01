@@ -6,6 +6,7 @@ import { callsUs, cursorHooks, kiloPlugin, opencodePlugin } from "../client/comm
 import { gooseHooks } from "../client/goose";
 import { hermesConfig } from "../client/hermes";
 import { lettaMod } from "../client/letta";
+import { llxprtSettings } from "../client/llxprt";
 import { openclawLinked } from "../client/openclaw";
 import { openhandsHooks } from "../client/openhands";
 import { ompExtension, piExtension } from "../client/pi";
@@ -28,6 +29,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "kilo", says: /^kilo/i, stored: () => callsUs(kiloPlugin()) },
 	{ name: "kimi", says: /^kimi/i, stored: always },
 	{ name: "letta", says: /^letta/i, stored: () => callsUs(lettaMod()) },
+	{ name: "llxprt", says: /^llxprt/i, stored: () => callsUs(llxprtSettings()) },
 	{ name: "nanocoder", says: /^nanocoder/i, stored: always },
 	{ name: "omp", says: /^omp\b/i, stored: () => callsUs(ompExtension()) },
 	{ name: "openclaw", says: /^openclaw/i, stored: openclawLinked },
@@ -43,9 +45,9 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 export function toolOf(client: string): { name: string; stored: boolean } {
 	// CodeBuddy Code gives the name under which the server is registered, so ours, instead of its own.
 	if (client === "extra-memory" && callsUs(join(codebuddyDir(), "settings.json"))) return { name: "codebuddy", stored: true };
-	// OpenHands gives the name of the library that it uses, and Open Interpreter that of Codex, so their settings name them to us.
+	// OpenHands gives the name of the library that it uses, Open Interpreter that of Codex and LLxprt Code that of Gemini CLI, so their settings name them to us.
 	const named = process.env.XM_CLIENT;
-	if (named && (named === "interpreter" ? /^codex/i : /^(fastmcp|mcp)$/i).test(client)) client = named;
+	if (named && (named === "interpreter" ? /^codex/i : named === "llxprt" ? /^gemini/i : /^(fastmcp|mcp)$/i).test(client)) client = named;
 	const tool = TOOLS.find(({ says }) => says.test(client));
 	return tool ? { name: tool.name, stored: tool.stored() } : { name: client, stored: false };
 }
