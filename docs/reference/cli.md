@@ -791,6 +791,9 @@ sessions and notes with the tag go too. To-do lists have no tag, so they stay.
 `lists move <list> <task> --to <other list>` puts an item into another list of the project, which it makes if there is none, and
 `lists rename <list> --to <name>` gives a whole list another name.
 
+`extra-memory lists --finished --during last-week --project '*'` shows what was finished in a time, by day, the newest first. An item counts on the day
+of its last change.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project. `'*'` shows the lists of every project, latest change first |
@@ -801,6 +804,9 @@ sessions and notes with the tag go too. To-do lists have no tag, so they stay.
 | `--to <text>` | With `edit`: the new text of the item. With `move`: the other list. With `rename`: the new name |
 | `--markdown` | Without an action: print the items with check boxes, as Markdown |
 | `--calendar` | Without an action: print the open items with a due day as a calendar file |
+| `--finished` | Without an action: show the items that were finished, by day |
+| `--since <time>`, `--until <time>` | With `--finished`: as for `sessions`, default from `7d` ago |
+| `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--dry-run` | With `import`: say what would change, and change nothing |
 
 Items that are due first come first, here and in what a new AI session sees.

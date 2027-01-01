@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changeList, checkboxes, dueDay, editItem, findTask, importList, itemsOf, moveItem } from "./lists";
+import { changeList, checkboxes, dueDay, editItem, findTask, finishedItems, importList, itemsOf, moveItem } from "./lists";
 
 test("an item is found by its exact text first, else by words that only it contains", () => {
 	const tasks = ["Test", "Test on a Mac", "Write docs"];
@@ -99,5 +99,25 @@ test("move finds the item by its words, and rename takes the whole list", async 
 		for (const [args, to, message] of [[["move", "rel"], "x", "usage:"], [["rename", "rel", "docs"], "x", "usage:"], [["move", "rel", "docs"], undefined, "usage:"], [["move", "rel", "write"], "x", "2 items"], [["rename", "none"], "x", "no list"]] as [string[], string | undefined, string][]) await expect(move(args, to)).rejects.toThrow(message);
 		await expect(move(["rename", "rel"], "x", "*")).rejects.toThrow("one project");
 		expect(sent).toHaveLength(2);
+	} finally { await server.stop(true); }
+});
+
+test("shows what was finished in a time, by day, the newest first", async () => {
+	const at = (day: number, hour: number) => new Date(2027, 0, day, hour).toISOString(), asked: string[] = [];
+	const lists = [{ project: "shop", list: "rel", state: {}, items: [{ task: "tag it", status: "done", updated: at(5, 9) }, { task: "open", status: "todo", updated: at(5, 9) }, { task: "old", status: "done", updated: at(1, 9) }] }, { project: "blog", list: "posts", state: {}, items: [{ task: "write", status: "Done", updated: at(5, 11) }, { task: "no", status: "dropped", updated: at(5, 9) }, { task: "plan", status: "done", updated: at(4, 23) }] }];
+	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
+		const q = new URL(request.url).searchParams; asked.push(String(q));
+		return Response.json(q.get("project") === "*" ? { project: null, lists } : { project: "shop", lists: [{ ...lists[0], project: undefined }] });
+	} });
+	const config = { url: `http://127.0.0.1:${server.port}`, token: "t" }, now = new Date(2027, 0, 6, 12);
+	try {
+		const all = await finishedItems(config, { project: "*" }, { since: "2d" }, undefined, now);
+		expect(all.text).toBe("2027-01-05  2 finished\n  blog  posts: write\n  shop  rel: tag it\n\n2027-01-04  1 finished\n  blog  posts: plan");
+		expect(all.data.finished[0]).toEqual({ project: "blog", list: "posts", task: "write", finished: at(5, 11), day: "2027-01-05" });
+		expect((await finishedItems(config, { project: "shop" }, {}, "rel", now)).text).toBe("2027-01-05  1 finished\n  rel: tag it\n\n2027-01-01  1 finished\n  rel: old");
+		expect(asked.at(-1)).toBe("project=shop&list=rel&include_closed=true");
+		expect((await finishedItems(config, { project: "shop" }, { since: "2026-12-01", until: at(1, 9) }, undefined, now)).text).toBe("No item was finished in that time in project shop.");
+		expect((await finishedItems(config, { project: "shop" }, { since: "2026-12-01T10:00", until: "2026-12-02T10:00+07:00" }, undefined, now)).data).toMatchObject({ since: "2026-12-01T10:00:00.000Z", until: "2026-12-02T03:00:00.000Z" });
+		await expect(finishedItems(config, { project: "shop" }, { since: "soon" }, undefined, now)).rejects.toThrow("--since must be like");
 	} finally { await server.stop(true); }
 });
