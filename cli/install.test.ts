@@ -53,7 +53,7 @@ const bare = (value: any): any => (value === null || typeof value !== "object" |
 	.filter(([key]) => key !== "extra-memory" && key !== "claude-extra-mem").map(([key, v]) => [key, bare(v)]).filter(([key, v]) => key !== "version" && !(typeof v === "object" && v !== null && Object.keys(v).length === 0))));
 const run = async (args: string[], env: Record<string, string> = {}, command = "install") => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), command, ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", HERMES_HOME: "", LLXPRT_CONFIG_HOME: "", LLXPRT_LOG_HOME: "", XDG_STATE_HOME: "", XUM_ROOT: "", MUX_ROOT: "", NANOCODER_CONFIG_DIR: "", NANOCODER_DATA_DIR: "", XDG_DATA_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", HERMES_HOME: "", MASTRA_APP_DATA_DIR: "", MASTRA_DB_PATH: "", LLXPRT_CONFIG_HOME: "", LLXPRT_LOG_HOME: "", XDG_STATE_HOME: "", XUM_ROOT: "", MUX_ROOT: "", NANOCODER_CONFIG_DIR: "", NANOCODER_DATA_DIR: "", XDG_DATA_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -96,6 +96,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".config/goose/config.yaml"), "GOOSE_MODEL: m # mine\nextensions:\n  developer:\n    enabled: true\n");
 	await Bun.write(file(".hermes/config.yaml"), "model: m # mine\nhooks:\n  on_session_end:\n  - command: ./x.sh\nmcp_servers: {}\n");
 	await Bun.write(file(".aider.conf.yml"), "# mine\ndark-mode: true\n");
+	await Bun.write(file(".mastracode/plugins/plugins.json"), '{"plugins":{"mine":{"enabled":true,"source":"local","specifier":"/p","path":"/p","entry":"a.ts"}},"disabledPlugins":[]}');
 	const llxprt = `${process.platform === "darwin" ? "Library/Preferences" : ".config"}/llxprt-code/settings.json`;
 	await Bun.write(file(llxprt), '{"ui":{"theme":"x"},"hooksConfig":{"notifications":false}}');
 	const nanocoder = process.platform === "darwin" ? "Library/Preferences/nanocoder" : ".config/nanocoder";
@@ -128,6 +129,10 @@ test("without names, every tool that is found is connected, and other settings s
 	const qwen = await file(".qwen/settings.json").json();
 	expect(qwen).toMatchObject({ model: { name: "m" }, mcpServers: { "extra-memory": { command: process.execPath } } });
 	expect(qwen.hooks.UserPromptSubmit[0].hooks[0]).toMatchObject({ timeout: 5000, command: expect.stringContaining("prompt --client qwen") });
+	const mastra = await file(".mastracode/plugins/plugins.json").json();
+	expect(mastra.plugins).toMatchObject({ mine: { path: "/p" }, "extra-memory": { enabled: true, source: "local", path: join(dir, ".mastracode/plugins/extra-memory"), entry: "index.ts" } });
+	expect((await import(file(".mastracode/plugins/extra-memory/index.ts").name!)).default).toMatchObject({ id: "extra-memory", processors: expect.any(Function) });
+	expect((await file(".mastracode/mcp.json").json()).mcpServers["extra-memory"]).toMatchObject({ command: process.execPath, env: { XM_CLIENT: "mastracode" } });
 	const lx = await file(llxprt).json();
 	expect(lx).toMatchObject({ ui: { theme: "x" }, hooksConfig: { notifications: false, enabled: true }, mcpServers: { "extra-memory": { command: process.execPath, env: { XM_CLIENT: "llxprt" } } } });
 	expect(lx.hooks.SessionEnd[0].hooks[0]).toMatchObject({ timeout: 5000, command: expect.stringContaining("stop --client llxprt") });

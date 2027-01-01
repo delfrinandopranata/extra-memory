@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.105.0
+
+### Added
+
+- [Mastra Code](docs/reference/supported-tools.md) is supported: `extra-memory install mastracode` adds a plugin and the MCP server.
+  Its chats are stored with their tool calls and subagents, past work is recalled, and `resume` opens a chat again.
+
 ## 2.104.0
 
 ### Added

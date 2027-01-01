@@ -16,6 +16,7 @@ import { grokDir } from "../client/grok";
 import { hermesConfig } from "../client/hermes";
 import { kimiDir } from "../client/kimi";
 import { lettaMod } from "../client/letta";
+import { mastracodeDir, mastracodePlugin, mastracodePlugins } from "../client/mastracode";
 import { nanocoderDir } from "../client/nanocoder";
 import { openclawPluginDir } from "../client/openclaw";
 import { openhandsDir } from "../client/openhands";
@@ -44,6 +45,7 @@ export const PARTS: Record<string, () => Parts> = {
 	vibe: () => ({ commands: [OLD_NAME, NAME].map((name) => ["vibe", "mcp", "remove", name]) }),
 	pi: () => ({ files: [piExtension()], server: [join(piDir(), "mcp.json"), "mcpServers"] }),
 	letta: () => ({ files: [lettaMod()] }),
+	mastracode: () => ({ files: [mastracodePlugin(), join(dirname(mastracodePlugin()), "package.json")], server: [join(mastracodeDir(), "mcp.json"), "mcpServers"], other: [mastracodePlugins(), withoutPlugin] }),
 	omp: () => ({ files: [ompExtension()], server: [join(ompDir(), "mcp.json"), "mcpServers"] }),
 	cline: () => ({ files: [clinePlugin()], server: [clineMcp(), "mcpServers"] }),
 	codebuddy: () => ({ server: [join(codebuddyDir(), ".mcp.json"), "mcpServers"] }),
@@ -213,6 +215,14 @@ function withoutSwitch(settings: Settings): Settings {
 	return (Object.keys(left).length > 0 ? { ...settings, hooksConfig: left } : without(settings, "hooksConfig")) as Settings;
 }
 
+/** Mastra Code's list of plugins without ours. */
+export function withoutPlugin(text: string, file: string): string {
+	let list: unknown;
+	try { list = JSON.parse(text); } catch { throw byHand(file); }
+	if (!isObject(list) || !isObject(list.plugins) || !(NAME in list.plugins)) return text;
+	return `${JSON.stringify({ ...list, plugins: without(list.plugins, NAME) }, null, 2)}\n`;
+}
+
 /** Changes one file that holds our hooks, our MCP server or both. A file that is not there stays so. */
 async function clean(file: string, set: HookSet | undefined, key: string | undefined, dryRun: boolean): Promise<string[]> {
 	if (!existsSync(file)) return [];
@@ -260,7 +270,7 @@ async function disconnect(name: string, dryRun: boolean, keepsHooks: boolean): P
 	if (other && existsSync(other[0])) steps.push(...(await editFile(other[0], dryRun, async (path) => { const text = await readText(path) ?? ""; return { text, next: other[1](text, path) }; })).filter((step) => !step.endsWith("is already right")));
 	if (commands) steps.push(...await byCommands(commands, dryRun));
 	for (const file of files) if (!keepsHooks || file !== hookFile) steps.push(...await removeFile(file, dryRun));
-	if (!dryRun) for (const dir of name === "goose" ? [dirname(gooseHooks()), goosePluginDir()] : name === "openclaw" ? [openclawPluginDir()] : []) await rmdir(dir).catch(() => {}); // only when empty
+	if (!dryRun) for (const dir of name === "goose" ? [dirname(gooseHooks()), goosePluginDir()] : name === "openclaw" ? [openclawPluginDir()] : name === "mastracode" ? [dirname(mastracodePlugin())] : []) await rmdir(dir).catch(() => {}); // only when empty
 	return steps;
 }
 

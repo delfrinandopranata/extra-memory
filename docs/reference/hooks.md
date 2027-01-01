@@ -109,6 +109,12 @@ those that LLxprt did not write to a session file. LLxprt runs hooks only when t
 }
 ```
 
+## Mastra Code
+
+What a hook of Mastra Code says does not reach its model, so a plugin calls `session-start`, `prompt` and `stop`, with
+`--client mastracode`. It is in `~/.mastracode/plugins/extra-memory/`, and in the list `~/.mastracode/plugins/plugins.json`. What is found goes
+to the model with your prompt, and does not become part of the chat that Mastra Code keeps.
+
 ## Hermes Agent
 
 Hermes Agent calls `prompt` in its `pre_llm_call` hook and `stop` in its `on_session_end` hook, which comes after every answer, with

@@ -1,10 +1,10 @@
 /**
- * Hook of Aider, Claude Code, Codex CLI, Hermes Agent, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, LLxprt Code, Qwen Code, Kimi Code, Mistral Vibe, goose, Grok Build, OpenHands CLI, Nanocoder and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Aider, Claude Code, Codex CLI, Hermes Agent, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, LLxprt Code, Qwen Code, Kimi Code, Mistral Vibe, goose, Grok Build, OpenHands CLI, Nanocoder and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Mastra Code, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   tool           Grok Build only: gives the model what the other two found, with a tool call
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|tool|stop> [--client aider|cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|grok-build|hermes|interpreter|kilo|kimi|letta|llxprt|nanocoder|omp|openclaw|opencode|openhands|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|tool|stop> [--client aider|cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|grok-build|hermes|interpreter|kilo|kimi|letta|llxprt|mastracode|nanocoder|omp|openclaw|opencode|openhands|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -21,6 +21,7 @@ import { api, currentAccount, loadConfig, projectAt } from "./common";
 import { kimiText } from "./kimi";
 import { isFromLettaChannel, lettaCloudEvents, lettaFile, lettaId, lettaTyped, type LettaTurn } from "./letta";
 import { keepLlxprtTurn, llxprtFile, llxprtTyped, takeLlxprtTurns } from "./llxprt";
+import { mastracodeDb } from "./mastracode";
 import { cursorEvents, geminiEvents, opencodeEvents, putInOutbox, type CursorInput, type GeminiTurn, type OpencodeMessages } from "./outbox";
 import { nanocoderFiles, nanocoderSession } from "./nanocoder";
 import { isFirstPrompt, openhandsConversation, openhandsSessions } from "./openhands";
@@ -29,7 +30,7 @@ import { startSessions } from "./start";
 
 /** Open Interpreter is a fork of Codex. */
 const isCodex = (client: string) => client === "codex" || client === "interpreter";
-const CLIENTS = ["aider", "claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "grok-build", "hermes", "interpreter", "kilo", "kimi", "letta", "llxprt", "nanocoder", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
+const CLIENTS = ["aider", "claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "grok-build", "hermes", "interpreter", "kilo", "kimi", "letta", "llxprt", "mastracode", "nanocoder", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages">, Pick<LettaTurn, "agent_id"> { /** What a turn of Letta begins with. */ content?: unknown; transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null; /** Grok: set in a subagent. */ subagentType?: string; /** Hermes: what belongs to the event. */ extra?: { user_message?: unknown; is_first_turn?: boolean; platform?: string } }
 export interface ContextReply {
@@ -175,6 +176,8 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 			ingest(...(saved.length > 0 ? ["--own", ...saved] : []), "--recent");
 		} else if (client === "goose") {
 			ingest("--own", gooseDb(), "--recent");
+		} else if (client === "mastracode") {
+			ingest("--own", mastracodeDb(), "--recent");
 		} else if (client === "hermes") {
 			// Hermes gives its home folder on only when it is set, which a profile does.
 			ingest("--own", join(hermesDir(), "state.db"), "--recent");
