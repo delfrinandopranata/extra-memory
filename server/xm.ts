@@ -1115,8 +1115,9 @@ async function when(sql: Db, url: URL): Promise<Response> {
 async function tokens(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
 	const project = await projectParam(sql, param("project"), param("cwd")), tag = oneTag(param("tag"));
-	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until"), zone = timeZone(param("timezone"));
-	return json(200, { since, until, project, timezone: zone ?? "UTC", ...await countTokens(sql, { project, tag, machine: param("machine"), client: param("client"), since, until, zone }) });
+	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until"), zone = timeZone(param("timezone")), per = param("per");
+	if (per !== null && per !== "week" && per !== "month") throw new BadRequest("per must be week or month");
+	return json(200, { since, until, project, timezone: zone ?? "UTC", ...await countTokens(sql, { per, project, tag, machine: param("machine"), client: param("client"), since, until, zone }) });
 }
 
 async function hours(sql: Db, url: URL): Promise<Response> {

@@ -71,7 +71,7 @@ test("files looks in the current project, in every one, or in one session", asyn
 });
 test("tokens asks for every project unless one is given, in the time zone of this machine", async () => {
 	const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-	expect(await callTool("tokens", { project: "*", tag: "acme", since: "30d" })).toMatchObject({ path: "/x/tokens", query: { tag: "acme", since: "30d", timezone } });
+	expect(await callTool("tokens", { project: "*", tag: "acme", since: "30d", per: "week" })).toMatchObject({ path: "/x/tokens", query: { tag: "acme", since: "30d", per: "week", timezone } });
 	expect((await callTool("tokens", { project: "shop", client: "codex" })).query).toEqual({ project: "shop", client: "codex", timezone });
 });
 test("hours gives the time as text, also per week and with what it costs", async () => {

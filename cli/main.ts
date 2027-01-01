@@ -27,7 +27,7 @@ import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
 import { space } from "./space";
-import { tokenLine, tokens } from "./tokens";
+import { comparedTokens, tokenLine, tokens } from "./tokens";
 import { start } from "./start";
 import { renameTag, tag, tagAll, tagNew, tags } from "./tag";
 import { webPage } from "./page";
@@ -172,6 +172,12 @@ const oneLine = (s: string | null, n: number) => {
 /** The machine, and the AI tool when it is known. */
 const where = (s: { machine: string; client?: string | null }) => (s.client ? `${s.machine} (${s.client})` : s.machine);
 const what = (e: Event) => (e.tool ? `${e.kind}:${e.tool}` : e.kind);
+
+function perOf(values: Values) {
+	const per = PERIODS.find((p) => p === values.per);
+	if (values.per !== undefined && per === undefined) throw new UsageError(`--per must be ${PERIODS.join(" or ")}, not "${values.per}"`);
+	return per;
+}
 
 function kindOf(values: Values): string | undefined {
 	if (values.kind !== undefined && !["prompt", "reply", "tool"].includes(values.kind)) throw new UsageError(`--kind must be prompt, reply or tool, not "${values.kind}"`);
@@ -524,10 +530,14 @@ export const COMMANDS: Record<string, Command> = {
 	tokens: {
 		summary: "Show how many tokens the AI tools used, per model, day and project",
 		usage: "tokens",
-		examples: ["tokens", "tokens --since 30d", "tokens --project shop --since 2026-12-01 --until 2027-01-01", "tokens --since 30d --csv > tokens.csv", "tokens --since 30d --prices prices.json   (with what they cost)"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, csv: "Print the days as comma-separated values", prices: "Also show the cost of each model, at the prices in this JSON file" },
+		examples: ["tokens", "tokens --since 30d", "tokens --project shop --since 2026-12-01 --until 2027-01-01", "tokens --since 30d --csv > tokens.csv", "tokens --since 30d --prices prices.json   (with what they cost)", "tokens --during 2026 --per month", "tokens --during last-month --compare   (with the month before)"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Show weeks or months in place of days: week or month", compare: "Also show how much more or less it is than in the time just before, as long as this one", csv: "Print the days as comma-separated values", prices: "Also show the cost of each model, at the prices in this JSON file" },
 		args: [0, 0],
-		run: (config, _args, values) => tokens(config, { project: values.project === "*" ? undefined : values.project, tag: values.tag, machine: values.machine, client: values.client, since: values.since, until: values.until }, values.csv === true, values.prices),
+		run: (config, _args, values) => {
+			const per = perOf(values), filter = { project: values.project === "*" ? undefined : values.project, tag: values.tag, machine: values.machine, client: values.client, since: values.since, until: values.until };
+			if (values.compare && values.csv) throw new UsageError("--compare and --csv can't be used together");
+			return values.compare ? comparedTokens(config, filter, values.prices, per) : tokens(config, filter, values.csv === true, values.prices, per);
+		},
 	},
 	report: {
 		summary: "Sum up the work of a week or a month as one text to send",
@@ -569,8 +579,7 @@ export const COMMANDS: Record<string, Command> = {
 		args: [0, 0],
 		run(config, _args, values) {
 			if (values.csv && values.json) throw new UsageError("give --csv or --json, not both");
-			const per = PERIODS.find((p) => p === values.per);
-			if (values.per !== undefined && per === undefined) throw new UsageError(`--per must be ${PERIODS.join(" or ")}, not "${values.per}"`);
+			const per = perOf(values);
 			if (values.compare && values.csv) throw new UsageError("--csv prints the days as they are, so --compare does not apply");
 			const filter = { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until, pause: values.pause === undefined ? undefined : pauseOf(values.pause) }, rate = values.rate === undefined ? undefined : rateOf(values.rate);
 			if (values.by !== undefined) {

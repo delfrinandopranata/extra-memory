@@ -137,6 +137,7 @@ const TOOLS = [
 		inputSchema: { type: "object", properties: {
 			project: { ...str, description: "Defaults to every project" }, tag: { ...str, description: "Only sessions that the user gave this tag" }, machine: MACHINE_ARG, client: CLIENT_ARG,
 			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL, during: DURING,
+			per: { ...str, enum: [...PERIODS], description: "Also give the sums of each week or month, in `periods`" },
 		} },
 	},
 	{
@@ -362,7 +363,7 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			return found;
 		}
 		case "tokens":
-			return api(config, `/x/tokens?${queryOf({ project: args.project === "*" ? undefined : args.project, tag: args.tag, machine: args.machine, client: args.client, since: args.since, until: args.until, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);
+			return api(config, `/x/tokens?${queryOf({ project: args.project === "*" ? undefined : args.project, tag: args.tag, machine: args.machine, client: args.client, since: args.since, until: args.until, per: args.per, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);
 		case "hours": {
 			const text = (value: unknown) => (value === undefined || value === null || value === "" ? undefined : String(value)), per = PERIODS.find((p) => p === args.per);
 			if (text(args.per) !== undefined && per === undefined) throw new Error(`per must be ${PERIODS.join(" or ")}`);
