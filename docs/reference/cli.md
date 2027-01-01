@@ -303,6 +303,24 @@ extra-memory browse --no-open --port 8090    # on the box
 ssh -L 8090:127.0.0.1:8090 <box>             # on your machine, then open the printed address there
 ```
 
+## brief
+
+`extra-memory brief payment retries` collects past work about a subject as one Markdown text, to paste into an AI chat that cannot read the
+memory, such as one on the web. It takes the 5 sessions that match best, the oldest first: of each the first prompt, up to 3 prompts or replies that
+match, and the last reply. The text has at most about 24,000 characters, so that it fits into one message. No AI writes it.
+
+Copy it at once with `extra-memory brief payment retries | pbcopy` on a Mac, or with `| xclip -selection clipboard` or `| wl-copy` on Linux. Read it before you
+paste it: it leaves your machine then.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
+| `--machine <name>` | Only this machine |
+| `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
+| `--since <time>`, `--until <time>` | As for `sessions` |
+| `-n`, `--limit <n>` | 1 to 20 sessions, default 5 |
+
 ## recap
 
 `extra-memory recap` shows what was done on each day, newest day first: per project, each session with its times, its AI

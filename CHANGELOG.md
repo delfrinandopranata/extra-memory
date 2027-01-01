@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.108.0
+
+### Added
+
+- [`extra-memory brief`](docs/reference/cli.md#brief) collects past work about a subject as one Markdown text, to paste into an AI chat
+  that cannot read the memory.
+
 ## 2.107.0
 
 ### Added
