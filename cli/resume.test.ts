@@ -53,15 +53,15 @@ const server = Bun.serve({ port: 0, fetch(req) {
 	const kind = searchParams.get("kind"), offset = Number(searchParams.get("offset"));
 	if (kind) {
 		const texts = kind === "prompt" ? ["dig the tunnel", "deeper", "it's \u001b[8mwet", "a", "pump it"] : ["Dug.", "Pumped."];
-		return Response.json({ session: { first_prompt: "Tunnel", project: "p", ...sessions.find((s) => s.session_id === searchParams.get("id")) }, total: texts.length, events: texts.slice(offset, offset + Number(searchParams.get("limit"))).map((text) => ({ text })) });
+		return Response.json({ session: { ...sessions.find((s) => s.session_id === searchParams.get("id")), first_prompt: "Tunnel" }, total: texts.length, events: texts.slice(offset, offset + Number(searchParams.get("limit"))).map((text) => ({ text })) });
 	}
-	return Response.json(pathname === "/x/sessions" ? { sessions } : { session: sessions.find((s) => s.session_id === searchParams.get("id")) });
+	return Response.json(pathname === "/x/sessions" ? { sessions, query: searchParams.get("query") ?? undefined } : { session: sessions.find((s) => s.session_id === searchParams.get("id")) });
 } });
 beforeAll(async () => {
 	dir = await mkdtemp(join(tmpdir(), "xm-resume-"));
 	await Bun.write(join(dir, "codex"), "#!/bin/sh\necho \"codex got: $* in $(pwd -P)\"\nexit ${CODE:-0}\n");
 	await chmod(join(dir, "codex"), 0o755);
-	const on = (session_id: string, client: string, machine = MACHINE, cwd = dir) => ({ session_id, client, machine, cwd });
+	const on = (session_id: string, client: string, machine = MACHINE, cwd = dir) => ({ session_id, client, machine, cwd, project: "p", last_ts: "2026-12-01T10:00:00Z", first_prompt: `Work\non ${session_id}` });
 	sessions = [on("z1", "zed"), on("c1", "codex"), on("far", "codex", "elsewhere"), on("gone", "codex", MACHINE, "/nonexistent/x"), on("g1", "gemini")];
 });
 afterAll(async () => { server.stop(true); await rm(dir, { recursive: true }); });
@@ -74,9 +74,12 @@ async function plain(...args: string[]) {
 	return { out, err, code };
 }
 /** The same in a terminal. */
-async function inTerminal(args: string[], extra: Record<string, string> = {}) {
-	let out = "";
-	const proc = Bun.spawn(command(args), { env: { ...env(), ...extra }, terminal: { data(_t, data) { out += new TextDecoder().decode(data); } } });
+async function inTerminal(args: string[], extra: Record<string, string> = {}, answers: string[] = []) {
+	let out = "", asked = 0;
+	const proc = Bun.spawn(command(args), { env: { ...env(), ...extra }, terminal: { data(terminal, data) {
+		out += new TextDecoder().decode(data);
+		if (out.split("picks none:").length - 1 > asked) terminal.write(`${answers[asked++] ?? ""}\n`);
+	} } });
 	return { code: await proc.exited, out: (await Bun.sleep(50), out) };
 }
 
@@ -89,6 +92,31 @@ test("starts the tool in the folder of the session", async () => {
 	expect(out).toMatch(/codex got: resume c1 in .*xm-resume-/);
 	expect(code).toBe(0);
 	expect(await inTerminal(["c1"], { CODE: "3" })).toMatchObject({ code: 1, out: expect.stringContaining("exit code 3") });
+});
+test("--pick asks for one of the sessions that can be opened here", async () => {
+	queries.length = 0;
+	const { code, out } = await inTerminal(["--pick", "dig", "tunnel", "-p", "p"], {}, ["7", "1"]);
+	expect(queries[0]).toBe(`/x/sessions?${new URLSearchParams({ query: "dig tunnel", project: "p", machine: MACHINE, limit: "100" })}`);
+	expect(out).toContain(" 1  2026-12-01 10:00  (codex)  p  Work on c1");
+	expect(out).not.toContain("Work on z1"); // Zed opens no session by its id
+	expect(out).toContain("no number 7 in the list");
+	expect(out).toMatch(/codex got: resume c1 in /);
+	expect(code).toBe(0);
+});
+test("--pick starts nothing without a number, and needs a terminal", async () => {
+	const { code, out } = await inTerminal(["--pick"]);
+	expect(out).toContain("Nothing was started.");
+	expect(out).not.toContain("codex got");
+	expect(code).toBe(0);
+	expect(await plain("--pick", "--dry-run")).toMatchObject({ code: 2, err: expect.stringContaining("needs a terminal") });
+	expect(await plain("two", "words", "--dry-run")).toMatchObject({ code: 2, err: expect.stringContaining("--pick") });
+});
+test("--pick with --in also lists sessions of other tools and machines", async () => {
+	queries.length = 0;
+	const { out } = await inTerminal(["--pick", "--in", "codex", "-p", "p", "--dry-run"], {}, ["1"]);
+	expect(queries[0]).toBe(`/x/sessions?${new URLSearchParams({ project: "p", limit: "100" })}`);
+	expect(out).toContain("elsewhere (codex)  p  Work on far");
+	expect(out).toContain(`cd ${dir} && codex 'Go on with`);
 });
 test("says why a session is not opened", async () => {
 	expect(await plain("c1")).toMatchObject({ code: 2, err: expect.stringContaining("needs a terminal") });

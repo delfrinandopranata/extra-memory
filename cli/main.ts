@@ -37,7 +37,7 @@ import { lostFiles, recover, recoverInto } from "./recover";
 import { changedFiles, codeGiven, fileHistory, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
-import { resume, resumeCommand, resumeIn } from "./resume";
+import { pick, resume, resumeCommand, resumeIn } from "./resume";
 import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, checkboxes, dueDay, editItem, importList, moveItem, ListError, type List } from "./lists";
@@ -82,6 +82,7 @@ const OPTIONS = {
 	rate: { type: "string" },
 	new: { type: "boolean" },
 	often: { type: "boolean" },
+	pick: { type: "boolean" },
 	script: { type: "boolean" },
 	exact: { type: "boolean" },
 	tool: { type: "string" },
@@ -303,14 +304,22 @@ export const COMMANDS: Record<string, Command> = {
 	resume: {
 		summary: "Go on with the newest session of this folder, in its own AI tool or another",
 		usage: "resume [id]",
-		examples: ["resume", "resume 0b9c2f6e", "resume --in codex", "resume --client codex", "resume --dry-run"],
+		examples: ["resume", "resume 0b9c2f6e", "resume --pick", "resume --pick payment retries --project '*'", "resume --in codex", "resume --client codex", "resume --dry-run"],
 		flags: { project: "Without an id: the newest session of this project, or of any with '*' (default: the project of the current folder)", client: "Without an id: only this AI tool, such as claude-code or codex",
 			in: "Go on in this AI tool instead, which gets the last prompts and the last reply. Also for a session of another machine",
-			"dry-run": "Print the command, and start nothing" },
-		args: [0, 1],
-		run(config, [id], values) {
-			if (id !== undefined && (values.project !== undefined || values.client !== undefined)) throw new UsageError("give a session id, or --project and --client, not both");
+			"dry-run": "Print the command, and start nothing",
+			pick: "Choose from a list of the 10 newest sessions, or of those with the words given in their name or first prompt" },
+		args: [0, Infinity],
+		async run(config, args, values) {
+			let id: string | undefined = args[0];
+			if (!values.pick && args.length > 1) throw new UsageError("give one session id, or --pick with words to choose from a list");
+			if (!values.pick && id !== undefined && (values.project !== undefined || values.client !== undefined)) throw new UsageError("give a session id, or --project and --client, not both");
 			const filter = { ...projectFilter(values), client: values.client }, dryRun = values["dry-run"] === true;
+			if (values.pick) {
+				const picked = await pick(config, args.join(" ").trim() || undefined, filter, values.in !== undefined);
+				if (picked === null) return { data: { session_id: null }, text: "Nothing was started." };
+				id = picked;
+			}
 			return values.in === undefined ? resume(config, id, filter, dryRun) : resumeIn(config, String(values.in), id, filter, dryRun);
 		},
 	},
