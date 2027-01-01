@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.165.0
+
+### Added
+
+- `extra-memory tokens` shows [how many tokens the AI tools used](docs/reference/cli.md#tokens), per model, day, project, AI tool and machine. It counts Claude Code, Codex CLI and Open Interpreter. Run `bun client/ingest.ts --all` once on each machine to count earlier sessions too. Backups and exports hold the counts.
+
 ## 2.164.0
 
 ### Added

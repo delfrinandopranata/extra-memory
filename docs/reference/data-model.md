@@ -9,6 +9,7 @@ open. It used about 400 MB of memory with 60,000 events, and up to 1 GB while th
 |---|---|
 | `xm.events` | One row per prompt, reply or tool call: session, time, project, machine, account, AI tool, text and a generated full-text vector |
 | `xm.sessions` | One row per session: first prompt, last reply, time range and event count |
+| `xm.tokens` | One row per answer of a model: session, time, model and its tokens. They go with their session |
 | `xm.work_state` | List entries. Rows are only added, and combined when read |
 | `xm.settings` | `project_folders`: the folders that hold projects. `private_folders`: the folders whose work is never stored. `pinned_sessions`: ids of the pinned sessions, oldest pin first. `pin_ends`: when a pin ends by itself, by session id. `project_tags`: the tags that new sessions of a project get, each as `<tag> <project>` |
 | `xm.deleted_sessions` | Ids of deleted sessions, so that they are not stored again |

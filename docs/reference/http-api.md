@@ -39,6 +39,8 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /x/hours` | `tag`, `project`, `machine`, `client`, `since` (default `7d`), `until`, `timezone` (default `UTC`) | `seconds` worked, without pauses of more than `pause_minutes`, in all, per day in `days`, per project in `projects`, and per day and project in `entries`, which have `sessions` and `prompts` too |
 | `GET /x/recap` | `tag`, `project`, `machine`, `client`, `since` (default `7d`), `until`, `timezone` (default `UTC`) | `entries`, one per day and session, newest day first, at most 1,000. `truncated` says if there were more. `files` holds the paths of up to 10 files that the session changed that day, and `files_changed` counts them all. `files_truncated` says that only the newest 5,000 changes were read |
 | `GET /x/export` | `part` (`deleted`, `lists` or `events`), `after`, `project`: only this one, `tag`: only the events of sessions with it | `project`, `tag`, `rows`, and `next`: pass it as `after` until it is null |
+| `GET /x/tokens` | `tag`, `project`, `machine`, `client`, `since` (default `7d`), `until`, `timezone` (default `UTC`) | The tokens that the models used: `totals`, and the same per day in `days`, the newest 31 with work, and per `models`, `projects` (the 20 with most), `clients` and `machines`. Each has `sessions`, `input`, `output`, `cache_read` and `cache_write`. `day_count` counts all days |
+| `POST /x/tokens` | `counts` (at most 2,000), each with the fields of a [token count](#token-counts) and `session_id` | `stored`: how many were new or higher. Those of a session that is not stored are left out, so send its events first |
 | `POST /x/import` | `part` (`deleted` or `lists`), `rows` | `inserted`. Events go to `/x/ingest` |
 | `GET /x/projects` | None | `folders` that hold projects, and `projects` |
 | `POST /x/projects` | `folders`: all of them, relative to the home folder, such as `work/clients` | The same as `GET` |
@@ -85,7 +87,19 @@ Times and search syntax are the same as in the [MCP tools](mcp-tools.md), withou
 | `text` | Text | Required |
 | `tool`, `cwd`, `account` | Text or null | Optional |
 | `client` | Text or null, at most 100 characters | Optional. The AI tool, such as `aider`, `claude-code`, `cline`, `codebuddy`, `codex`, `copilot`, `crush`, `cursor`, `deepagents`, `droid`, `gemini`, `goose`, `gptme`, `grok-build`, `hermes`, `interpreter`, `kilo`, `kimi`, `letta`, `llxprt`, `mastracode`, `nanobot`, `nanocoder`, `omp`, `openclaw`, `opencode`, `openhands`, `pi`, `qwen`, `vibe`, `xum` or `zed`, `note` for a note of the user, or `chatgpt`, `claude-ai`, `gemini-app`, `grok` or `deepseek` for an imported chat |
+| `tokens` | A list of [token counts](#token-counts) | Optional. In an export, the first event of a session has those of the session |
 
 Known kinds of [secrets](../explanation/security-model.md) in `text` and in list `fields` are replaced before storing.
 
 `own: true` means that the events ran on the sending machine, so its label replaces that of a synced copy.
+
+## Token counts
+
+One for each answer of a model.
+
+| Field | Type | Notes |
+|---|---|---|
+| `uuid` | Text, 1 to 300 characters | Key. A known key only raises `output`, when it is higher now |
+| `ts` | ISO 8601 time | Required |
+| `model` | Text of at most 200 characters, or null | Required |
+| `input`, `output`, `cache_read`, `cache_write` | Whole numbers, 0 or more | Required. `input` is what was read anew, without the two parts of the cache |

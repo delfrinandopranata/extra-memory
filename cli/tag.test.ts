@@ -51,7 +51,7 @@ test("search, recap and hours count only the sessions with a tag", async () => {
 });
 test("tags come back from an export, also in another order", async () => {
 	const { rows } = await get("/x/export?part=events");
-	await sql`TRUNCATE xm.events, xm.sessions`;
+	await sql`TRUNCATE xm.tokens, xm.events, xm.sessions`;
 	for (const row of rows.toReversed()) await ingest([row]);
 	expect(await tagged("release")).toHaveLength(2);
 });
