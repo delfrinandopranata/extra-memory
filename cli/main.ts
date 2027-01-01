@@ -4,6 +4,7 @@
  * exit 0 = ok, 1 = failed, 2 = wrong usage. Plain text only (no color, no animation), so it reads well in a screen
  * reader and in a pipe.
  */
+import { calendar } from "./calendar";
 import { parseArgs } from "node:util";
 import { version } from "../package.json";
 import { api, dayStart, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
@@ -87,6 +88,7 @@ const OPTIONS = {
 	tag: { type: "string" },
 	language: { type: "string" },
 	markdown: { type: "boolean" },
+	calendar: { type: "boolean" },
 	html: { type: "boolean" },
 	offset: { type: "string" },
 	"dry-run": { type: "boolean" },
@@ -617,13 +619,13 @@ export const COMMANDS: Record<string, Command> = {
 	lists: {
 		summary: "Show to-do lists, and change their items",
 		usage: "lists [add|start|done|drop <list> <task> | import <list> <file>]",
-		examples: ["lists", "lists --list release --all", "lists --project '*'", "lists add release Test on a Mac --due 2027-01-31", "lists --due 7d --project '*'   (what is due in the next 7 days, or overdue)", "lists done release mac   (words that only one item contains)", "lists --markdown > todo.md", "lists import release todo.md"],
-		flags: { project: `${PROJECT_HELP}; '*' shows the lists of every project`, list: "Only this list", all: "Include finished lists and items", due: "With add or start: the day by which the item is due (today, tomorrow, 3d, 2w or 2027-01-31), or none. Otherwise: only open items due by that day", markdown: "Print the items with check boxes, as Markdown", "dry-run": "With import: say what would change, and change nothing" },
+		examples: ["lists", "lists --list release --all", "lists --project '*'", "lists add release Test on a Mac --due 2027-01-31", "lists --due 7d --project '*'   (what is due in the next 7 days, or overdue)", "lists done release mac   (words that only one item contains)", "lists --markdown > todo.md", "lists --calendar --project '*' > due.ics   (for a calendar app)", "lists import release todo.md"],
+		flags: { project: `${PROJECT_HELP}; '*' shows the lists of every project`, list: "Only this list", all: "Include finished lists and items", due: "With add or start: the day by which the item is due (today, tomorrow, 3d, 2w or 2027-01-31), or none. Otherwise: only open items due by that day", markdown: "Print the items with check boxes, as Markdown", calendar: "Print the open items with a due day as a calendar file (.ics)", "dry-run": "With import: say what would change, and change nothing" },
 		args: [0, Infinity],
 		async run(config, args, values) {
 			if (args.length > 0) {
 				if (values.list !== undefined || values.all) throw new UsageError("--list and --all only choose what is shown. Name the list after the action: lists done <list> <task>");
-				if (values.markdown) throw new UsageError("--markdown only chooses how the lists are shown");
+				if (values.markdown || values.calendar) throw new UsageError(`--${values.markdown ? "markdown" : "calendar"} only chooses how the lists are shown`);
 				if (args[0] === "import") {
 					if (args.length > 3 || values.due !== undefined) throw new UsageError("usage: extra-memory lists import <list> <file>");
 					return importList(config, projectIn(values), args[1], args[2], values["dry-run"] === true);
@@ -633,12 +635,18 @@ export const COMMANDS: Record<string, Command> = {
 				return { data, text: [change, ...(data.lists.length === 0 ? [`Nothing is open in this list of project ${data.project} any more.`] : renderLists(data.lists))].join("\n") };
 			}
 			if (values["dry-run"]) throw new UsageError("--dry-run goes with import");
+			if (values.calendar && (values.markdown || values.all)) throw new UsageError(`--calendar prints only open items, as a calendar file, so --${values.markdown ? "markdown" : "all"} does not apply`);
 			const render = (lists: List[]) => (values.markdown ? checkboxes(lists) : renderLists(lists).join("\n"));
 			if (values.due !== undefined && values.all) throw new UsageError("--due shows only open items, so --all does not apply");
 			const by = values.due === undefined ? undefined : dueDay(values.due), query = new URLSearchParams(projectIn(values));
 			if (values.list) query.set("list", values.list);
 			if (values.all) query.set("include_closed", "true");
 			const data = await api<{ project: string | null; lists: List[] }>(config, `/x/work-state?${query}`, { timeoutMs: TIMEOUT_MS });
+			if (values.calendar) {
+				const due = data.lists.map((l) => ({ ...l, items: l.items.filter((i) => by === undefined || (dueOf(i) ?? "9999") <= by) })), made = calendar(due, data.project);
+				if (made === null) throw new ListError(`No open item has a due day${by === undefined ? "" : ` by ${by}`} in ${data.project === null ? "any project" : `project ${data.project}`}.\nGive one with: extra-memory lists start <list> <task> --due 2027-01-31`);
+				return { data: { project: data.project, events: made.events, calendar: made.text }, text: made.text };
+			}
 			if (by !== undefined) {
 				const lists = data.lists.map((l) => ({ ...l, items: l.items.filter((i) => (dueOf(i) ?? "9999") <= by) })).filter((l) => l.items.length > 0);
 				return { data: { ...data, due: by, lists }, text: lists.length === 0 ? `Nothing is due by ${by} in ${data.project === null ? "any project" : `project ${data.project}`}.` : render(lists) };

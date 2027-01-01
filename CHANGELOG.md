@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.128.0
+
+### Added
+
+- `extra-memory lists --calendar` writes the to-do items that have a due day as a [calendar file](docs/reference/cli.md#lists), for any calendar app.
+
 ## 2.127.0
 
 ### Added
