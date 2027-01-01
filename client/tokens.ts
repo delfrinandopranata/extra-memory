@@ -38,6 +38,7 @@ export function codexTokens(raw: string, meta: { session: string; client: string
 	return { count: input + count.output + cached + written > 0 ? count : null, model };
 }
 
+const NUMBERS = ["input", "output", "cache_read", "cache_write"] as const;
 const some = (count: TokenCount): TokenCount | null => (count.input + count.output + count.cache_read + count.cache_write > 0 ? count : null);
 const named = (v: unknown) => (typeof v === "string" && v ? v : null);
 
@@ -68,6 +69,49 @@ export function codebuddyTokens(raw: string, parent: string | undefined): TokenC
 	if (!session || !timestamp || !messageId || !usage) return null;
 	const details = usage.inputTokensDetails, cached = Math.min(number(Array.isArray(details) ? details.reduce((sum, d) => sum + number(d?.cached_tokens), 0) : 0), number(usage.inputTokens));
 	return some({ uuid: `codebuddy:${messageId}`, session_id: session, ts: new Date(timestamp).toISOString(), model: named(model), input: number(usage.inputTokens) - cached, output: number(usage.outputTokens), cache_read: cached, cache_write: 0 });
+}
+
+interface Spent { inputTokens?: unknown; outputTokens?: unknown; cachedReadTokens?: unknown; cacheCreationTokens?: unknown; cacheReadTokens?: unknown; cacheWriteTokens?: unknown }
+/** The input of Copilot CLI and Grok Build holds what the cache gave and took. */
+const spent = (u: Spent) => {
+	const cache_read = number(u.cacheReadTokens ?? u.cachedReadTokens), cache_write = number(u.cacheWriteTokens ?? u.cacheCreationTokens);
+	return { input: Math.max(0, number(u.inputTokens) - cache_read - cache_write), output: number(u.outputTokens), cache_read, cache_write };
+};
+
+/** Grok Build says at the end of each turn what every model took. A subagent has a file of its own. */
+export function grokTokens(raw: string, session: string): TokenCount[] {
+	if (!raw.includes('"turn_completed"')) return [];
+	const { params } = JSON.parse(raw) as { params?: { update?: { sessionUpdate?: string; usage?: { modelUsage?: Record<string, Spent> } }; _meta?: { eventId?: string; agentTimestampMs?: number } } };
+	const { eventId, agentTimestampMs: at } = params?._meta ?? {}, { sessionUpdate, usage } = params?.update ?? {};
+	if (sessionUpdate !== "turn_completed" || !eventId || typeof at !== "number") return [];
+	return Object.entries(usage?.modelUsage ?? {}).flatMap(([model, used]) => some({ uuid: `grok-build:${eventId}:${at}:${model}`, session_id: session, ts: new Date(at).toISOString(), model: named(model), ...spent(used) }) ?? []);
+}
+
+/** Kimi Code writes one line for each request, without an id. A fork copies the lines with their times. */
+export function kimiTokens(raw: string, session: string): TokenCount | null {
+	if (!raw.includes('"usage.record"')) return null;
+	const { type, agentId, model, usage, time } = JSON.parse(raw) as { type?: string; agentId?: string; model?: unknown; usage?: Record<string, unknown>; time?: number };
+	if (type !== "usage.record" || !usage || typeof time !== "number") return null;
+	const input = number(usage.inputOther), output = number(usage.output), cache_read = number(usage.inputCacheRead);
+	return some({ uuid: `kimi:${time}:${agentId}:${input}:${output}:${cache_read}`, session_id: session, ts: new Date(time).toISOString(), model: named(model), input, output, cache_read, cache_write: number(usage.inputCacheCreation) });
+}
+
+type Sums = Record<string, ReturnType<typeof spent>>;
+/** Copilot CLI says what every model took when it ends, each time for the whole session. `before` is what it said last, and `sums` what it says now. */
+export function copilotTokens(raw: string, session: string, before: string | null): { counts: TokenCount[]; sums: string | null } {
+	if (!raw.includes('"session.shutdown"')) return { counts: [], sums: before };
+	const { type, id, timestamp, data } = JSON.parse(raw) as { type?: string; id?: string; timestamp?: string; data?: { modelMetrics?: Record<string, { usage?: Spent }> } };
+	if (type !== "session.shutdown" || !id || !timestamp || !data?.modelMetrics) return { counts: [], sums: before };
+	const last = JSON.parse(before ?? "{}") as Sums, now: Sums = { ...last }, counts: TokenCount[] = [];
+	for (const [model, { usage }] of Object.entries(data.modelMetrics)) {
+		const sum = spent(usage ?? {}), old = last[model];
+		now[model] = sum;
+		// Lower than before: it began to count again.
+		const add = old && NUMBERS.every((n) => sum[n] >= old[n]) ? Object.fromEntries(NUMBERS.map((n) => [n, sum[n] - old[n]])) as typeof sum : sum;
+		const count = some({ uuid: `copilot:${id}:${model}`, session_id: session, ts: timestamp, model: named(model), ...add });
+		if (count) counts.push(count);
+	}
+	return { counts, sums: JSON.stringify(now) };
 }
 
 /** Kept by an event, as the API stores the counts of its session with it. */
