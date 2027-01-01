@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { api, type ClientConfig } from "../client/common";
 import { changedLine } from "../client/hook";
+import { fileDiff } from "./changes";
 import { UsageError } from "./usage";
 
 interface Found { session_id: string; project: string; machine: string; client: string | null; last_ts: string; calls: number; changes: number; event: string; first_prompt: string | null }
@@ -22,7 +23,7 @@ export function pathInRepository(given: string, cwd = process.cwd(), home = home
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export async function fileHistory(config: ClientConfig, given: string, filter: Record<string, string | undefined>) {
+export async function fileHistory(config: ClientConfig, given: string, filter: Record<string, string | undefined>, diff = false) {
 	if (!basename(given.trim())) throw new UsageError("give the path of a file, such as src/main.ts");
 	const path = pathInRepository(given.trim());
 	const query = new URLSearchParams(Object.entries({ path, ...filter }).filter((e): e is [string, string] => e[1] !== undefined));
@@ -30,11 +31,16 @@ export async function fileHistory(config: ClientConfig, given: string, filter: R
 	if (data.sessions.length === 0) {
 		return { data, text: `No session ${filter.changed ? "changed" : "changed or read"} ${data.path} in ${data.project === null ? "any project" : `project ${data.project}. Look in every project with --project '*'`}.` };
 	}
-	const lines = data.sessions.map((s) => {
+	const lineOf = (s: Found) => {
 		const prompt = (s.first_prompt ?? "").replace(/\s+/g, " ").trim();
 		const did = s.changes > 0 ? `changed it ${count(s.changes, "time")}` : `named it in ${count(s.calls, "call")}`;
 		return `${s.last_ts.slice(0, 16).replace("T", " ")}  ${s.machine}${s.client ? ` (${s.client})` : ""}  ${s.project}  ${did}\n  ${prompt.length > 160 ? `${prompt.slice(0, 160)}…` : prompt}\n  session ${s.session_id}\n  event ${s.event}`;
-	});
+	};
+	if (diff) {
+		const { sessions, text } = await fileDiff(config, data.path, data.sessions, lineOf);
+		return { data: { ...data, sessions }, text };
+	}
+	const lines = data.sessions.map(lineOf);
 	if (data.truncated) lines.push("Only the newest 2,000 calls that name this file were counted. Use --until to see older ones.");
 	return { data, text: lines.join("\n") };
 }

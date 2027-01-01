@@ -158,6 +158,9 @@ in its own AI tool with [`resume`](#resume).
 `extra-memory file <path>` shows which past sessions changed or read a file, newest first, with the first prompt of each. The
 line with `event` opens the latest change, or the latest call that names the file: `extra-memory show <event>`.
 
+`extra-memory file <path> --diff` shows how the file changed: what each of the 5 newest sessions that changed it did in it, as a diff, as
+[`changes`](#changes) does for one session.
+
 A path is taken from the root of its Git repository, so it also finds work on machines that keep the repository elsewhere. A
 name without a folder, such as `Dockerfile`, finds that name in every folder of the project.
 
@@ -169,10 +172,11 @@ calls that name the file are counted.
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
 | `--changed` | Only sessions that changed the file |
+| `--diff` | Show what each of these sessions changed in it |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
-| `-n`, `--limit <n>` | 1 to 100 sessions, default 20 |
+| `-n`, `--limit <n>` | 1 to 100 sessions, default 20, or 5 with `--diff` |
 
 ## files
 

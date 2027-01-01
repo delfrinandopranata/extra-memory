@@ -67,6 +67,7 @@ const OPTIONS = {
 	tool: { type: "string" },
 	changed: { type: "boolean" },
 	unfinished: { type: "boolean" },
+	diff: { type: "boolean" },
 	markdown: { type: "boolean" },
 	html: { type: "boolean" },
 	offset: { type: "string" },
@@ -284,11 +285,11 @@ export const COMMANDS: Record<string, Command> = {
 	file: {
 		summary: "Show which past sessions changed or read a file",
 		usage: "file <path>",
-		examples: ["file src/main.ts", "file src/main.ts --changed", "file Dockerfile --project '*' --since 30d"],
-		flags: { project: `${PROJECT_HELP}; '*' looks in every project`, changed: "Only sessions that changed the file", ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
+		examples: ["file src/main.ts", "file src/main.ts --changed", "file src/main.ts --diff", "file Dockerfile --project '*' --since 30d"],
+		flags: { project: `${PROJECT_HELP}; '*' looks in every project`, changed: "Only sessions that changed the file", diff: "Show what each of these sessions changed in it", ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20, or 5 with --diff)" },
 		args: [1, 1],
-		run: (config, [path], values) => fileHistory(config, path, { ...projectFilter(values), changed: values.changed ? "true" : undefined,
-			machine: values.machine, client: values.client, since: values.since, until: values.until, limit: String(limitOf(values, 20, 100)) }),
+		run: (config, [path], values) => fileHistory(config, path, { ...projectFilter(values), changed: values.changed || values.diff ? "true" : undefined,
+			machine: values.machine, client: values.client, since: values.since, until: values.until, limit: String(limitOf(values, values.diff ? 5 : 20, 100)) }, values.diff),
 	},
 	files: {
 		summary: "List the files that were changed, latest first",
