@@ -87,6 +87,19 @@ CodeBuddy Code, Cline, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Gro
 stored as `copilot`, so its line can name a session that Copilot CLI does not have. With `--json` the command is in `resume`,
 or null. `--markdown` and `--html` leave it out.
 
+## changes
+
+`extra-memory changes <id>` shows what a session changed in the files, as a diff, in the order in which it happened. Without an id it
+takes the newest session of the project. `extra-memory changes <id> main.ts` shows only files with these words in their path. To find the
+session that changed a file, use [`file`](#file).
+
+The diff comes from what the AI gave to its edit tools, so it has no line numbers, and changes that a shell command made are not in it.
+Of each call the memory stores the first 1,500 characters: a longer change ends with "the rest was not stored".
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Without an id: the newest session of this project, or of any with `'*'` |
+
 ## related
 
 `extra-memory related <id>` shows the other sessions of the project that changed the same files as this one. A shared file that few
