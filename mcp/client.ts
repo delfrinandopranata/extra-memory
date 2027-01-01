@@ -34,6 +34,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "letta", says: /^letta/i, stored: () => callsUs(lettaMod()) },
 	{ name: "llxprt", says: /^llxprt/i, stored: () => callsUs(llxprtSettings()) },
 	{ name: "mastracode", says: /^mastra/i, stored: () => callsUs(mastracodePlugin()) },
+	{ name: "nanobot", says: /^nanobot$/i, stored: always },
 	{ name: "nanocoder", says: /^nanocoder/i, stored: always },
 	{ name: "omp", says: /^omp\b/i, stored: () => callsUs(ompExtension()) },
 	{ name: "openclaw", says: /^openclaw/i, stored: openclawLinked },

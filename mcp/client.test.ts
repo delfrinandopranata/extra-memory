@@ -21,6 +21,8 @@ test("a tool that gives another name is named by its settings", () => {
 		expect(toolOf("mcp").name).toBe("hermes");
 		process.env.XM_CLIENT = "gptme";
 		expect(toolOf("mcp").name).toBe("gptme");
+		process.env.XM_CLIENT = "nanobot";
+		expect(toolOf("mcp")).toEqual({ name: "nanobot", stored: true });
 		process.env.XM_CLIENT = "llxprt"; // LLxprt Code gives the name of Gemini CLI
 		expect(toolOf("gemini-cli-mcp-client").name).toBe("llxprt");
 		process.env.XM_CLIENT = "mastracode"; // Mastra Code gives the name of our server

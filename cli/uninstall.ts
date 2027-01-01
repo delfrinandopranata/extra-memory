@@ -18,6 +18,7 @@ import { hermesConfig } from "../client/hermes";
 import { kimiDir } from "../client/kimi";
 import { lettaMod } from "../client/letta";
 import { mastracodeDir, mastracodePlugin, mastracodePlugins } from "../client/mastracode";
+import { nanobotConfig, nanobotSkill } from "../client/nanobot";
 import { nanocoderDir } from "../client/nanocoder";
 import { openclawPluginDir } from "../client/openclaw";
 import { openhandsDir } from "../client/openhands";
@@ -65,6 +66,7 @@ export const PARTS: Record<string, () => Parts> = {
 	kilo: () => ({ files: [kiloPlugin()], server: [opencodeMcp("kilo", kiloDir()), "mcp"] }),
 	copilot: () => ({ files: [CLIENTS.copilot.hooks!.file()], server: [join(copilotDir(), "mcp-config.json"), "mcpServers"] }),
 	"claude-desktop": () => ({ server: [join(claudeDesktopDir(), "claude_desktop_config.json"), "mcpServers"] }),
+	nanobot: () => ({ files: [nanobotSkill()], other: [nanobotConfig(), withoutNanobot] }),
 	xum: () => ({ server: [join(xumDir(), "mcp.jsonc"), "servers"] }),
 	zed: () => ({ server: [zedSettings(), "context_servers"] }),
 };
@@ -225,6 +227,14 @@ export function withoutPlugin(text: string, file: string): string {
 	return `${JSON.stringify({ ...list, plugins: without(list.plugins, NAME) }, null, 2)}\n`;
 }
 
+/** nanobot's settings without our MCP server. */
+function withoutNanobot(text: string): string {
+	const settings = JSON.parse(text) as Settings & { tools?: unknown }, { tools } = settings;
+	if (!isObject(tools) || !isObject(tools.mcpServers) || !(NAME in tools.mcpServers)) return text;
+	const servers = without(tools.mcpServers, NAME), left = Object.keys(servers).length > 0 ? { ...tools, mcpServers: servers } : without(tools, "mcpServers");
+	return `${JSON.stringify(Object.keys(left).length > 0 ? { ...settings, tools: left } : without(settings, "tools"), null, 2)}\n`;
+}
+
 /** gptme's settings without our plugin and MCP server. A table that only held these goes too. */
 export function withoutGptme(text: string, file: string, dir = gptmePluginDir()): string {
 	type Gptme = { plugins?: { paths?: unknown; enabled?: unknown }; mcp?: { enabled?: unknown; servers?: unknown } };
@@ -310,7 +320,7 @@ async function disconnect(name: string, dryRun: boolean, keepsHooks: boolean): P
 	for (const file of files) if (!keepsHooks || file !== hookFile) steps.push(...await removeFile(file, dryRun));
 	// Python keeps a compiled copy beside each file.
 	if (!dryRun && name === "gptme" && !existsSync(gptmePlugin())) for (const dir of [dirname(gptmePlugin()), gptmePluginDir()]) await rm(join(dir, "__pycache__"), { recursive: true, force: true });
-	if (!dryRun) for (const dir of name === "goose" ? [dirname(gooseHooks()), goosePluginDir()] : name === "openclaw" ? [openclawPluginDir()] : name === "mastracode" ? [dirname(mastracodePlugin())] : name === "gptme" ? [dirname(gptmePlugin()), gptmePluginDir()] : []) await rmdir(dir).catch(() => {}); // only when empty
+	if (!dryRun) for (const dir of name === "goose" ? [dirname(gooseHooks()), goosePluginDir()] : name === "openclaw" ? [openclawPluginDir()] : name === "mastracode" ? [dirname(mastracodePlugin())] : name === "gptme" ? [dirname(gptmePlugin()), gptmePluginDir()] : name === "nanobot" ? [dirname(nanobotSkill()), dirname(dirname(nanobotSkill()))] : []) await rmdir(dir).catch(() => {}); // only when empty
 	return steps;
 }
 

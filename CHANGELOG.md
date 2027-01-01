@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.109.0
+
+### Added
+
+- [nanobot](docs/reference/supported-tools.md) is supported: `extra-memory install nanobot` adds the MCP server, and a skill that tells the AI
+  to search first. Your chats on this machine are stored with their tool calls and subagents, and `resume` opens a chat again.
+
 ## 2.108.0
 
 ### Added

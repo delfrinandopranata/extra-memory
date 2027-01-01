@@ -36,6 +36,7 @@
 | `client/llxprt.ts` | Reads the sessions of LLxprt Code, and keeps the turns of its one-off runs until they end |
 | `client/mastracode.ts` | Reads the chats of Mastra Code |
 | `client/mastracode-plugin.ts` | Plugin of Mastra Code |
+| `client/nanobot.ts` | Reads the chats of nanobot |
 | `client/letta-mod.ts` | Mod of Letta Code |
 | `client/plugin.ts` | What both of them share: calling `hook.ts` |
 | `cli/backups.ts` | Finds the newest backup, for `doctor` |

@@ -5,15 +5,16 @@ import { warn } from "./print";
 import { clean, handoverOf } from "../client/handover";
 import { gooseOwnId } from "../client/goose";
 import { lettaResume } from "../client/letta";
+import { nanobotKey } from "../client/nanobot";
 import { InputError, UsageError } from "./usage";
 
 /** The program and its arguments, for a session id. */
 const TOOLS: Record<string, (id: string) => string[]> = {
 	"claude-code": (id) => ["claude", "--resume", id], codebuddy: (id) => ["codebuddy", "--resume", id], droid: (id) => ["droid", "--resume", id], crush: (id) => ["crush", "--session", id], goose: (id) => ["goose", "session", "--resume", "--session-id", gooseOwnId(id)], gptme: (id) => ["gptme", "--name", id], cline: (id) => ["cline", "--id", id], codex: (id) => ["codex", "resume", id], copilot: (id) => ["copilot", `--resume=${id}`],
 	gemini: (id) => ["gemini", "--resume", id], opencode: (id) => ["opencode", "--session", id], kilo: (id) => ["kilo", "--session", id], qwen: (id) => ["qwen", "--resume", id],
-	hermes: (id) => ["hermes", "--resume", id], "grok-build": (id) => ["grok", "--resume", id], interpreter: (id) => ["interpreter", "resume", id], kimi: (id) => ["kimi", "--session", id], letta: (id) => ["letta", ...lettaResume(id)], llxprt: (id) => ["llxprt", "--continue", id], mastracode: (id) => ["mastracode", "resume", id], nanocoder: (id) => ["nanocoder", "--resume", id], omp: (id) => ["omp", "--resume", id], pi: (id) => ["pi", "--session", id], openhands: (id) => ["openhands", "--resume", id], vibe: (id) => ["vibe", "--resume", id],
+	hermes: (id) => ["hermes", "--resume", id], "grok-build": (id) => ["grok", "--resume", id], interpreter: (id) => ["interpreter", "resume", id], kimi: (id) => ["kimi", "--session", id], letta: (id) => ["letta", ...lettaResume(id)], llxprt: (id) => ["llxprt", "--continue", id], mastracode: (id) => ["mastracode", "resume", id], nanobot: (id) => ["nanobot", "agent", "-s", nanobotKey(id)], nanocoder: (id) => ["nanocoder", "--resume", id], omp: (id) => ["omp", "--resume", id], pi: (id) => ["pi", "--session", id], openhands: (id) => ["openhands", "--resume", id], vibe: (id) => ["vibe", "--resume", id],
 };
-/** How a tool starts in its own interface with a first prompt. Cline, Crush, Hermes Agent, Kimi Code, Letta Code and Nanocoder cannot, or only without their interface. */
+/** How a tool starts in its own interface with a first prompt. Cline, Crush, Hermes Agent, Kimi Code, Letta Code, nanobot and Nanocoder cannot, or only without their interface. */
 const plain = (program: string) => (prompt: string) => [program, prompt], flagged = (program: string, flag: string) => (prompt: string) => [program, flag, prompt];
 const STARTS: Record<string, (prompt: string) => string[]> = {
 	"claude-code": plain("claude"), codebuddy: plain("codebuddy"), codex: plain("codex"), copilot: flagged("copilot", "-i"), droid: plain("droid"), gemini: flagged("gemini", "-i"), goose: (prompt) => ["goose", "run", "-s", "-t", prompt],
