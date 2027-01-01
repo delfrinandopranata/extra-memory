@@ -13,6 +13,7 @@
 | `cline` | Cline | Plugin in `~/.cline/plugins/extra-memory.js`, and MCP server in `~/.cline/data/settings/cline_mcp_settings.json` |
 | `codebuddy` | CodeBuddy Code | Hooks in `~/.codebuddy/settings.json`, and MCP server in `~/.codebuddy/.mcp.json` |
 | `droid` | Factory droid | Hooks in `~/.factory/settings.json`, and MCP server in `~/.factory/mcp.json` |
+| `aider` | Aider | Command in `~/.aider.conf.yml` that Aider runs when an answer is there |
 | `crush` | Crush | Hook and MCP server in `~/.config/crush/crush.json` |
 | `goose` | goose | Hooks in `~/.agents/plugins/extra-memory/`, and MCP server in `~/.config/goose/config.yaml` |
 | `openhands` | OpenHands CLI | Hooks in `~/.openhands/hooks.json`, and MCP server in `~/.openhands/mcp.json` |
@@ -40,7 +41,7 @@ beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Letta Code, Mistral Vibe, Nanocoder, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
+Tested on Linux in December 2026. Aider, Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Letta Code, Mistral Vibe, Nanocoder, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
 Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter was not run itself: Codex CLI ran in its folder.
 
 | Tool | Version | Tested | Not tested |
@@ -55,6 +56,7 @@ Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter 
 | Cline | 3.0.77 | Install, sessions stored, with and without `--act`, also from before the install, recall in the model request, a call of the MCP search tool, subagents, a session continued with `--id` | Its extensions for VS Code and JetBrains, its messenger chats and scheduled runs |
 | CodeBuddy Code | 2.192.0 | Install, sessions stored, also from before the install, recall in the model request, a call of the MCP search tool, subagents, a session continued with `--resume` | Its editor extensions, its web interface and its connected chats |
 | Factory droid | 1.44.1 | Install, sessions stored from `droid exec`, also from before the install, recall in the model request, a call of the MCP search tool, a session continued with `--session-id` | Its terminal interface and desktop app, shared sessions, and real subagents, which need a Factory login: only a session started with the same mark |
+| Aider | 0.86.2 | Install, chats stored from its terminal interface, also from a folder inside the repository, questions with `/ask` and `/architect`, an edit, commands with `/run`, a search with `/run extra-memory search`, uninstall. A run with `--message`, stored by hand | macOS, a real model, its browser interface, and use from scripts |
 | Crush | 1.2.1 | Install, sessions stored from `crush run`, also from before the install, a call of the MCP search tool, subagents, a session continued with `--session` | Its terminal interface, its server mode, and sessions that a webhook starts |
 | goose | 1.64.0 | Install, sessions stored from `goose run`, also from before the install, a call of the MCP search tool, subagents, a session continued with `--resume` | Its interactive terminal session and its desktop app |
 | OpenHands CLI | 1.16.0 | Install, conversations stored from `openhands --headless`, recall in the model request, a call of the MCP search tool, subagents, a conversation continued with `--resume` | Its terminal and web interfaces, and the OpenHands app |
@@ -87,6 +89,12 @@ If a tool works or fails for you, please open an issue with its version.
 - **CodeBuddy Code**: a message that comes in from a connected chat such as WeCom or WeChat is not stored and brings up no past
   work, but the answer is stored. A new session gets the project's recent work also when its first message comes from such a
   chat, so do not connect a chat with other people to a project whose past work they should not see.
+- **Aider** gets no past work by itself: it has no hook for that and cannot use MCP servers. To bring some up, type
+  `/run extra-memory search "words"` in Aider and add the output to the chat. A chat is stored after each answer, when Aider waits
+  for you again. A run with `--message` ends before that, so it is stored at the next hook of any tool, if Aider was used in that
+  project before in its terminal interface. Otherwise run `bun client/ingest.ts --own <project>/.aider.chat.history.md` once. This
+  also brings in a project's chats from before the install. Aider writes no time for answers, so they get that of the prompt. A history file with another
+  name, set with `chat-history-file`, is not read. `install` stops when you have notifications of your own, and says how to keep both.
 - **Crush** gets no past work by itself: its hooks cannot add text to a prompt, and it does not pass on what the MCP server says
   about when to search. To have the AI search first, write that in `~/.config/crush/CRUSH.md`. Sessions that a webhook or a chat
   starts are not stored.

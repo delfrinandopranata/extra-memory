@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.101.0
+
+### Added
+
+- [Aider](docs/reference/supported-tools.md) is supported: `extra-memory install aider` stores its chats with their edits and
+  commands. Aider cannot use MCP servers, so past work is brought up with `/run extra-memory search "words"`.
+
 ## 2.100.0
 
 ### Added
