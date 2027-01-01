@@ -1,6 +1,6 @@
 /** `extra-memory session <id> --html`: a whole session as one web page, without scripts or anything from the network, to share or print. */
 import { plain } from "./print";
-import type { Entry } from "./transcript";
+import { type Entry, withoutTags } from "./transcript";
 
 export const escape = (text: unknown) => plain(String(text ?? "")).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const line = (text: unknown, max: number) => {
@@ -30,7 +30,7 @@ export const page = (title: string, body: string, style = "") => `<!DOCTYPE html
 </main></body></html>`;
 
 export function webPage(session: Record<string, any>, events: Entry[]): string {
-	const title = line(session.first_prompt ?? session.session_id, 80);
-	return page(title, `<h1 dir="auto">${title}</h1><p class="soft">${escape(session.project)}, on ${escape(session.machine)}${session.client ? ` (${escape(session.client)})` : ""}, ${minute(session.first_ts)} to ${minute(session.last_ts)} UTC</p>
-${events.map(entry).join("\n")}`);
+	const title = line(session.first_prompt ?? session.session_id, 80), { work, tags } = withoutTags(events);
+	return page(title, `<h1 dir="auto">${title}</h1><p class="soft">${escape(session.project)}, on ${escape(session.machine)}${session.client ? ` (${escape(session.client)})` : ""}, ${minute(session.first_ts)} to ${minute(session.last_ts)} UTC${tags.length > 0 ? `, ${escape(tags.join(" "))}` : ""}</p>
+${work.map(entry).join("\n")}`);
 }

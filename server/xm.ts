@@ -744,6 +744,7 @@ async function events(sql: Db, url: URL): Promise<Response> {
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client})) AND (${kind}::text IS NULL OR kind = ${kind})
 		  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz)
 		  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
+		  AND NOT (coalesce(tool, '') IN (SELECT jsonb_array_elements_text(${ABOUT}::text::jsonb)) AND (starts_with(uuid, 'title:') OR starts_with(uuid, 'tag:')))
 		ORDER BY ts DESC, length(uuid) DESC, uuid DESC LIMIT ${limit}`;
 	return json(200, { project, ...(tag === null ? {} : { tag }), events: rows.reverse() });
 }
@@ -1036,6 +1037,7 @@ async function stats(sql: Db, url: URL): Promise<Response> {
 			  AND (${machine}::text IS NULL OR machine = ${machine})
 			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
 			  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
+			  AND NOT (coalesce(tool, '') IN (SELECT jsonb_array_elements_text(${ABOUT}::text::jsonb)) AND (starts_with(uuid, 'title:') OR starts_with(uuid, 'tag:')))
 			GROUP BY 1, 2, 3, 4, 5, 6, 7)
 		SELECT
 			(SELECT json_build_object('events', coalesce(sum(n), 0), 'sessions', count(DISTINCT session_id),
