@@ -340,6 +340,12 @@ const RANK_POOL = 2000;
 
 const MAX_QUERY = 2000;
 
+/** Most texts hold none of the words. One plain comparison with these patterns leaves those out, far faster than the exact check. These scripts have no upper case. */
+function roughly(groups: { has: string[] }[]): string {
+	const runs = groups.map((g) => g.has.flatMap((w) => w.match(RUNS) ?? []).sort((a, b) => b.length - a.length)[0]);
+	return JSON.stringify(runs.includes(undefined!) ? ["%"] : runs.map((run) => `%${run}%`));
+}
+
 /**
  * Looks through the texts themselves, the newest first, because the index cannot find a part of a run. Slower than the index, so
  * it reads in steps and stops as soon as there are enough matches.
@@ -348,9 +354,7 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 	client: string | null; kind: string | null; tool: string | null; tag: string | null; since: string | null; until: string | null; relevance: boolean; oldest: boolean }) {
 	const wants = JSON.stringify(groups);
 	const words = JSON.stringify([...new Set(groups.flatMap((g) => g.has))]);
-	// Most texts hold none of the words. One plain comparison leaves those out, far faster than the exact check below. These scripts have no upper case.
-	const runs = groups.map((g) => g.has.flatMap((w) => w.match(RUNS) ?? []).sort((a, b) => b.length - a.length)[0]);
-	const rough = JSON.stringify(runs.includes(undefined!) ? ["%"] : runs.map((run) => `%${run}%`));
+	const rough = roughly(groups);
 	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, text, project, machine, account, client FROM (
 			SELECT * FROM xm.events
 			WHERE (${f.session}::text IS NULL OR session_id = ${f.session})
@@ -622,7 +626,7 @@ async function prompts(sql: Db, url: URL): Promise<Response> {
 			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
 			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz) AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)),
 		often AS (SELECT count(*)::int AS times, count(DISTINCT session_id)::int AS sessions, count(DISTINCT project)::int AS projects, max(ts) AS last_ts, (array_agg(uuid ORDER BY ts DESC, uuid DESC))[1] AS event
-			FROM asked WHERE same <> '' AND (${words.length === 0}::boolean OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${JSON.stringify(words)}::text::jsonb) AS w(word) WHERE strpos(words, word) = 0))
+			FROM asked WHERE same <> '' AND words LIKE ALL (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(words.map((w) => `%${w.replace(/[\\%_]/g, "\\$&")}%`))}::text::jsonb)))
 			GROUP BY md5(same) HAVING count(*) > 1)
 		SELECT left(e.text, ${CLIPPED}) AS prompt, o.*, e.project, e.machine, e.session_id, (SELECT count(*)::int FROM often) AS total
 		FROM (SELECT * FROM often ORDER BY times DESC, last_ts DESC, event LIMIT ${limit}) o JOIN xm.events e ON e.uuid = o.event ORDER BY times DESC, last_ts DESC, event`;
@@ -1039,10 +1043,10 @@ async function when(sql: Db, url: URL): Promise<Response> {
 	const unspaced = unspacedQuery(query);
 	// The index cannot find a part of a run of letters without spaces, so there every text is looked through.
 	const found = unspaced ? null : await sql`SELECT regexp_replace(websearch_to_tsquery('simple', ${toWebQuery(query)})::text, ${STAR_END}, ${BEGINS}, 'g') AS terms`;
-	const terms: string | null = found?.[0]?.terms ?? null, wants = JSON.stringify(unspaced ?? []);
+	const terms: string | null = found?.[0]?.terms ?? null, wants = JSON.stringify(unspaced ?? []), rough = unspaced ? roughly(unspaced) : '["%"]';
 	const [row] = await sql`WITH hit AS MATERIALIZED (
 			SELECT session_id, project, ts, (ts AT TIME ZONE ${zone})::timestamp AS at FROM xm.events e
-			WHERE CASE WHEN ${terms}::text IS NULL THEN EXISTS (SELECT 1 FROM jsonb_to_recordset(${wants}::text::jsonb) AS g(web text, has jsonb, "not" jsonb)
+			WHERE CASE WHEN ${terms}::text IS NULL THEN text LIKE ANY (ARRAY(SELECT jsonb_array_elements_text(${rough}::text::jsonb))) AND EXISTS (SELECT 1 FROM jsonb_to_recordset(${wants}::text::jsonb) AS g(web text, has jsonb, "not" jsonb)
 				WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.has) w WHERE strpos(lower(e.text), w) = 0)
 				  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g."not") w WHERE strpos(lower(e.text), w) > 0)
 				  AND (g.web = '' OR e.fts @@ regexp_replace(websearch_to_tsquery('simple', g.web)::text, ${STAR_END}, ${BEGINS}, 'g')::tsquery)) ELSE true END
