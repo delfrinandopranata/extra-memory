@@ -13,6 +13,12 @@ The memory knows when you worked with an AI tool, on which project and on what. 
 
    With `--new` in place of the dates, the sessions to come get the tag by themselves.
 
+   To see which sessions have no tag yet:
+
+   ```bash
+   extra-memory sessions --untagged --project '*' --since 2026-12-01 --until 2027-01-01
+   ```
+
    With only one project you need no tag: use `--project shop` in place of `--tag acme` below. Then the report has the to-do items too.
    A single session gets a tag with `extra-memory tag <id> acme`, and loses it with `--remove`.
 

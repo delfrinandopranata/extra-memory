@@ -210,6 +210,7 @@ in its own AI tool with [`resume`](#resume).
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
 | `--tag <tag>` | Only sessions with this [tag](#tag) |
+| `--untagged` | Only sessions without any [tag](#tag), to find what is missing in a report |
 | `--unfinished` | Only sessions that stopped before the AI gave its last reply |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |

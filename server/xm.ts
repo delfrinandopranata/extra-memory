@@ -937,7 +937,9 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 	const tag = oneTag(param("tag"));
 	const ended = param("unfinished") ?? "false";
 	if (ended !== "true" && ended !== "false") throw new BadRequest("unfinished must be true or false");
-	const unfinished = ended === "true";
+	const unfinished = ended === "true", bare = param("untagged") ?? "false", untagged = bare === "true";
+	if (bare !== "true" && bare !== "false") throw new BadRequest("untagged must be true or false");
+	if (untagged && tag !== null) throw new BadRequest("give tag or untagged, not both");
 	const query = param("query"), words = JSON.stringify((query ?? "").toLowerCase().split(/\s+/).filter(Boolean));
 	const rows = await sql`SELECT session_id, project, machine, account, client, first_ts, last_ts, events,
 			left(coalesce(title, first_prompt), 240) AS first_prompt, left(last_reply, 400) AS last_reply,
@@ -951,11 +953,12 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 		  AND (${since}::timestamptz IS NULL OR last_ts >= ${since}::timestamptz)
 		  AND (${until}::timestamptz IS NULL OR first_ts < ${until}::timestamptz)
 		  AND (${query}::text IS NULL OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${words}::text::jsonb) AS w(word) WHERE strpos(lower(concat_ws(' ', title, first_prompt)), word) = 0))
+		  AND (NOT ${untagged}::boolean OR NOT EXISTS (SELECT 1 FROM xm.events e WHERE e.session_id = s.session_id AND e.tool = 'session_tag'))
 		  AND (NOT ${unfinished}::boolean OR (client IS DISTINCT FROM 'note' AND last_ts < now() - ${QUIET}::interval
 		    AND (SELECT e.kind FROM xm.events e WHERE e.session_id = s.session_id AND NOT (coalesce(e.tool, '') IN (SELECT jsonb_array_elements_text(${ABOUT}::text::jsonb)) AND (starts_with(e.uuid, 'title:') OR starts_with(e.uuid, 'tag:')))
 		      ORDER BY e.ts DESC, length(e.uuid) DESC, e.uuid DESC LIMIT 1) <> 'reply'))
 		ORDER BY last_ts DESC, session_id LIMIT ${limit + 1} OFFSET ${offset}`;
-	return json(200, { ...(query === null ? {} : { query }), ...(unfinished ? { unfinished } : {}), ...(tag === null ? {} : { tag }), sessions: rows.slice(0, limit), next_offset: rows.length > limit ? offset + limit : null });
+	return json(200, { ...(query === null ? {} : { query }), ...(unfinished ? { unfinished } : {}), ...(untagged ? { untagged } : {}), ...(tag === null ? {} : { tag }), sessions: rows.slice(0, limit), next_offset: rows.length > limit ? offset + limit : null });
 }
 
 /** A time zone by its name. Only names: Postgres and JavaScript read the sign of an offset such as +08 in opposite ways. */

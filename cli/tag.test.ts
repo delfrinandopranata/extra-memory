@@ -122,3 +122,12 @@ test("the tags for new sessions are in exports, and follow the name of the proje
 	await importFrom(config, all);
 	expect(await projectTags(config)).toHaveLength(2);
 });
+test("sessions without any tag can be listed", async () => {
+	await ingest([event("bare-1", "bare", 1), event("bare-2", "bare", 2)]);
+	await tag(config, "bare-1", ["x"], false);
+	const found = await get("/x/sessions?project=bare&untagged=true");
+	expect([found.untagged, found.sessions.map((s: any) => s.session_id)]).toEqual([true, ["bare-2"]]);
+	expect((await get("/x/sessions?project=bare&untagged=false")).sessions).toHaveLength(2);
+	expect((await get("/x/sessions?untagged=yes")).error).toContain("untagged");
+	expect((await get("/x/sessions?untagged=true&tag=x")).error).toContain("not both");
+});

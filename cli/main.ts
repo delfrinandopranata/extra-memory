@@ -87,6 +87,7 @@ const OPTIONS = {
 	tool: { type: "string" },
 	changed: { type: "boolean" },
 	unfinished: { type: "boolean" },
+	untagged: { type: "boolean" },
 	diff: { type: "boolean" },
 	csv: { type: "boolean" },
 	commit: { type: "string" },
@@ -314,15 +315,16 @@ export const COMMANDS: Record<string, Command> = {
 	sessions: {
 		summary: "List past sessions, newest first, by words or time",
 		usage: "sessions [words]",
-		examples: ["sessions payment retries", "sessions --unfinished", "sessions --since yesterday --until today", "sessions --project '*' --since 2026-12-01 --until 2026-12-08"],
-		flags: { project: `${PROJECT_HELP}; '*' lists every project`, tag: "Only sessions with this tag", unfinished: "Only sessions that stopped before the AI gave its last reply", ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
+		examples: ["sessions payment retries", "sessions --unfinished", "sessions --untagged --project '*' --since 30d   (to give them a tag)", "sessions --since yesterday --until today", "sessions --project '*' --since 2026-12-01 --until 2026-12-08"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, tag: "Only sessions with this tag", untagged: "Only sessions without any tag", unfinished: "Only sessions that stopped before the AI gave its last reply", ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
 		args: [0, Infinity],
 		async run(config, args, values) {
+			if (values.untagged && values.tag !== undefined) throw new UsageError("give --tag or --untagged, not both");
 			const words = args.join(" ").trim() || undefined;
-			const query = queryOf({ query: words, tag: values.tag, unfinished: values.unfinished ? "true" : undefined, ...projectFilter(values), machine: values.machine, client: values.client, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
-			const data = await api<{ query?: string; unfinished?: boolean; tag?: string; sessions: (Session & { tags?: string[] })[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
-			// An older memory passes over the words (before 2.86.0), --unfinished (before 2.92.0) and --tag (before 2.102.0), and lists every session.
-			if ((words !== undefined && data.query === undefined) || (values.unfinished && !data.unfinished) || (values.tag?.trim() && !data.tag)) throw new OldMemoryError();
+			const query = queryOf({ query: words, tag: values.tag, untagged: values.untagged ? "true" : undefined, unfinished: values.unfinished ? "true" : undefined, ...projectFilter(values), machine: values.machine, client: values.client, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
+			const data = await api<{ query?: string; unfinished?: boolean; untagged?: boolean; tag?: string; sessions: (Session & { tags?: string[] })[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
+			// An older memory passes over the words (before 2.86.0), --unfinished (before 2.92.0), --tag (before 2.102.0) and --untagged (before 2.156.0), and lists every session.
+			if ((words !== undefined && data.query === undefined) || (values.unfinished && !data.unfinished) || (values.untagged && !data.untagged) || (values.tag?.trim() && !data.tag)) throw new OldMemoryError();
 			return { data, text: data.sessions.length === 0 ? "No sessions match."
 				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}${s.tags?.length ? `\n  tags ${s.tags.map((t) => `#${t}`).join(" ")}` : ""}`).join("\n") };
 		},
