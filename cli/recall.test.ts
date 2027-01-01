@@ -26,7 +26,7 @@ test("shows the words and the sessions, the same that the hook gives", async () 
 	const { out, code } = await cli("why does the tunnel hit a timeout", "-p", "shop");
 	expect(code).toBe(0);
 	expect(out).toStartWith("Searched for: timeout, tunnel\n\n# extra-memory: past work matching");
-	expect(bodies.at(-1)).toEqual({ query: '"timeout" "tunnel"', project: "shop", limit: 20 });
+	expect(bodies.at(-1)).toEqual({ query: '"timeout" "tunnel"', project: "shop", limit: 20, suggest: false });
 	const shown = (await hook()).out.trim();
 	expect(shown).toContain("session s1, event e1");
 	expect(out).toContain(shown);
