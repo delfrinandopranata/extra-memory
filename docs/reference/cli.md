@@ -358,6 +358,7 @@ From a session, or from the history of a file, you can open what changed in the 
 The history of a file also leads to its text as the AI tools left it, as [`recover`](#recover) prints it,
 and finds the session that wrote a line of it, as [`why`](#why) does.
 "Commands" lists what [`commands`](#commands) lists, the latest or the most often run 100, each in full up to 2,000 characters.
+A session shows the command that goes on with it in its AI tool, as [`resume`](#resume) does, and leads to its [`related`](#related) sessions.
 
 The address works once, and then only in the browser that opened it. Only this machine can reach it.
 

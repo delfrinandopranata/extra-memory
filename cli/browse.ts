@@ -11,14 +11,16 @@ import type { List } from "./lists";
 import { plain, warn } from "./print";
 import type { Entry } from "./recap";
 import { recover } from "./recover";
+import { resumeCommand } from "./resume";
 import { InputError } from "./usage";
 import { why } from "./why";
 
-interface Session { session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
+interface Session { cwd?: string | null; session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
 interface Event { uuid: string; ts: string; kind: string; tool: string | null; text: string; length?: number }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
 interface Changed { path: string; project: string; changes: number; sessions: number; last_ts: string; event: string }
 interface Ran { command: string; project: string; runs: number; sessions: number; last_ts: string; machine: string; event: string }
+interface Related { session_id: string; machine: string; client: string | null; last_ts: string; first_prompt: string | null; files_shared: number; files: string[] }
 interface Found { session_id: string; project: string; machine: string; client: string | null; last_ts: string; calls: number; changes: number; event: string; first_prompt: string | null }
 
 /** Stored text as one short line. */
@@ -206,16 +208,26 @@ async function changes(config: ClientConfig, q: URLSearchParams): Promise<Respon
 	some.map((c) => html`<section><h2><a href="${link("/session", { around: c.event })}#hit">${label(c.path, "unnamed")}</a></h2><p class="soft">${when(c.ts)}</p>${c.diff && diff(c.diff)}${c.cut && html`<p class="soft">The rest was not stored.</p>`}</section>`), pages]);
 }
 
+/** The other sessions that changed the same files as this one. */
+async function related(get: Get, q: URLSearchParams): Promise<Response> {
+	const data = await get<{ session: string; project: string; files_changed: number; total: number; truncated: boolean; sessions: Related[] }>(link("/x/related", { id: q.get("id") ?? "", limit: 50 }));
+	return page("Related sessions", [html`<p><a href="${link("/session", { id: data.session })}">Back to the session</a></p>
+<h2>${data.files_changed === 0 ? "This session changed no file, so there is nothing to compare" : data.total === 0 ? `No other session of ${data.project} changed the same files` : data.total > data.sessions.length ? `The closest ${data.sessions.length} of ${data.total} sessions` : count(data.total, "session")}</h2>
+<ul>${data.sessions.map((s) => html`<li><p dir="auto"><a href="${link("/session", { id: s.session_id })}">${label(s.first_prompt, s.session_id)}</a></p><p class="soft">${when(s.last_ts)}, ${place({ ...s, project: data.project })}</p>
+<p>${count(s.files_shared, "file")} in common: ${s.files.map((path, i) => html`${i > 0 && ", "}<a href="${link("/file", { path, project: data.project })}">${label(path, "unnamed")}</a>`)}${s.files_shared > s.files.length && ` and ${s.files_shared - s.files.length} more`}</p></li>`)}</ul>`,
+		data.truncated && html`<p>Only the newest 5,000 changes of the project were compared.</p>`]);
+}
+
 const title = (e: Event) => (e.kind === "tool" ? `Tool: ${e.tool ?? "unknown"}` : e.kind === "prompt" ? "Prompt" : "Reply");
 
 async function session(get: Get, q: URLSearchParams): Promise<Response> {
 	const around = q.get("around") || undefined, id = q.get("id") || undefined, kind = KINDS.includes(q.get("kind") ?? "") ? q.get("kind")! : undefined;
 	const data = await get<{ session: Session; total: number; offset: number; next_offset: number | null; events: Event[] }>(
 		link("/x/session", { id: around ? undefined : id, around, kind: around ? undefined : kind, full: "true", limit: around ? 21 : PAGE, offset: around ? undefined : q.get("offset") || undefined }));
-	const s = data.session, at = (offset: number) => link("/session", { id: s.session_id, kind, offset: offset || undefined });
+	const s = data.session, go = resumeCommand(s), at = (offset: number) => link("/session", { id: s.session_id, kind, offset: offset || undefined });
 	const pages = html`<nav aria-label="Parts of this session"><p>${data.events.length > 0 && `${data.offset + 1} to ${data.offset + data.events.length} of ${data.total}. `}${data.offset > 0 && html`<a href="${at(Math.max(0, data.offset - PAGE))}">Earlier</a>`}${data.next_offset !== null && html`<a href="${at(data.next_offset)}">Later</a>`}</p></nav>`;
 	return page(label(s.first_prompt, s.session_id), [html`<p class="soft">${place(s)}, ${when(s.first_ts)} to ${when(s.last_ts)}</p><p class="soft">Session ${s.session_id}</p>
-<nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav><p><a href="${link("/files", { session: s.session_id })}">Files changed in this session</a>, <a href="${link("/changes", { id: s.session_id })}">what changed in them</a>, <a href="${link("/commands", { session: s.session_id })}">commands run in it</a></p>`, pages,
+<nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav><p><a href="${link("/files", { session: s.session_id })}">Files changed in this session</a>, <a href="${link("/changes", { id: s.session_id })}">what changed in them</a>, <a href="${link("/commands", { session: s.session_id })}">commands run in it</a>, <a href="${link("/related", { id: s.session_id })}">related sessions</a></p>${go && html`<p class="soft">Go on with it in a terminal on ${s.machine}:</p><pre>\n${go}</pre>`}`, pages,
 	data.events.map((e) => html`<section${new Safe(e.uuid === around ? ' id="hit" class="hit"' : "")}><h2>${title(e)}</h2><p class="soft">${when(e.ts)}</p><pre dir="auto"${new Safe(e.kind === "tool" ? "" : ' class="said"')}>${e.text}</pre></section>`), pages]);
 }
 
@@ -247,6 +259,7 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 			if (url.pathname === "/files") return await files(get, url.searchParams);
 			if (url.pathname === "/file") return await file(get, url.searchParams);
 			if (url.pathname === "/commands") return await commands(get, url.searchParams);
+			if (url.pathname === "/related") return await related(get, url.searchParams);
 			if (url.pathname === "/why") return await writer(config, url.searchParams);
 			if (url.pathname === "/text") return await text(config, url.searchParams);
 			return page("Not found", "There is no such page.", 404);
