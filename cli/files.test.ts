@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { readExport } from "../server/transfer";
 import { handleXm, migrateXm } from "../server/xm";
-import { exportProject } from "./files";
+import { exportProject, importFrom } from "./files";
 import { OldMemoryError } from "./usage";
 
 let dir: string, sql: Db, old = false;
@@ -38,6 +38,17 @@ test("one project is exported with its lists and pins, and nothing of the others
 	for await (const batch of readExport(file)) read.push(...batch.rows.map((row) => (typeof row === "string" ? `${batch.part} ${row}` : `${batch.part} ${row.project}`)));
 	expect(new Set(read)).toEqual(new Set(["pinned_sessions s1", "lists shop", "events shop"]));
 	expect(read).toHaveLength(1007);
+});
+test("the end of a pin is in the file, and comes back with an import", async () => {
+	const file = join(dir, "ends.gz"), until = new Date(Date.now() + 86_400_000).toISOString();
+	const ends = async () => (await (await handleXm(sql, new Request("http://x/x/pins?project=shop"), "/x/pins")).json() as any).pinned.map((p: any) => p.until && new Date(p.until).toISOString());
+	await send("/x/pins/until", { id: "s1", until });
+	await exportProject(config, "shop", file, false);
+	await send("/x/pins", { id: "s1" });
+	expect(await ends()).toEqual([null]);
+	await importFrom(config, file);
+	expect(await ends()).toEqual([until]);
+	await send("/x/pins", { id: "s1" });
 });
 test("a wrong name, or a memory that knows no such export, leaves the file as it is", async () => {
 	const file = join(dir, "good");

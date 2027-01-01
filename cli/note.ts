@@ -1,6 +1,7 @@
 /** `extra-memory note`: stores a note of the user as a session of its own, so that search, context and recap find it. */
 import { api, projectOf, type ClientConfig } from "../client/common";
 import { MACHINE, MAX_PROMPT, type XmEvent } from "../client/events";
+import { shown } from "./pin";
 import { InputError, UsageError } from "./usage";
 
 const TIMEOUT_MS = 10_000;
@@ -30,7 +31,7 @@ export async function notes(config: ClientConfig, words: string[], filter: Recor
 	return { data, text: data.notes.map((e) => `${e.ts.slice(0, 16).replace("T", " ")}  ${data.project === null ? `${e.project}  ` : ""}${e.session_id}\n${e.text.trim().split("\n").map((line) => `  ${line}`).join("\n")}`).join("\n") };
 }
 
-export async function note(config: ClientConfig, words: string[], named?: string, pin = false, cwd = process.cwd(), input: () => Promise<string> = () => Bun.stdin.text()) {
+export async function note(config: ClientConfig, words: string[], named?: string, pin = false, cwd = process.cwd(), input: () => Promise<string> = () => Bun.stdin.text(), until?: string) {
 	if (named !== undefined && (!named.trim() || named.trim() === "*")) throw new UsageError("--project must name one project");
 	const text = await textOf(words, input);
 	// Before the note is stored: a memory that has no pins must not keep half of what was asked.
@@ -41,6 +42,6 @@ export async function note(config: ClientConfig, words: string[], named?: string
 		...(named === undefined ? { project: projectOf(cwd), cwd } : { project: named.trim(), cwd: null }), machine: MACHINE, client: "note" };
 	const stored = await api<{ inserted: number; private?: number }>(config, "/x/ingest", { body: { events: [event], cwd }, timeoutMs: 10_000 });
 	if (stored.private) throw new InputError("Nothing was stored: this folder is private.\nSee the private folders with: extra-memory private");
-	if (pin) await api(config, "/x/pins", { body: { id }, timeoutMs: 10_000 }).catch((error: Error) => { throw new InputError(`The note is stored, but not pinned: ${error.message}\nTry again with: extra-memory pin ${id}`); });
-	return { data: { session_id: id, pinned: pin }, text: `${pin ? "Stored and pinned" : "Stored"}. To change it: extra-memory note --edit ${id} <text>. To delete it: extra-memory delete ${id}` };
+	if (pin) await api(config, until === undefined ? "/x/pins" : "/x/pins/until", { body: { id, until }, timeoutMs: 10_000 }).catch((error: Error) => { throw new InputError(`The note is stored, but not pinned: ${error.message}\nTry again with: extra-memory pin ${id}`); });
+	return { data: { session_id: id, pinned: pin }, text: `${pin ? `Stored and pinned${until === undefined ? "" : ` until ${shown(until)}`}` : "Stored"}. To change it: extra-memory note --edit ${id} <text>. To delete it: extra-memory delete ${id}` };
 }

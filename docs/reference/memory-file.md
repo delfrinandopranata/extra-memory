@@ -39,7 +39,7 @@ bun cli/main.ts import --dry-run memory.jsonl
 | Line | Fields | Required |
 |---|---|---|
 | First | `format`: always `extra-memory`. `version`: `1` | Yes |
-| First | `created`: when the file was written. `project_folders`: folders that hold projects, relative to the home folder. `private_folders`: folders whose work is never stored, written the same way, or as full paths outside the home folder. `pinned_sessions`: ids of sessions that new sessions of their project see, oldest pin first | No |
+| First | `created`: when the file was written. `project_folders`: folders that hold projects, relative to the home folder. `private_folders`: folders whose work is never stored, written the same way, or as full paths outside the home folder. `pinned_sessions`: ids of sessions that new sessions of their project see, oldest pin first. `pin_ends`: those of them that end by themselves, each as `<time> <id>` | No |
 | `part: "deleted"` | `session_id`, and `deleted_at`, a time. A reader does not store events of this session, unless it holds the session already | Yes |
 | `part: "lists"` | `project`, `list_name`, `fields` (an object) and `created_at`, a time | Yes |
 | `part: "lists"` | `machine`, `account` | No |

@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.118.0
+
+### Added
+
+- A pin can end by itself: `extra-memory pin <id> --until 2027-01-31`, or `3d` for three days from now. So can that of a
+  [new note](docs/how-to/keep-something-in-view.md), with `note --pin --until`.
+
 ## 2.117.0
 
 ### Added

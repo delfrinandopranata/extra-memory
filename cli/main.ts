@@ -37,7 +37,7 @@ import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
 import { editNote, note, notes } from "./note";
 import { printResult, warn } from "./print";
-import { pin } from "./pin";
+import { endOf, pin } from "./pin";
 import { privacy } from "./private";
 import { projects } from "./projects";
 import { recallCommand } from "./recall";
@@ -128,6 +128,7 @@ interface Stats {
 
 const PROJECT_HELP = "Project name (default: the project of the current folder)";
 const SINCE_HELP = "From this time: today, yesterday, 12h, 7d or 2w ago, or a UTC date such as 2026-12-01";
+const PIN_UNTIL = "End the pin by itself: after this day (today, tomorrow or 2027-01-31), or 12h, 3d or 2w from now";
 const RANGE_FLAGS = { machine: "Only this machine", client: "Only this AI tool, such as claude-code or codex", since: SINCE_HELP, until: "Before this time, written like --since" };
 /** The project named, or else the current folder, whose project the API knows. */
 const projectIn = (values: Values): { project: string; cwd?: string } => (values.project === undefined ? projectAt(process.cwd()) : { project: values.project });
@@ -617,11 +618,12 @@ export const COMMANDS: Record<string, Command> = {
 	note: {
 		summary: "Store a note of your own, which later sessions and searches find",
 		usage: "note <text...>",
-		examples: ["note Port 8082 is taken by the old proxy", "note --project shop Deploy only after 18:00", "note --pin Never deploy on a Friday", "note --edit note:0b9c2f6e Port 8082 is free again", "note - < decision.md"],
-		flags: { project: PROJECT_HELP, pin: "Also pin it, so that every new session of the project sees it", edit: "Put this text in the note with this id instead. The old text is gone" },
+		examples: ["note Port 8082 is taken by the old proxy", "note --project shop Deploy only after 18:00", "note --pin Never deploy on a Friday", "note --pin --until 2027-01-05 No deploys, the team is away", "note --edit note:0b9c2f6e Port 8082 is free again", "note - < decision.md"],
+		flags: { project: PROJECT_HELP, pin: "Also pin it, so that every new session of the project sees it", until: `With --pin: ${PIN_UNTIL[0].toLowerCase()}${PIN_UNTIL.slice(1)}`, edit: "Put this text in the note with this id instead. The old text is gone" },
 		args: [1, Infinity],
 		run(config, args, values) {
-			if (values.edit === undefined) return note(config, args, values.project, values.pin === true);
+			if (values.until !== undefined && !values.pin) throw new UsageError("--until says when a pin ends, so it needs --pin");
+			if (values.edit === undefined) return note(config, args, values.project, values.pin === true, undefined, undefined, values.until === undefined ? undefined : endOf(values.until));
 			if (values.project !== undefined || values.pin) throw new UsageError("--edit only changes the text: use move for the project, and pin for the pin");
 			return editNote(config, values.edit, args);
 		},
@@ -637,13 +639,14 @@ export const COMMANDS: Record<string, Command> = {
 	pin: {
 		summary: "Show a session or note to every new session of its project",
 		usage: "pin [id]",
-		examples: ["pin", "pin 0b9c2f6e", "pin 0b9c2f6e --remove"],
-		flags: { project: `Without an id: ${PROJECT_HELP[0].toLowerCase()}${PROJECT_HELP.slice(1)}; '*' lists the pins of every project`, remove: "Take the pin off. The session stays stored" },
+		examples: ["pin", "pin 0b9c2f6e", "pin 0b9c2f6e --until 2027-01-31", "pin 0b9c2f6e --remove"],
+		flags: { project: `Without an id: ${PROJECT_HELP[0].toLowerCase()}${PROJECT_HELP.slice(1)}; '*' lists the pins of every project`, remove: "Take the pin off. The session stays stored", until: PIN_UNTIL },
 		args: [0, 1],
 		run: (config, [id], values) => {
 			if (id !== undefined && values.project !== undefined) throw new UsageError("give a session id or --project, not both");
 			if (id === undefined && values.remove) throw new UsageError("say which pin to take off: pin <id> --remove. See the ids with: extra-memory pin");
-			return pin(config, id, values.remove === true, projectFilter(values));
+			if (values.until !== undefined && (id === undefined || values.remove)) throw new UsageError("--until says when a new pin ends: pin <id> --until <time>");
+			return pin(config, id, values.remove === true, projectFilter(values), values.until === undefined ? undefined : endOf(values.until));
 		},
 	},
 	redact: {
