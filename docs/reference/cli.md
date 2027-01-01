@@ -646,9 +646,13 @@ partly in this one: these stay.
 `extra-memory delete --before <time> --project <name>` deletes the sessions of a project without work since that time, and with
 `--project '*'` those of every project. Pinned sessions, your own notes and to-do lists stay. Add `--client note` to delete old notes.
 
+`extra-memory delete --tag <tag>` deletes every session with a [tag](#tag), for example all work for a client when the contract ends. Pinned
+sessions and notes with the tag go too. To-do lists have no tag, so they stay.
+
 | Flag | Meaning |
 |---|---|
-| `-p`, `--project <name>` | Everything of this project. With `--list`, only that list of it |
+| `-p`, `--project <name>` | Everything of this project. With `--list` or `--tag`, only that list or those sessions of it |
+| `--tag <tag>` | Every session with this tag, of every project or of `--project` |
 | `--list <name>` | This list, of the project of the current folder or of `--project` |
 | `--before <time>` | With `--project`: only sessions whose last work is older than this: a time ago (`365d`, `52w`) or a UTC date |
 | `--machine <name>`, `--client <name>` | With `--before`: only this machine, or only this AI tool |

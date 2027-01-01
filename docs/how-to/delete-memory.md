@@ -79,6 +79,19 @@ bun cli/main.ts delete --before 365d --project '*'
 To let this happen by itself from now on, choose for how long sessions are kept: `bun cli/main.ts keep 365d`. See
 [`keep`](../reference/cli.md#keep).
 
+## Delete the work for one client
+
+When its sessions have a [tag](../reference/cli.md#tag), such as `acme`, you can save them to a file first, and then delete them together.
+**This cannot be undone.** Without `--dry-run` the command asks first:
+
+```bash
+bun cli/main.ts export --tag acme acme.jsonl.gz
+bun cli/main.ts delete --tag acme --dry-run
+bun cli/main.ts delete --tag acme
+```
+
+To-do lists have no tag, so they stay. Steps 3 to 5 above apply here too.
+
 ## Delete a text, and keep the sessions
 
 See how often a name or a password is stored, then remove it. **This cannot be undone.** `[removed]` takes its place:

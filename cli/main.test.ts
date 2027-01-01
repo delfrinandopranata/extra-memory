@@ -18,6 +18,7 @@ const server = Bun.serve({ port: 0, async fetch(req) {
 	}
 	if (pathname === "/x/session" && req.method === "DELETE") return Response.json({ deleted: "s1", events: 3 });
 	if (pathname === "/x/sessions" && req.method === "DELETE") return Response.json({ project: null, before: "2026-01-02T03:04:05.000Z", sessions: 2, events: 5, pinned: 1, dry_run: search.includes("dry_run") });
+	if (pathname === "/x/tag") return Response.json({ tag: "acme", project: null, sessions: 2, events: 5, projects: ["blog", "shop"], dry_run: search.includes("dry_run") });
 	if (pathname === "/x/project") return Response.json({ project: "p", sessions: 2, events: 5, list_entries: 1, other_sessions: ["s9"], dry_run: search.includes("dry_run") });
 	if (pathname === "/x/stats") return Response.json({ since: "2026-01-01T00:00:00Z", totals: { sessions: 2, prompts: 3, events: 9 }, projects: [], machines: [], tools: [{ tool: "Bash", calls: 4 }],
 		...(search.includes("machine=older") ? {} : { days: [{ day: "2026-01-02", sessions: 2, prompts: 3, events: 9 }], day_count: 3 }) });
@@ -103,6 +104,15 @@ test("delete a project or a list: one kind at a time, --dry-run only asks for th
 	expect(requests.at(-1)?.path).toBe("/x/project?project=p");
 	expect(await cli(["delete", "--list", "l", "-p", "p", "--force"])).toMatchObject({ code: 1, err: expect.stringContaining("no list with that name") });
 	expect(requests.at(-1)?.path).toBe("/x/work-state?project=p&list=l");
+});
+test("delete --tag goes with a project only, and says which projects it is about", async () => {
+	const before = requests.length;
+	for (const wrong of [["--tag", " "], ["s1", "--tag", "a"], ["--tag", "a", "--before", "1d", "-p", "p"], ["--tag", "a", "--list", "l"], ["--tag", "a", "--machine", "m"]]) expect((await cli(["delete", ...wrong, "--force"])).code).toBe(2);
+	expect((await cli(["delete", "--tag", "acme"])).code).toBe(2);
+	expect(requests.length).toBe(before);
+	expect((await cli(["delete", "--tag", "acme", "--dry-run"])).out).toStartWith("Would delete:\n2 sessions (5 events) with the tag #acme, of the projects blog, shop\n");
+	expect((await cli(["delete", "--tag", "acme", "-p", "shop", "--force"])).out).toStartWith("Deleted 2 sessions");
+	expect(requests.slice(before).map((r) => r.path)).toEqual(["/x/tag?tag=acme&dry_run=true", "/x/tag?tag=acme&project=shop"]);
 });
 test("delete --before names the projects it is for, and never takes a filter for all", async () => {
 	const before = requests.length;
