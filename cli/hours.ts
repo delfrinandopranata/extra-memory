@@ -44,6 +44,12 @@ export function rateOf(text: string): number {
 	return Number(text);
 }
 
+/** The longest pause that still counts as work, in minutes. */
+export function pauseOf(text: string): string {
+	if (!/^\d{1,3}$/.test(text) || Number(text) < 1 || Number(text) > 240) throw new UsageError(`--pause must be a whole number of minutes from 1 to 240, not "${text}"`);
+	return String(Number(text));
+}
+
 /** The time just before one, and as long. Before whole months of UTC come as many whole months, also when those have fewer days. */
 export function timeBefore(since: string, until: string | null, now = new Date()): { since: string; until: string } {
 	const from = new Date(since), to = until === null ? now : new Date(until), first = (d: Date) => d.toISOString().slice(8) === "01T00:00:00.000Z";
@@ -67,7 +73,7 @@ export async function comparedHours(config: ClientConfig, filter: Record<string,
 export async function hours(config: ClientConfig, filter: Record<string, string | undefined>, csv: boolean, per?: Per, rate?: number) {
 	const query = new URLSearchParams(Object.entries({ ...filter, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }).filter((e): e is [string, string] => e[1] !== undefined));
 	const given = await api<Hours>(config, `/x/hours?${query}`, { timeoutMs: 60_000 });
-	if (filter.tag?.trim() && !given.tag) throw new OldMemoryError();
+	if ((filter.tag?.trim() && !given.tag) || (filter.pause !== undefined && given.pause_minutes !== Number(filter.pause))) throw new OldMemoryError();
 	const priced = <T extends { seconds: number }>(part: T) => (rate === undefined ? part : { ...part, amount: Number(amount(part.seconds, rate)) });
 	const cost = (seconds: number) => (rate === undefined ? "" : `  ${amount(seconds, rate)}`), column = rate === undefined ? "" : ",amount", value = (seconds: number) => (rate === undefined ? [] : [amount(seconds, rate)]);
 	const data = { ...priced(given), ...(rate === undefined ? {} : { rate }), days: given.days.map(priced), projects: given.projects.map(priced), entries: given.entries.map(priced) };

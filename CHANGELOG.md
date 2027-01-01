@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.182.0
+
+### Added
+
+- `extra-memory hours --pause 30` and `report --pause 30` set [the longest pause that still counts as work](docs/reference/cli.md#hours), from 1 to 240 minutes. AI tools give `pause` to `hours`, and `GET /x/hours` takes it too.
+
 ## 2.181.0
 
 ### Added

@@ -53,3 +53,19 @@ test("a report with a tag has only its sessions, and no to-do items", async () =
 		await expect(run()).rejects.toThrow();
 	} finally { server.stop(true); }
 });
+test("the longest pause that counts goes to the hours, and an older memory says that it can't", async () => {
+	const asked: string[] = [];
+	let known = true;
+	const server = Bun.serve({ port: 0, fetch(req) {
+		const { pathname, searchParams } = new URL(req.url), pause = searchParams.get("pause");
+		if (pause) asked.push(`${pathname} ${pause}`);
+		return Response.json({ since: searchParams.get("since"), until: null, truncated: false, entries: [], lists: [], pause_minutes: known && pause ? Number(pause) : 15, seconds: 0, days: [], projects: [] });
+	} });
+	try {
+		const run = () => report({ url: `http://127.0.0.1:${server.port}`, token: "x" }, { pause: "30" });
+		await run();
+		expect(asked).toEqual(["/x/hours 30"]);
+		known = false;
+		await expect(run()).rejects.toThrow();
+	} finally { server.stop(true); }
+});

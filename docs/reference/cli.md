@@ -480,6 +480,7 @@ It leaves out replies, file paths, machines and ids. First prompts and to-do ite
 | `--tag <tag>` | Only sessions with this [tag](#tag), for example one client over several projects. To-do items have no tag, so they are left out |
 | `--since <time>`, `--until <time>` | As for [`recap`](#recap). Default: today and the 6 days before |
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour |
+| `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
 | `--html` | Print a web page instead of Markdown |
 
 ## overview
@@ -526,6 +527,8 @@ counts whole minutes. Two projects at the same time each get the amount, and the
 `extra-memory hours --compare` adds how the last 7 days differ from the 7 days before, in all and per project. With `--since 2026-12-01 --until 2027-01-01`
 it compares December with the whole of November: whole months of UTC are compared with whole months.
 
+`extra-memory hours --pause 30` also counts the pauses of up to 30 minutes, for example when you read long answers. `--pause 5` counts less.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project |
@@ -536,6 +539,7 @@ it compares December with the whole of November: whole months of UTC are compare
 | `--per <period>` | Add the days up, per `week` or `month` |
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour |
 | `--compare` | Also show how much more or less it is than in the time just before, which is as long |
+| `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
 | `--csv` | Print comma-separated values |
 
 ## tokens

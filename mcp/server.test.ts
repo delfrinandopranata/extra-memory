@@ -8,7 +8,7 @@ let api: ReturnType<typeof Bun.serve>;
 beforeAll(() => {
 	api = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
 		const url = new URL(request.url);
-		if (url.pathname === "/x/hours") return Response.json({ tag: url.searchParams.get("tag") ?? undefined, since: "2026-12-01T00:00:00.000Z", until: null, pause_minutes: 15, seconds: 5400, days: [{ day: "2026-12-07", seconds: 5400 }], projects: [{ project: url.searchParams.get("project") ?? "all", seconds: 5400 }], entries: [{ day: "2026-12-07", project: "shop", seconds: 5400, sessions: 1, prompts: 2 }] });
+		if (url.pathname === "/x/hours") return Response.json({ tag: url.searchParams.get("tag") ?? undefined, since: "2026-12-01T00:00:00.000Z", until: null, pause_minutes: Number(url.searchParams.get("pause") ?? 15), seconds: 5400, days: [{ day: "2026-12-07", seconds: 5400 }], projects: [{ project: url.searchParams.get("project") ?? "all", seconds: 5400 }], entries: [{ day: "2026-12-07", project: "shop", seconds: 5400, sessions: 1, prompts: 2 }] });
 		if (url.pathname === "/x/session/tag") {
 			const body = await request.json() as { id: string };
 			return body.id === "gone" ? Response.json({ error: "session not found" }, { status: 404 }) : Response.json({ session_id: body.id, asked: body });
@@ -78,7 +78,8 @@ test("hours gives the time as text, also per week and with what it costs", async
 	expect((await callTool("hours", { project: "*", tag: "acme" })).hours).toContain("Mon 2026-12-07  1h 30m\n  1h 30m  shop  1 session, 2 prompts");
 	expect((await callTool("hours", { per: "week", rate: 90 })).hours).toStartWith("1h 30m on 1 day, 135.00 at 90 an hour.");
 	expect((await callTool("hours", { compare: true })).hours).toContain("UTC: the same, it was 1h 30m on 1 day");
-	for (const [args, message] of [[{ per: "year" }, "week or month"], [{ rate: -1 }, "rate must be"]] as const) expect((await rpc("tools/call", { name: "hours", arguments: args })).content[0].text).toContain(message);
+	expect((await callTool("hours", { pause: 30 })).hours).toContain("Pauses of more than 30 minutes");
+	for (const [args, message] of [[{ per: "year" }, "week or month"], [{ rate: -1 }, "rate must be"], [{ pause: 0 }, "from 1 to 240"]] as const) expect((await rpc("tools/call", { name: "hours", arguments: args })).content[0].text).toContain(message);
 });
 test("file, files, commands and stats take a tag, and say so when the memory is too old for it", async () => {
 	for (const [name, args] of [["file", { path: "a.ts" }], ["files", {}], ["commands", {}], ["stats", {}]] as const) {

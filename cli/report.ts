@@ -7,7 +7,7 @@ import { escape, page } from "./page";
 import { OldMemoryError } from "./usage";
 import { type Entry, line } from "./recap";
 
-interface Hours { tag?: string; since: string; seconds: number; days: { day: string }[]; projects: { project: string; seconds: number }[] }
+interface Hours { tag?: string; since: string; pause_minutes?: number; seconds: number; days: { day: string }[]; projects: { project: string; seconds: number }[] }
 interface Item { task: string; day: string }
 interface Open { task: string; note: string }
 interface Part { project: string; seconds: number; sessions: Map<string, { title: string; days: string[] }>; finished: Item[]; next: Open[] }
@@ -39,17 +39,18 @@ ${r.projects.map((p) => `<section><h2 dir="auto">${text(p.project)}${p.seconds >
 		"h2{font-size:1.2rem;border-bottom:1px solid var(--line)}h3{font-size:1rem;margin:.75rem 0 0}ul{margin:.25rem 0;padding-left:1.25rem}li,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}");
 }
 
-export async function report(config: ClientConfig, filter: { project?: string; tag?: string; since?: string; until?: string; rate?: number }, html = false, now = new Date()) {
+export async function report(config: ClientConfig, filter: { project?: string; tag?: string; since?: string; until?: string; rate?: number; pause?: string }, html = false, now = new Date()) {
 	const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const range = { since: filter.since ?? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).toISOString(), ...(filter.until === undefined ? {} : { until: filter.until }) };
 	const query = new URLSearchParams({ ...range, timezone, ...(filter.project === undefined ? {} : { project: filter.project }), ...(filter.tag === undefined ? {} : { tag: filter.tag }) });
 	const [recap, hours, work] = await Promise.all([
 		api<{ tag?: string; since: string; until: string | null; truncated: boolean; entries: Entry[] }>(config, `/x/recap?${query}`, { timeoutMs: TIMEOUT_MS }),
-		api<Hours>(config, `/x/hours?${query}`, { timeoutMs: TIMEOUT_MS }),
+		api<Hours>(config, `/x/hours?${query}${filter.pause === undefined ? "" : `&pause=${filter.pause}`}`, { timeoutMs: TIMEOUT_MS }),
 		// A to-do item has no tag, so it can't be said whose it is.
 		filter.tag !== undefined ? { lists: [] } : api<{ lists: List[] }>(config, `/x/work-state?${new URLSearchParams({ project: filter.project ?? "*", include_closed: "true" })}`, { timeoutMs: TIMEOUT_MS }),
 	]);
 	if (filter.tag?.trim() && (!recap.tag || !hours.tag)) throw new OldMemoryError();
+	if (filter.pause !== undefined && hours.pause_minutes !== Number(filter.pause)) throw new OldMemoryError();
 	const from = Date.parse(hours.since), to = recap.until ? Date.parse(recap.until) : Number.POSITIVE_INFINITY;
 	const first = dayOf(new Date(from)), last = dayOf(new Date(Math.min(to - 1, now.getTime())));
 	const projects = new Map<string, Part>();

@@ -5,7 +5,7 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathInRepository } from "../cli/history";
-import { comparedHours, hours, PERIODS, rateOf } from "../cli/hours";
+import { comparedHours, hours, pauseOf, PERIODS, rateOf } from "../cli/hours";
 import { recover } from "../cli/recover";
 import { report } from "../cli/report";
 import { standup } from "../cli/standup";
@@ -118,13 +118,14 @@ const TOOLS = [
 	},
 	{
 		name: "hours",
-		description: "How long the user worked with AI tools, on each day and project, as ready text such as 2h 05m. Pauses of more than 15 minutes are not counted. Use it for a time sheet or a bill, and give its numbers as they are.",
+		description: "How long the user worked with AI tools, on each day and project, as ready text such as 2h 05m. Pauses of more than 15 minutes, or than `pause`, are not counted. Use it for a time sheet or a bill, and give its numbers as they are.",
 		inputSchema: { type: "object", properties: {
 			project: { ...str, description: "Defaults to every project" }, tag: { ...str, description: "Only sessions that the user gave this tag, such as the name of a client" }, machine: MACHINE_ARG, client: CLIENT_ARG,
 			since: { ...SINCE, description: `${SINCE.description}. Default 7d` }, until: UNTIL,
 			per: { ...str, enum: [...PERIODS], description: "Add the days up, per week or month" },
 			rate: { type: "number", description: "Also say what the time costs, at this amount for an hour" },
 			compare: { type: "boolean", description: "Also say how much more or less it is than in the time just before, as long as this one, default false" },
+			pause: { type: "integer", minimum: 1, maximum: 240, description: "The longest pause that still counts as work, in minutes. Default 15" },
 		} },
 	},
 	{
@@ -359,7 +360,7 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 		case "hours": {
 			const text = (value: unknown) => (value === undefined || value === null || value === "" ? undefined : String(value)), per = PERIODS.find((p) => p === args.per);
 			if (text(args.per) !== undefined && per === undefined) throw new Error(`per must be ${PERIODS.join(" or ")}`);
-			const filter = { project: args.project === "*" ? undefined : text(args.project), tag: text(args.tag), machine: text(args.machine), client: text(args.client), since: text(args.since), until: text(args.until) };
+			const filter = { project: args.project === "*" ? undefined : text(args.project), tag: text(args.tag), machine: text(args.machine), client: text(args.client), since: text(args.since), until: text(args.until), pause: text(args.pause) === undefined ? undefined : pauseOf(text(args.pause)!) };
 			const rate = text(args.rate) === undefined ? undefined : rateOf(text(args.rate)!);
 			return { hours: (args.compare === true ? await comparedHours(config, filter, per, rate) : await hours(config, filter, false, per, rate)).text };
 		}

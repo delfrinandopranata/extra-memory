@@ -17,7 +17,7 @@ import { demo } from "./demo";
 import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
-import { comparedHours, hours, PERIODS, rateOf } from "./hours";
+import { comparedHours, hours, pauseOf, PERIODS, rateOf } from "./hours";
 import { overview } from "./overview";
 import { report } from "./report";
 import { sessionScript } from "./script";
@@ -84,6 +84,7 @@ const OPTIONS = {
 	rate: { type: "string" },
 	compare: { type: "boolean" },
 	prices: { type: "string" },
+	pause: { type: "string" },
 	new: { type: "boolean" },
 	often: { type: "boolean" },
 	pick: { type: "boolean" },
@@ -526,9 +527,9 @@ export const COMMANDS: Record<string, Command> = {
 		summary: "Sum up the work of a week or a month as one text to send",
 		usage: "report",
 		examples: ["report", "report --project shop --since 2026-12-01 --until 2027-01-01 > december.md", "report --since 30d --html > report.html   (to print, or save as PDF)", "report --tag acme --since 30d   (one client, over several projects)", "report --tag acme --since 30d --rate 90   (with what it costs)"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour", html: "Print a web page instead of Markdown" },
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", html: "Print a web page instead of Markdown" },
 		args: [0, 0],
-		run: (config, _args, values) => report(config, { rate: values.rate === undefined ? undefined : rateOf(values.rate), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
+		run: (config, _args, values) => report(config, { pause: values.pause === undefined ? undefined : pauseOf(values.pause), rate: values.rate === undefined ? undefined : rateOf(values.rate), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
 	},
 	overview: {
 		summary: "Show where every project stands: the last work and what is open",
@@ -557,15 +558,15 @@ export const COMMANDS: Record<string, Command> = {
 	hours: {
 		summary: "Show how long was worked on each day and project",
 		usage: "hours",
-		examples: ["hours", "hours --since 30d", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour", compare: "Also show how much more or less it is than in the time just before, as long as this one", csv: "Print a table for a spreadsheet, as comma-separated values" },
+		examples: ["hours", "hours --since 30d", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --pause 30   (a pause of up to 30 minutes still counts)", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour", compare: "Also show how much more or less it is than in the time just before, as long as this one", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", csv: "Print a table for a spreadsheet, as comma-separated values" },
 		args: [0, 0],
 		run(config, _args, values) {
 			if (values.csv && values.json) throw new UsageError("give --csv or --json, not both");
 			const per = PERIODS.find((p) => p === values.per);
 			if (values.per !== undefined && per === undefined) throw new UsageError(`--per must be ${PERIODS.join(" or ")}, not "${values.per}"`);
 			if (values.compare && values.csv) throw new UsageError("--csv prints the days as they are, so --compare does not apply");
-			const filter = { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until }, rate = values.rate === undefined ? undefined : rateOf(values.rate);
+			const filter = { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until, pause: values.pause === undefined ? undefined : pauseOf(values.pause) }, rate = values.rate === undefined ? undefined : rateOf(values.rate);
 			return values.compare ? comparedHours(config, filter, per, rate) : hours(config, filter, values.csv ?? false, per, rate);
 		},
 	},
