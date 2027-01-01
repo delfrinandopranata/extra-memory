@@ -5,7 +5,7 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathInRepository } from "../cli/history";
-import { budgetOf, comparedHours, GROUPINGS, hours, hoursBy, pauseOf, PERIODS, rateOf, withBudget } from "../cli/hours";
+import { budgetOf, comparedHours, GROUPINGS, hours, hoursBy, pauseOf, PERIODS, rateOf, roundOf, withBudget } from "../cli/hours";
 import { rateFor, savedRates } from "../cli/rates";
 import { recover } from "../cli/recover";
 import { report } from "../cli/report";
@@ -129,8 +129,9 @@ const TOOLS = [
 			saved_rate: { type: "boolean", description: "The same, at the amount that the user saved for the tag, or with by: tag for each one. Default false" },
 			compare: { type: "boolean", description: "Also say how much more or less it is than in the time just before, as long as this one, default false" },
 			pause: { type: "integer", minimum: 1, maximum: 240, description: "The longest pause that still counts as work, in minutes. Default 15" },
+			round: { type: "integer", minimum: 1, maximum: 60, description: "Round each day up to steps of this many minutes, such as 15, only when the user bills like that" },
 			budget: { type: "number", description: "Also say how much of this many agreed hours is used, and what is left" },
-			by: { ...str, enum: [...GROUPINGS], description: "Show one line for each tag, client (AI tool), machine or session (the 100 longest) in place of the days. Not with per, compare or budget" },
+			by: { ...str, enum: [...GROUPINGS], description: "Show one line for each tag, client (AI tool), machine or session (the 100 longest) in place of the days. Not with per, compare, budget or round" },
 		} },
 	},
 	{
@@ -375,11 +376,11 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			if (text(args.by) !== undefined) {
 				const by = GROUPINGS.find((g) => g === args.by);
 				if (by === undefined) throw new Error(`by must be one of ${GROUPINGS.join(", ")}`);
-				if (per !== undefined || args.compare === true || text(args.budget) !== undefined) throw new Error("by shows no days, so per, compare and budget do not apply");
+				if (per !== undefined || args.compare === true || text(args.budget) !== undefined || text(args.round) !== undefined) throw new Error("by shows no days, so per, compare, budget and round do not apply");
 				return { hours: (await hoursBy(config, filter, by, false, each ? await savedRates(config) : rate)).text };
 			}
-			const budget = text(args.budget) === undefined ? undefined : budgetOf(text(args.budget)!);
-			const result = args.compare === true ? await comparedHours(config, filter, per, rate) : await hours(config, filter, false, per, rate);
+			const budget = text(args.budget) === undefined ? undefined : budgetOf(text(args.budget)!), round = text(args.round) === undefined ? undefined : roundOf(text(args.round)!);
+			const result = args.compare === true ? await comparedHours(config, filter, per, rate, new Date(), round) : await hours(config, filter, false, per, rate, round);
 			return { hours: (budget === undefined ? result : withBudget(result, budget)).text };
 		}
 		case "context":

@@ -1,14 +1,14 @@
 /** `extra-memory report`: the work of a week or a month as one short Markdown text or web page, to send to someone. Without AI, and without replies, paths, machines or ids. */
 import { api, type ClientConfig } from "../client/common";
 import { byDue, dayOf, dueNote } from "../client/due";
-import { amount, length } from "./hours";
+import { amount, length, rounded } from "./hours";
 import type { List } from "./lists";
 import { escape, page } from "./page";
 import { costs, readPrices, short, type Sum, type Tokens } from "./tokens";
 import { OldMemoryError } from "./usage";
 import { type Entry, line } from "./recap";
 
-interface Hours { tag?: string; since: string; pause_minutes?: number; seconds: number; days: { day: string }[]; projects: { project: string; seconds: number }[] }
+interface Hours { tag?: string; since: string; pause_minutes?: number; seconds: number; days: { day: string; seconds: number }[]; projects: { project: string; seconds: number }[]; entries: { project: string; seconds: number }[] }
 interface Item { task: string; day: string }
 interface Open { task: string; note: string }
 interface Part { project: string; seconds: number; sessions: Map<string, { title: string; days: string[] }>; finished: Item[]; next: Open[] }
@@ -25,7 +25,7 @@ export function usedLine(t: Used): string {
 	return `AI models read ${short(t.read)} tokens and wrote ${short(t.written)}${t.cost === undefined ? "" : `, for ${t.cost.toFixed(2)}${missing.length > 0 ? ` without ${missing.join(", ")}, as a price is missing` : ""}`}`;
 }
 
-export interface Report { tokens?: Used; from: string; to: string; rate?: number; amount?: number; seconds: number; days: number; truncated: boolean; projects: { project: string; seconds: number; amount?: number; tokens?: Used; finished: Item[]; sessions: { title: string; days: string[] }[]; next: Open[] }[] }
+export interface Report { tokens?: Used; from: string; to: string; rate?: number; round_minutes?: number; amount?: number; seconds: number; days: number; truncated: boolean; projects: { project: string; seconds: number; amount?: number; tokens?: Used; finished: Item[]; sessions: { title: string; days: string[] }[]; next: Open[] }[] }
 
 const MORE = "There is more. Use --since, --until or --project to see less at once.";
 /** The time of a part, and what it costs when the report has a rate. */
@@ -34,7 +34,7 @@ export const during = (days: string[]) => `${days[0]}${days.length > 1 ? ` to ${
 
 export function totals(r: Report): string {
 	const sessions = r.projects.reduce((n, p) => n + p.sessions.length, 0), finished = r.projects.reduce((n, p) => n + p.finished.length, 0);
-	return `${length(r.seconds)} on ${count(r.days, "day")}${r.rate === undefined ? "" : `, ${amount(r.seconds, r.rate)} at ${r.rate} an hour`}, ${count(sessions, "session")}${finished > 0 ? `, ${count(finished, "to-do item")} finished` : ""}`;
+	return `${length(r.seconds)} on ${count(r.days, "day")}${r.rate === undefined ? "" : `, ${amount(r.seconds, r.rate)} at ${r.rate} an hour`}${r.round_minutes === undefined ? "" : ` (each day rounded up to steps of ${count(r.round_minutes, "minute")})`}, ${count(sessions, "session")}${finished > 0 ? `, ${count(finished, "to-do item")} finished` : ""}`;
 }
 
 /** The same as one web page, without scripts or anything from the network, to print or to save as PDF. */
@@ -48,20 +48,21 @@ ${r.projects.map((p) => `<section><h2 dir="auto">${text(p.project)}${p.seconds >
 		"h2{font-size:1.2rem;border-bottom:1px solid var(--line)}h3{font-size:1rem;margin:.75rem 0 0}ul{margin:.25rem 0;padding-left:1.25rem}li,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}");
 }
 
-export async function report(config: ClientConfig, filter: { project?: string; tag?: string; since?: string; until?: string; rate?: number; pause?: string; tokens?: boolean; prices?: string }, html = false, now = new Date()) {
+export async function report(config: ClientConfig, filter: { project?: string; tag?: string; since?: string; until?: string; rate?: number; pause?: string; round?: number; tokens?: boolean; prices?: string }, html = false, now = new Date()) {
 	const prices = filter.prices === undefined ? undefined : await readPrices(filter.prices);
 	const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const range = { since: filter.since ?? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).toISOString(), ...(filter.until === undefined ? {} : { until: filter.until }) };
 	const query = new URLSearchParams({ ...range, timezone, ...(filter.project === undefined ? {} : { project: filter.project }), ...(filter.tag === undefined ? {} : { tag: filter.tag }) });
-	const [recap, hours, work, counted] = await Promise.all([
+	const [recap, counts, work, counted] = await Promise.all([
 		api<{ tag?: string; since: string; until: string | null; truncated: boolean; entries: Entry[] }>(config, `/x/recap?${query}`, { timeoutMs: TIMEOUT_MS }),
 		api<Hours>(config, `/x/hours?${query}${filter.pause === undefined ? "" : `&pause=${filter.pause}`}`, { timeoutMs: TIMEOUT_MS }),
 		// A to-do item has no tag, so it can't be said whose it is.
 		filter.tag !== undefined ? { lists: [] } : api<{ lists: List[] }>(config, `/x/work-state?${new URLSearchParams({ project: filter.project ?? "*", include_closed: "true" })}`, { timeoutMs: TIMEOUT_MS }),
 		filter.tokens || prices ? api<Tokens>(config, `/x/tokens?${query}`, { timeoutMs: TIMEOUT_MS }).catch((error) => { throw / 404: /.test(String(error)) ? new OldMemoryError() : error; }) : undefined,
 	]);
-	if (filter.tag?.trim() && (!recap.tag || !hours.tag)) throw new OldMemoryError();
-	if (filter.pause !== undefined && hours.pause_minutes !== Number(filter.pause)) throw new OldMemoryError();
+	if (filter.tag?.trim() && (!recap.tag || !counts.tag)) throw new OldMemoryError();
+	if (filter.pause !== undefined && counts.pause_minutes !== Number(filter.pause)) throw new OldMemoryError();
+	const hours = filter.round === undefined ? counts : rounded(counts, filter.round);
 	const from = Date.parse(hours.since), to = recap.until ? Date.parse(recap.until) : Number.POSITIVE_INFINITY;
 	const first = dayOf(new Date(from)), last = dayOf(new Date(Math.min(to - 1, now.getTime())));
 	const projects = new Map<string, Part>();
@@ -87,7 +88,7 @@ export async function report(config: ClientConfig, filter: { project?: string; t
 	const taken = new Map(counted?.projects.map((p) => [p.project, { tokens: { ...used(p), ...spent(p.models) } }]));
 	const parts = [...projects.values()].sort((a, b) => b.seconds - a.seconds || a.project.localeCompare(b.project))
 		.map((p) => ({ project: p.project, seconds: p.seconds, ...cost(p.seconds), ...taken.get(p.project), finished: p.finished.sort((a, b) => a.day.localeCompare(b.day)), sessions: [...p.sessions.values()], next: p.next }));
-	const data: Report = { from: first, to: last, ...(rate === undefined ? {} : { rate }), seconds: hours.seconds, ...cost(hours.seconds), days: hours.days.length, truncated: recap.truncated,
+	const data: Report = { from: first, to: last, ...(rate === undefined ? {} : { rate }), ...(filter.round === undefined ? {} : { round_minutes: filter.round }), seconds: hours.seconds, ...cost(hours.seconds), days: hours.days.length, truncated: recap.truncated,
 		...(counted && { tokens: { ...used(counted.totals), ...spent(counted.models) } }), projects: parts };
 	// Apart from the data, which is made to be sent.
 	const ids = new Map([...projects.values()].map((p) => [p.project, [...p.sessions.keys()]]));

@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.202.0
+
+### Added
+
+- `extra-memory hours --round 15` [rounds each day up](docs/reference/cli.md#hours) to whole quarters of an hour, or to another step, as many bills do. `report` has it too, and AI tools give `round` to `hours`.
+
 ## 2.201.0
 
 ### Added

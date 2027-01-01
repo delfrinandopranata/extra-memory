@@ -19,7 +19,7 @@ import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { aroundOf, withAround } from "./around";
-import { budgetOf, comparedHours, GROUPINGS, hours, hoursBy, pauseOf, PERIODS, withBudget } from "./hours";
+import { budgetOf, comparedHours, GROUPINGS, hours, hoursBy, pauseOf, PERIODS, roundOf, withBudget } from "./hours";
 import { idleOf, overview } from "./overview";
 import { report } from "./report";
 import { sessionScript } from "./script";
@@ -90,6 +90,7 @@ const OPTIONS = {
 	save: { type: "boolean" },
 	tokens: { type: "boolean" },
 	pause: { type: "string" },
+	round: { type: "string" },
 	during: { type: "string" },
 	budget: { type: "string" },
 	by: { type: "string" },
@@ -556,9 +557,9 @@ export const COMMANDS: Record<string, Command> = {
 		summary: "Sum up the work of a week or a month as one text to send",
 		usage: "report",
 		examples: ["report", "report --project shop --during 2026-12 > december.md", "report --since 30d --html > report.html   (to print, or save as PDF)", "report --tag acme --since 30d   (one client, over several projects)", "report --tag acme --since 30d --rate 90   (with what it costs)", "report --since 30d --prices prices.json   (with what the AI models took and cost)"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour, or at the saved one of the tag: saved", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", tokens: "Also show how many tokens the AI models read and wrote", prices: "The same, with their cost at the prices in this JSON file, or at the saved ones: saved", html: "Print a web page instead of Markdown" },
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour, or at the saved one of the tag: saved", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", round: "Round each day up to steps of this many minutes, from 1 to 60, such as 15, as on many bills", tokens: "Also show how many tokens the AI models read and wrote", prices: "The same, with their cost at the prices in this JSON file, or at the saved ones: saved", html: "Print a web page instead of Markdown" },
 		args: [0, 0],
-		run: async (config, _args, values) => report(config, { tokens: values.tokens, prices: pricesAt(values.prices), pause: values.pause === undefined ? undefined : pauseOf(values.pause), rate: await rateFor(config, values.rate, values.tag), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
+		run: async (config, _args, values) => report(config, { tokens: values.tokens, prices: pricesAt(values.prices), pause: values.pause === undefined ? undefined : pauseOf(values.pause), round: values.round === undefined ? undefined : roundOf(values.round), rate: await rateFor(config, values.rate, values.tag), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
 	},
 	overview: {
 		summary: "Show where every project stands: the last work and what is open",
@@ -587,8 +588,8 @@ export const COMMANDS: Record<string, Command> = {
 	hours: {
 		summary: "Show how long was worked on each day and project",
 		usage: "hours",
-		examples: ["hours", "hours --during last-month", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --tag acme --during this-month --budget 40   (how much of 40 agreed hours is used)", "hours --by tag --during last-month --rate saved   (every client at once, each at its own rate)", "hours --by session --during last-week   (what took the most time)", "hours --pause 30   (a pause of up to 30 minutes still counts)", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour, or at the saved one of the tag: saved", compare: "Also show how much more or less it is than in the time just before, as long as this one", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", budget: "Also show how much of this many agreed hours is used, and what is left", by: "Show one line for each tag, client (AI tool), machine or session (the 100 longest), in place of the days", csv: "Print a table for a spreadsheet, as comma-separated values" },
+		examples: ["hours", "hours --during last-month", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --tag acme --during this-month --budget 40   (how much of 40 agreed hours is used)", "hours --by tag --during last-month --rate saved   (every client at once, each at its own rate)", "hours --by session --during last-week   (what took the most time)", "hours --pause 30   (a pause of up to 30 minutes still counts)", "hours --tag acme --during last-month --round 15 --rate 90   (each day in whole quarters of an hour)", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour, or at the saved one of the tag: saved", compare: "Also show how much more or less it is than in the time just before, as long as this one", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", round: "Round each day up to steps of this many minutes, from 1 to 60, such as 15, as on many bills", budget: "Also show how much of this many agreed hours is used, and what is left", by: "Show one line for each tag, client (AI tool), machine or session (the 100 longest), in place of the days", csv: "Print a table for a spreadsheet, as comma-separated values" },
 		args: [0, 0],
 		async run(config, _args, values) {
 			if (values.csv && values.json) throw new UsageError("give --csv or --json, not both");
@@ -598,11 +599,11 @@ export const COMMANDS: Record<string, Command> = {
 			if (values.by !== undefined) {
 				const by = GROUPINGS.find((g) => g === values.by);
 				if (by === undefined) throw new UsageError(`--by must be ${GROUPINGS.slice(0, -1).join(", ")} or ${GROUPINGS.at(-1)}, not "${values.by}"`);
-				if (values.per !== undefined || values.compare || values.budget !== undefined) throw new UsageError("--by shows no days, so --per, --compare and --budget do not apply");
+				if (values.per !== undefined || values.compare || values.budget !== undefined || values.round !== undefined) throw new UsageError("--by shows no days, so --per, --compare, --budget and --round do not apply");
 				return hoursBy(config, filter, by, values.csv ?? false, by === "tag" && values.rate === "saved" ? await savedRates(config) : await rateFor(config, values.rate, values.tag));
 			}
 			if (values.budget !== undefined && values.csv) throw new UsageError("--csv prints the days as they are, so --budget does not apply");
-			const budget = values.budget === undefined ? undefined : budgetOf(values.budget), rate = await rateFor(config, values.rate, values.tag), result = values.compare ? comparedHours(config, filter, per, rate) : hours(config, filter, values.csv ?? false, per, rate);
+			const budget = values.budget === undefined ? undefined : budgetOf(values.budget), round = values.round === undefined ? undefined : roundOf(values.round), rate = await rateFor(config, values.rate, values.tag), result = values.compare ? comparedHours(config, filter, per, rate, new Date(), round) : hours(config, filter, values.csv ?? false, per, rate, round);
 			return budget === undefined ? result : result.then((r) => withBudget(r, budget));
 		},
 	},

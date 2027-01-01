@@ -494,7 +494,7 @@ It leaves out replies, file paths, machines and ids. First prompts and to-do ite
 `extra-memory report --html > report.html` writes it as a web page without scripts. Open it in a browser to print it, or to save it as PDF.
 
 `extra-memory report --rate 90` also has what the time costs at 90 an hour, in total and for each project, counted as
-[`hours`](#hours) counts it.
+[`hours`](#hours) counts it. `--round 15` rounds each day up to whole quarters of an hour, as it does there, and the report says so.
 
 `extra-memory report --tokens` also has how many tokens the AI models read, from the cache too, and wrote: in total, and for the 20 projects with
 most. With `--prices prices.json`, a file as for [`tokens`](#tokens), it has their cost too. It names the models that have no price there.
@@ -508,6 +508,7 @@ most. With `--prices prices.json`, a file as for [`tokens`](#tokens), it has the
 | `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour. `saved` takes the one that is [saved for the tag](#tag) |
 | `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
+| `--round <minutes>` | Round each day up to steps of this many minutes, from 1 to 60 |
 | `--tokens` | Also show how many tokens the AI models read and wrote |
 | `--prices <file>` | The same, with their cost at the prices in this JSON file, or at the saved ones with `--prices saved` |
 | `--html` | Print a web page instead of Markdown |
@@ -563,6 +564,9 @@ it compares December with the whole of November: whole months are compared with 
 
 `extra-memory hours --pause 30` also counts the pauses of up to 30 minutes, for example when you read long answers. `--pause 5` counts less.
 
+`extra-memory hours --round 15` rounds the time of each day up to whole quarters of an hour, as many bills do: 1h 05m counts as 1h 15m. Each project of a
+day is rounded on its own, and the sums and amounts are those of the rounded times. It changes nothing that is stored.
+
 `extra-memory hours --tag acme --during this-month --budget 40` begins with how much of 40 agreed hours is used, and how much is left or over.
 
 `extra-memory hours --by tag --during last-month` shows the hours of every [tag](#tag) at once, for example of all clients, and what has no tag.
@@ -581,8 +585,9 @@ it compares December with the whole of November: whole months are compared with 
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour. `saved` takes the one that is [saved for the tag](#tag) |
 | `--compare` | Also show how much more or less it is than in the time just before, which is as long |
 | `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
+| `--round <minutes>` | Round each day up to steps of this many minutes, from 1 to 60 |
 | `--budget <hours>` | Also show how much of this many agreed hours is used, and what is left |
-| `--by <what>` | Show one line for each `tag`, `client` (AI tool), `machine` or `session`, in place of the days. Not with `--per`, `--compare` or `--budget` |
+| `--by <what>` | Show one line for each `tag`, `client` (AI tool), `machine` or `session`, in place of the days. Not with `--per`, `--compare`, `--budget` or `--round` |
 | `--csv` | Print comma-separated values |
 
 ## tokens
