@@ -140,6 +140,9 @@ as it was before today or another time. The file here is not touched: `extra-mem
 Without a path, `extra-memory recover` lists the files that an AI changed in this project and that are not in its folder now: deleted, renamed or on
 another branch. It looks at the latest 100 changed files, and at older ones with `--until`.
 
+`extra-memory recover --in rescued` writes all of these files into the folder `rescued`, and `extra-memory recover src/main.ts --in rescued` only this one.
+The folder must be new or empty, so nothing is overwritten. At the end it says which files are not complete, and which could not be written.
+
 Beside the text, on standard error, it says which copy of the file this is, how new it is, and what is missing:
 
 - Only what edit tools wrote is known, not what you typed yourself or what a shell command changed. A change that has no place in the
@@ -154,6 +157,7 @@ An AI tool gets the same from the tool [`file`](mcp-tools.md) with `recover`.
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Look in this project, or in every one with `'*'`. Default: the project of the current folder |
+| `--in <folder>` | Write into this new folder: the file, or without a path every file that is gone |
 | `--until <time>` | As it was before this time, written as for `sessions` |
 | `--machine <name>` | Only the file on this machine |
 | `--client <name>` | Only changes by this AI tool, by its [name](supported-tools.md) |

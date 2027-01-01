@@ -1,6 +1,7 @@
 /** `extra-memory recover`: the text of a file as the AI tools left it, put together from their stored changes. */
 import { existsSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { api, type ClientConfig } from "../client/common";
 import { cleanPath, EDIT_TOOLS } from "../server/file";
 import { CUT, type Input, isFile, readPartial, textOf } from "./changes";
@@ -139,4 +140,33 @@ export async function recover(config: ClientConfig, given: string, filter: Recor
 		...(missing > 0 ? [`${many(missing)} did not fit and ${missing === 1 ? "is" : "are"} not in it: the call may have failed, or the file was also changed by hand or by a command. See extra-memory file ${path} --diff`] : []),
 		...(all[0] !== found ? [`A newer change is in ${all[0]![0]}, which no AI tool wrote in full.`] : [])];
 	return { data, text: text.replace(/\r?\n$/, ""), notes };
+}
+
+/** Writes one file, or every one that is gone here, into a folder that is new or empty. So nothing is ever overwritten. */
+export async function recoverInto(config: ClientConfig, given: string | undefined, into: string, filter: Record<string, string | undefined>, cwd = process.cwd()) {
+	const folder = resolve(cwd, into);
+	const there = await readdir(folder).catch((error) => { if (error.code === "ENOENT") return []; throw new InputError(`Cannot use ${folder} as a folder: ${error.message}`); });
+	if (there.length > 0) throw new InputError(`${folder} is not empty. Give a new folder, so that nothing is overwritten.`);
+	const lost = given === undefined ? await lostFiles(config, filter, cwd) : null;
+	if (lost && lost.data.files.length === 0) return { data: { folder, files: [], failed: [] }, text: lost.text };
+	const files: { path: string; complete: boolean; notes: string[] }[] = [], failed: { path: string; reason: string }[] = [];
+	for (const path of lost ? lost.data.files.map((f) => f.path) : [pathInRepository(given!.trim(), cwd)]) {
+		try {
+			const { data, notes } = await recover(config, path, filter, path);
+			// The path is stored text: it must not lead out of the folder. A full one keeps its parts below it.
+			const to = resolve(folder, `./${path.replace(/^[A-Za-z]:/, "")}`);
+			if (!to.startsWith(folder + sep)) throw new InputError("Its path leads out of the folder.");
+			await mkdir(dirname(to), { recursive: true });
+			await writeFile(to, data.text, { flag: "wx" });
+			files.push({ path: to, complete: data.complete, notes });
+		} catch (error) {
+			if (!(error instanceof InputError) && !["EEXIST", "ENOTDIR", "ENAMETOOLONG", "EISDIR"].includes((error as { code?: string }).code ?? "")) throw error;
+			failed.push({ path, reason: (error as Error).message.split("\n")[0]! });
+		}
+	}
+	const part = files.filter((f) => !f.complete).length;
+	return { data: { folder, files, failed }, text: [`Wrote ${files.length} file${files.length === 1 ? "" : "s"} into ${folder}${part > 0 ? `, ${part} of them not complete` : ""}.`,
+		...files.flatMap((f) => [`  ${relative(folder, f.path)}${f.complete ? "" : "  (not complete)"}`]),
+		...(failed.length > 0 ? ["", "Not written:", ...failed.map((f) => `  ${f.path}: ${f.reason}`)] : []),
+		...(part > 0 ? ["", "See what is missing in one with: extra-memory recover <path>"] : [])].join("\n") };
 }

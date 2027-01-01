@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { applied, lostFiles, recover, stepsOf } from "./recover";
+import { applied, lostFiles, recover, recoverInto, stepsOf } from "./recover";
 
 const json = (o: object) => JSON.stringify(o);
 
@@ -83,4 +83,26 @@ test("lists the files that were changed and are not here", async () => {
 	for (const path of ["long.ts", "src/a.ts", "src/b/a.ts"]) await Bun.write(join(repo, path), "");
 	expect((await lostFiles(config, { project: "shop" }, repo)).text).toBe(`Every file that an AI changed is in ${repo}.`);
 	expect((await lostFiles(config, { project: "nothing" }, repo)).text).toContain("No stored session");
+});
+test("writes the files that are gone into a new folder, and never over another one", async () => {
+	const here = join(dir, "empty"), out = join(here, "out");
+	await Bun.write(join(here, ".git/HEAD"), "");
+	const { data, text } = await recoverInto(config, undefined, "out", { project: "shop" }, here);
+	expect(data.failed).toEqual([{ path: "src/c.ts", reason: expect.stringContaining("in full") }]);
+	expect(data.files.map((f) => [f.path, f.complete])).toEqual([[join(out, "long.ts"), false], [join(out, "src/a.ts"), false], [join(out, "src/b/a.ts"), true]]);
+	expect(await Bun.file(join(out, "src/a.ts")).text()).toBe("1\n2\n");
+	expect(text).toStartWith(`Wrote 3 files into ${out}, 2 of them not complete.`);
+	await expect(recoverInto(config, "src/a.ts", "out", { project: "shop" }, here)).rejects.toThrow("not empty");
+	expect((await recoverInto(config, "src/b/a.ts", "one", { project: "shop" }, here)).data.files).toHaveLength(1);
+	expect(await Bun.file(join(here, "one/src/b/a.ts")).text()).toBe("other");
+});
+test("a stored path never leads out of the folder", async () => {
+	const write = json({ file_path: "../../evil.ts", content: "x" }), session = { session_id: "e", project: "shop", machine: "m", client: null, cwd: null, first_ts: "2026-01-01T10:00:00Z", last_ts: "2026-01-01T10:00:00Z" };
+	const memory = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => Response.json(new URL(request.url).pathname === "/x/files" ? { total: 1, files: [{ path: "../../evil.ts", changes: 1, last_ts: session.last_ts, session_id: "e" }] }
+		: new URL(request.url).pathname === "/x/file" ? { sessions: [session] } : { session, total: 1, next_offset: null, events: [{ uuid: "e1", ts: session.last_ts, kind: "tool", tool: "Write", text: write, length: write.length }] }) });
+	try {
+		const { data } = await recoverInto({ url: `http://127.0.0.1:${memory.port}`, token: "t" }, undefined, "a/b/safe", {}, join(dir, "empty"));
+		expect(data).toMatchObject({ files: [], failed: [{ path: "../../evil.ts", reason: "Its path leads out of the folder." }] });
+		expect(await Bun.file(join(dir, "empty/a/evil.ts")).exists()).toBe(false);
+	} finally { await memory.stop(true); }
 });
