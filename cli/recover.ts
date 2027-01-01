@@ -1,4 +1,6 @@
 /** `extra-memory recover`: the text of a file as the AI tools left it, put together from their stored changes. */
+import { existsSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { api, type ClientConfig } from "../client/common";
 import { cleanPath, EDIT_TOOLS } from "../server/file";
 import { CUT, type Input, isFile, readPartial, textOf } from "./changes";
@@ -74,6 +76,24 @@ type Made = Step & { ts: string; cut: boolean; session: Found };
 const MAX_SESSIONS = 100, AT_ONCE = 4;
 const lastWrite = (made: Made[]) => made.findLastIndex((m) => m.kind === "write");
 const minute = (ts: string) => ts.slice(0, 16).replace("T", " ");
+
+interface Changed { path: string; changes: number; last_ts: string; session_id: string }
+/** The files of this project that an AI changed and that are not in its folder here. */
+export async function lostFiles(config: ClientConfig, filter: Record<string, string | undefined>, cwd = process.cwd()) {
+	let root = cwd;
+	for (let dir = cwd; ; dir = dirname(dir)) {
+		if (existsSync(join(dir, ".git"))) { root = dir; break; }
+		if (dir === dirname(dir)) break;
+	}
+	const query = new URLSearchParams(Object.entries({ limit: "100", ...filter }).filter((e): e is [string, string] => e[1] !== undefined));
+	const { files, total } = await api<{ files: Changed[]; total: number }>(config, `/x/files?${query}`, { timeoutMs: 60_000 });
+	// A full path is outside the project, often on another machine.
+	const lost = files.filter((f) => !/^(?:\/|[A-Za-z]:\/|~)/.test(f.path) && !existsSync(join(root, f.path)));
+	const data = { folder: root, looked_at: files.length, files: lost.map(({ path, changes, last_ts, session_id }) => ({ path, changes, last_ts, session_id })) };
+	const rest = total > files.length ? [`The latest ${files.length} of ${total} changed files were looked at. Use --until to look at older ones.`] : [];
+	if (lost.length === 0) return { data, text: [files.length === 0 ? "No stored session changed a file of this project." : `Every file that an AI changed is in ${root}.`, ...rest].join("\n") };
+	return { data, text: [`Changed by an AI, and not in ${root} now: deleted, renamed or on another branch.`, "", ...lost.map((f) => `${minute(f.last_ts)}  ${relative(cwd, join(root, f.path))}`), "", "Print one with: extra-memory recover <path>", ...rest].join("\n") };
+}
 
 /** `path` is the one from the root of the project. By default it is worked out from the folder here. */
 export async function recover(config: ClientConfig, given: string, filter: Record<string, string | undefined>, path = pathInRepository(given.trim())) {

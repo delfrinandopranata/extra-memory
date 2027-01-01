@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { applied, recover, stepsOf } from "./recover";
+import { applied, lostFiles, recover, stepsOf } from "./recover";
 
 const json = (o: object) => JSON.stringify(o);
 
@@ -72,4 +72,15 @@ test("says what it cannot give", async () => {
 	const { data, notes } = await recover(config, "long.ts", { project: "shop" });
 	expect(data).toMatchObject({ text: "start", cut: true, complete: false });
 	expect(notes.join("\n")).toContain("Not complete");
+});
+test("lists the files that were changed and are not here", async () => {
+	const repo = join(dir, "repo");
+	await Bun.write(join(repo, ".git/HEAD"), ""); await Bun.write(join(repo, "src/c.ts"), ""); await Bun.write(join(repo, "sub/x"), "");
+	const { data, text } = await lostFiles(config, { project: "shop" }, join(repo, "sub"));
+	expect(data).toMatchObject({ folder: repo, looked_at: 4 });
+	expect(data.files.map((f) => f.path)).toEqual(["long.ts", "src/a.ts", "src/b/a.ts"]);
+	expect(text).toContain("2026-01-01 10:07  ../src/a.ts");
+	for (const path of ["long.ts", "src/a.ts", "src/b/a.ts"]) await Bun.write(join(repo, path), "");
+	expect((await lostFiles(config, { project: "shop" }, repo)).text).toBe(`Every file that an AI changed is in ${repo}.`);
+	expect((await lostFiles(config, { project: "nothing" }, repo)).text).toContain("No stored session");
 });

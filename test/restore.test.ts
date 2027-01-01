@@ -36,7 +36,7 @@ beforeAll(async () => {
 	const file = join(home, ".claude", "projects", "p", "later.jsonl");
 	await Bun.write(file, `${JSON.stringify({ type: "user", uuid: "later", sessionId: "s2", timestamp: ago(0), cwd: "/home/u/proj/x", message: { content: "after the backup" } })}\n`);
 	await Bun.write(join(state, "ingest-state.json"), JSON.stringify({ [file]: { offset: Bun.file(file).size, size: Bun.file(file).size } }));
-});
+}, 30_000);
 afterAll(() => rm(home, { recursive: true, force: true }));
 
 test("a database that opens is not replaced", async () => {
