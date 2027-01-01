@@ -18,10 +18,10 @@ export function fileName(text: string, max: number): string {
 /** The end of a file name says which session it is: the first characters of an id can be the same for all sessions of one minute. */
 const mark = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 8);
 
-async function* allSessions(config: ClientConfig, project: string | undefined, tag?: string): AsyncGenerator<Session> {
+async function* allSessions(config: ClientConfig, project: string | undefined, tag?: string, time: { since?: string; until?: string } = {}): AsyncGenerator<Session> {
 	const seen = new Set<string>(); // work that is stored meanwhile moves sessions to a later page
 	for (let offset: number | null = 0; offset !== null;) {
-		const page: { sessions: Session[]; next_offset?: number | null; tag?: string } = await api(config, `/x/sessions?${new URLSearchParams({ limit: "100", offset: String(offset), ...(project === undefined ? {} : { project }), ...(tag === undefined ? {} : { tag }) })}`, { timeoutMs: 60_000 });
+		const page: { sessions: Session[]; next_offset?: number | null; tag?: string } = await api(config, `/x/sessions?${new URLSearchParams({ limit: "100", offset: String(offset), ...(project === undefined ? {} : { project }), ...(tag === undefined ? {} : { tag }), ...time })}`, { timeoutMs: 60_000 });
 		if (page.next_offset === undefined || (tag !== undefined && !page.tag)) throw new OldMemoryError();
 		for (const s of page.sessions) if (!seen.has(s.session_id)) { seen.add(s.session_id); yield s; }
 		offset = page.next_offset;
@@ -29,11 +29,11 @@ async function* allSessions(config: ClientConfig, project: string | undefined, t
 }
 
 /** A file has the time of the last work in its session, so a second run writes only the sessions that went on. */
-export async function exportMarkdown(config: ClientConfig, folder: string, project: string | undefined, force: boolean, tag?: string) {
+export async function exportMarkdown(config: ClientConfig, folder: string, project: string | undefined, force: boolean, tag?: string, time: { since?: string; until?: string } = {}) {
 	if (await stat(folder).then((s) => !s.isDirectory(), () => false)) throw new FileError(`${folder} is a file. With --markdown, name a folder.`);
 	const known = new Map<string, Map<string, string>>();
 	let written = 0, unchanged = 0;
-	for await (const s of allSessions(config, project, tag)) {
+	for await (const s of allSessions(config, project, tag, time)) {
 		const dir = join(folder, fileName(s.project, 80));
 		let files = known.get(dir);
 		if (!files) {
@@ -51,6 +51,6 @@ export async function exportMarkdown(config: ClientConfig, folder: string, proje
 		written++;
 	}
 	const total = written + unchanged;
-	if (total === 0) return { data: { folder, sessions: 0, written, unchanged }, text: tag !== undefined ? `No session ${project === undefined ? "" : `of project ${project} `}has the tag ${tag}.\nSee all tags with: extra-memory tag` : project === undefined ? "Nothing is stored yet." : `No session is stored for project ${project}.\nFind names with: extra-memory projects` };
+	if (total === 0) return { data: { folder, sessions: 0, written, unchanged }, text: time.since ?? time.until ? "No session with work in that time was found." : tag !== undefined ? `No session ${project === undefined ? "" : `of project ${project} `}has the tag ${tag}.\nSee all tags with: extra-memory tag` : project === undefined ? "Nothing is stored yet." : `No session is stored for project ${project}.\nFind names with: extra-memory projects` };
 	return { data: { folder, sessions: total, written, unchanged }, text: `Wrote ${written} of ${total} sessions to ${folder}, each to a file in the folder of its project.${unchanged > 0 ? ` The other ${unchanged} did not change.` : ""}\nAnyone who has this folder can read them. They are not encrypted, and a session that you delete from the memory stays there.` };
 }
