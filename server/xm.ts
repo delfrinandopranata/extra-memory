@@ -857,17 +857,23 @@ async function redactStored(sql: Db, body: Record<string, unknown>): Promise<Res
 	});
 }
 
-/** Sessions active in a time range, newest first: "what was done yesterday". */
+/** A session that is still at work has no last reply yet: it counts as unfinished once it is quiet for so long. */
+const QUIET = "10 minutes";
+
+/** Sessions active in a time range, newest first: "what was done yesterday". `unfinished` keeps those that stopped before a last reply. */
 async function sessions(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
 	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client");
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
 	const limit = clampLimit(url.searchParams.get("limit"), 20, 100), offset = Number(param("offset") ?? 0);
 	if (!Number.isSafeInteger(offset) || offset < 0) throw new BadRequest("offset must be a whole number, 0 or more");
+	const ended = param("unfinished") ?? "false";
+	if (ended !== "true" && ended !== "false") throw new BadRequest("unfinished must be true or false");
+	const unfinished = ended === "true";
 	const query = param("query"), words = JSON.stringify((query ?? "").toLowerCase().split(/\s+/).filter(Boolean));
 	const rows = await sql`SELECT session_id, project, machine, account, client, first_ts, last_ts, events,
 			left(coalesce(title, first_prompt), 240) AS first_prompt, left(last_reply, 400) AS last_reply
-		FROM xm.sessions
+		FROM xm.sessions s
 		WHERE first_prompt IS NOT NULL
 		  AND (${project}::text IS NULL OR project = ${project})
 		  AND (${machine}::text IS NULL OR machine = ${machine})
@@ -875,8 +881,11 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 		  AND (${since}::timestamptz IS NULL OR last_ts >= ${since}::timestamptz)
 		  AND (${until}::timestamptz IS NULL OR first_ts < ${until}::timestamptz)
 		  AND (${query}::text IS NULL OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${words}::text::jsonb) AS w(word) WHERE strpos(lower(concat_ws(' ', title, first_prompt)), word) = 0))
+		  AND (NOT ${unfinished}::boolean OR (client IS DISTINCT FROM 'note' AND last_ts < now() - ${QUIET}::interval
+		    AND (SELECT e.kind FROM xm.events e WHERE e.session_id = s.session_id AND NOT (e.tool IS NOT DISTINCT FROM ${NAME_TOOL} AND starts_with(e.uuid, 'title:'))
+		      ORDER BY e.ts DESC, length(e.uuid) DESC, e.uuid DESC LIMIT 1) <> 'reply'))
 		ORDER BY last_ts DESC, session_id LIMIT ${limit + 1} OFFSET ${offset}`;
-	return json(200, { ...(query === null ? {} : { query }), sessions: rows.slice(0, limit), next_offset: rows.length > limit ? offset + limit : null });
+	return json(200, { ...(query === null ? {} : { query }), ...(unfinished ? { unfinished } : {}), sessions: rows.slice(0, limit), next_offset: rows.length > limit ? offset + limit : null });
 }
 
 /** A time zone by its name. Only names: Postgres and JavaScript read the sign of an offset such as +08 in opposite ways. */

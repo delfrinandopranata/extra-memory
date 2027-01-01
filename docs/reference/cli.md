@@ -127,9 +127,14 @@ cannot be started with a prompt.
 `extra-memory sessions` lists past sessions, newest first. `extra-memory sessions payment retries` lists only those that have both
 words, or parts of words, in their [name](#name) or first prompt, in any order. To look in everything that was said, use [`search`](#search).
 
+`extra-memory sessions --unfinished` lists the work that was cut off, by a crash, a limit or Ctrl+C: the last thing stored is a prompt or a
+tool call, without a reply after it. Sessions of the last 10 minutes are left out, since they may still be at work. Go on with one
+in its own AI tool with [`resume`](#resume).
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--unfinished` | Only sessions that stopped before the AI gave its last reply |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
 | `--since <time>`, `--until <time>` | `today` or `yesterday`, from midnight on this machine, a time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |

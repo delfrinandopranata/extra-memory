@@ -48,8 +48,9 @@ const TOOLS = [
 	},
 	{
 		name: "sessions",
-		description: "List past sessions active in a time range, newest first, with first prompt and last reply. Use it for \"what was done yesterday\": since yesterday, until today.",
+		description: "List past sessions active in a time range, newest first, with first prompt and last reply. Use it for \"what was done yesterday\": since yesterday, until today. With unfinished: work that was cut off.",
 		inputSchema: { type: "object", properties: {
+			unfinished: { type: "boolean", description: "Only sessions that stopped before the AI gave its last reply, default false" },
 			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			limit: { type: "number", description: "1-100, default 20" },
 		} },
@@ -170,8 +171,10 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			return api(config, `/x/session?${queryOf({ id, around, limit, offset, kind })}`);
 		}
 		case "sessions": {
-			const { machine, client, since, until, limit } = args;
-			return api(config, `/x/sessions?${queryOf({ ...projectFilter(args), machine, client, since, until, limit })}`);
+			const { machine, client, since, until, limit } = args, unfinished = args.unfinished === true ? "true" : undefined;
+			const found = await api<{ unfinished?: boolean }>(config, `/x/sessions?${queryOf({ unfinished, ...projectFilter(args), machine, client, since, until, limit })}`);
+			if (unfinished && !found.unfinished) throw new Error("The memory is too old to list unfinished sessions. On the host, run: extra-memory update");
+			return found;
 		}
 		case "file": {
 			const { path, changed, machine, client, since, until, limit } = args;

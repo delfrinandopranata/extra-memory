@@ -65,6 +65,7 @@ const OPTIONS = {
 	exact: { type: "boolean" },
 	tool: { type: "string" },
 	changed: { type: "boolean" },
+	unfinished: { type: "boolean" },
 	markdown: { type: "boolean" },
 	html: { type: "boolean" },
 	offset: { type: "string" },
@@ -255,15 +256,15 @@ export const COMMANDS: Record<string, Command> = {
 	sessions: {
 		summary: "List past sessions, newest first, by words or time",
 		usage: "sessions [words]",
-		examples: ["sessions payment retries", "sessions --since yesterday --until today", "sessions --project '*' --since 2026-12-01 --until 2026-12-08"],
-		flags: { project: `${PROJECT_HELP}; '*' lists every project`, ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
+		examples: ["sessions payment retries", "sessions --unfinished", "sessions --since yesterday --until today", "sessions --project '*' --since 2026-12-01 --until 2026-12-08"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, unfinished: "Only sessions that stopped before the AI gave its last reply", ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
 		args: [0, Infinity],
 		async run(config, args, values) {
 			const words = args.join(" ").trim() || undefined;
-			const query = queryOf({ query: words, ...projectFilter(values), machine: values.machine, client: values.client, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
-			const data = await api<{ query?: string; sessions: Session[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
-			// A memory from before 2.86.0 passes over the words, and lists every session.
-			if (words !== undefined && data.query === undefined) throw new OldMemoryError();
+			const query = queryOf({ query: words, unfinished: values.unfinished ? "true" : undefined, ...projectFilter(values), machine: values.machine, client: values.client, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
+			const data = await api<{ query?: string; unfinished?: boolean; sessions: Session[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
+			// An older memory passes over the words (before 2.86.0) and --unfinished (before 2.92.0), and lists every session.
+			if ((words !== undefined && data.query === undefined) || (values.unfinished && !data.unfinished)) throw new OldMemoryError();
 			return { data, text: data.sessions.length === 0 ? "No sessions match."
 				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`).join("\n") };
 		},
