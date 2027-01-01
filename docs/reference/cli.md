@@ -15,7 +15,7 @@ lists the commands that have to do with it.
 | To | Commands |
 |---|---|
 | Find past work | [`search`](#search), [`show`](#show), [`session`](#session), [`sessions`](#sessions), [`related`](#related), [`brief`](#brief), [`browse`](#browse), [`follow`](#follow) |
-| See what was done | [`recap`](#recap), [`standup`](#standup), [`when`](#when), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`why`](#why), [`recover`](#recover), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
+| See what was done | [`recap`](#recap), [`standup`](#standup), [`overview`](#overview), [`when`](#when), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`why`](#why), [`recover`](#recover), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
 | Go on with work | [`resume`](#resume), [`context`](#context), [`start`](#start), [`recall`](#recall), [`lists`](#lists) |
 | Write down and put in order | [`note`](#note), [`notes`](#notes), [`pin`](#pin), [`name`](#name), [`tag`](#tag), [`move`](#move), [`projects`](#projects), [`machines`](#machines) |
 | Delete and protect | [`delete`](#delete), [`keep`](#keep), [`redact`](#redact), [`private`](#private), [`space`](#space), [`compact`](#compact) |
@@ -419,6 +419,15 @@ is Markdown, and days start at midnight of this machine. It is put together with
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project. Default: every project |
+
+## overview
+
+`extra-memory overview` shows where every project stands, the latest first: the day of its last work, the first prompt of its newest session, how
+many to-do items are open, and up to 2 of them. What is overdue or due today comes first, then what is in progress.
+
+| Flag | Meaning |
+|---|---|
+| `-n`, `--limit <n>` | 1 to 50 projects, default 10 |
 
 ## when
 

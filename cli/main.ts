@@ -18,6 +18,7 @@ import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { hours } from "./hours";
+import { overview } from "./overview";
 import { sessionScript } from "./script";
 import { standup } from "./standup";
 import { when } from "./when";
@@ -480,6 +481,14 @@ export const COMMANDS: Record<string, Command> = {
 				...(data.database_bytes === undefined ? [] : ["", `The whole database takes ${(data.database_bytes / 1e6).toFixed(1)} MB.`])].join("\n") };
 		},
 	},
+	overview: {
+		summary: "Show where every project stands: the last work and what is open",
+		usage: "overview",
+		examples: ["overview", "overview --limit 50"],
+		flags: { limit: "How many projects, latest first, 1 to 50 (default 10)" },
+		args: [0, 0],
+		run: (config, _args, values) => overview(config, limitOf(values, 10, 50)),
+	},
 	standup: {
 		summary: "Sum up the last day with work, and what is in progress or due",
 		usage: "standup",
@@ -866,7 +875,7 @@ const COMMON_FLAGS = [flagLine("json", "Print JSON"), flagLine("help", "Show thi
 /** The commands by what someone wants to do. One that stands in no group is shown last. */
 export const GROUPS: Record<string, string[]> = {
 	"Find past work": ["search", "show", "session", "sessions", "related", "brief", "browse", "follow"],
-	"See what was done": ["recap", "standup", "when", "hours", "stats", "file", "files", "changes", "why", "recover", "commands", "code", "links", "prompts"],
+	"See what was done": ["recap", "standup", "overview", "when", "hours", "stats", "file", "files", "changes", "why", "recover", "commands", "code", "links", "prompts"],
 	"Go on with work": ["resume", "context", "start", "recall", "lists"],
 	"Write down and put in order": ["note", "notes", "pin", "name", "tag", "move", "projects", "machines"],
 	"Delete and protect": ["delete", "keep", "redact", "private", "space", "compact"],
