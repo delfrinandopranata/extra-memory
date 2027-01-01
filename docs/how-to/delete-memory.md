@@ -10,7 +10,7 @@ Use this when a session holds something that should not be kept, such as a paste
    bun cli/main.ts search <words> --project '*'
    ```
 
-2. Delete it from memory. **This cannot be undone.** The command shows the session and asks first:
+2. Delete it from memory. Only a [backup](#bring-a-session-back) can bring it back. The command shows the session and asks first:
 
    ```bash
    bun cli/main.ts delete <session-id>
@@ -53,7 +53,7 @@ Use this when a session holds something that should not be kept, such as a paste
 
 ## Delete a list or a whole project
 
-Look first at what would go, then delete it. **This cannot be undone.** Without `--dry-run` the command asks first:
+Look first at what would go, then delete it. Only a backup can bring sessions back, and **a list cannot come back.** Without `--dry-run` the command asks first:
 
 ```bash
 bun cli/main.ts delete --project <name> --dry-run
@@ -66,7 +66,7 @@ apply here too. New sessions in the project are stored again.
 
 ## Delete old sessions
 
-See how many sessions had no work in the last year, then delete them. **This cannot be undone.** Without `--dry-run` the
+See how many sessions had no work in the last year, then delete them. Only a backup can bring them back. Without `--dry-run` the
 command asks first:
 
 ```bash
@@ -82,7 +82,7 @@ To let this happen by itself from now on, choose for how long sessions are kept:
 ## Delete the work for one client
 
 When its sessions have a [tag](../reference/cli.md#tag), such as `acme`, you can save them to a file first, and then delete them together.
-**This cannot be undone.** Without `--dry-run` the command asks first:
+Only a backup, or that file, can bring them back. Without `--dry-run` the command asks first:
 
 ```bash
 bun cli/main.ts export --tag acme acme.jsonl.gz
@@ -106,3 +106,15 @@ bun cli/main.ts redact - --force < <file>
 ## Passwords and tokens
 
 If the session held a password or a token, change that password or token too.
+
+## Bring a session back
+
+You deleted the wrong one? A daily backup holds it for about a week. On the machine that runs the memory, see what can come back,
+then name the session:
+
+```bash
+bun cli/main.ts undelete
+bun cli/main.ts undelete <session-id>
+```
+
+[`undelete`](../reference/cli.md#undelete) says what comes back and what does not.

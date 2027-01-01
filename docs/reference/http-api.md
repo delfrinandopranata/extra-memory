@@ -14,6 +14,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /x/session` | `around`: the `uuid` of an event, `limit` (1 to 1,000, default 21) | The same, with that event in the middle and its text in full, up to 50,000 characters |
 | `DELETE /x/session` | `id` | `deleted` and `events`: how many were removed. The session is never stored again |
 | `DELETE /x/tag` | `tag`, `project`: only its sessions, `dry_run=true` | `sessions` and `events` removed, or that would be: every session with the tag, also pinned ones and notes. `projects` names theirs |
+| `POST /x/undelete` | `sessions`: up to 100,000 ids | `sessions`: how many of them were deleted. They can be stored again, for example with `POST /x/ingest` from a backup |
 | `DELETE /x/sessions` | `before`, `project`, or `*` for every one, `machine`, `client`, `dry_run=true` | `sessions` and `events` removed, or that would be: those whose last event is older than `before`. `pinned` counts the pinned ones and `notes` the notes, which stay. With `client=note` notes go too |
 | `DELETE /x/work-state` | `project`, `list`, `dry_run=true` | `entries`: how many were removed, or would be |
 | `DELETE /x/project` | `project`, `dry_run=true` | `sessions`, `events` and `list_entries` removed, or that would be, and `other_sessions`: ids of sessions that ran partly in this project and stay |

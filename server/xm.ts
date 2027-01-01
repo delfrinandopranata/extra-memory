@@ -835,6 +835,17 @@ async function deleteSession(sql: Db, url: URL): Promise<Response> {
 	});
 }
 
+/** Lets deleted sessions be stored again. Their events come from a backup, through /x/ingest. */
+async function undelete(sql: Db, request: Request): Promise<Response> {
+	const { sessions } = await objectBody(request);
+	if (!Array.isArray(sessions) || sessions.length === 0 || sessions.length > 100_000 || sessions.some((id) => typeof id !== "string" || !id)) throw new BadRequest("sessions must be a list of ids");
+	return sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const allowed = await tx`DELETE FROM xm.deleted_sessions WHERE session_id = ANY (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(sessions)}::text::jsonb))) RETURNING session_id`;
+		return json(200, { sessions: allowed.length });
+	});
+}
+
 /** Removes every session with a tag, of every project or of one, also the pinned ones and notes. A route of its own, so that an older memory refuses it. */
 async function deleteTag(sql: Db, url: URL): Promise<Response> {
 	const tag = oneTag(required(url, "tag"))!, project = optional(url.searchParams.get("project"), "project"), dry_run = dryRun(url);
@@ -1738,6 +1749,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/work-state/rename" && request.method === "POST") return renameTask(sql, request);
 	if (pathname === "/x/work-state" && request.method === "DELETE") return deleteList(sql, url);
 	if (pathname === "/x/tag" && request.method === "DELETE") return deleteTag(sql, url);
+	if (pathname === "/x/undelete" && request.method === "POST") return undelete(sql, request);
 	if (pathname === "/x/project" && request.method === "DELETE") return deleteProject(sql, url);
 	if (pathname === "/x/restored" && request.method === "GET") return json(200, { restored: (await sql`SELECT value FROM xm.settings WHERE key = 'restored'`)[0]?.value ?? null });
 	if (pathname === "/x/projects" && (request.method === "GET" || request.method === "POST")) return projects(sql, request);

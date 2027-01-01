@@ -9,7 +9,7 @@ interface ProjectCounts { project: string; sessions: number; events: number; lis
 
 /** A large project takes a while. */
 const TIMEOUT_MS = 120_000;
-const KEPT = "Its transcripts and existing backups still hold it.";
+const KEPT = "Its transcripts and existing backups still hold it. While a backup does, it can come back: extra-memory undelete";
 
 export async function remove(config: ClientConfig, target: Target): Promise<{ data: unknown; text: string }> {
 	const { id, tag, project, list, before, machine, client, dryRun, force } = target;
@@ -34,7 +34,7 @@ export async function remove(config: ClientConfig, target: Target): Promise<{ da
 		if (full) shown = full;
 		if (dryRun) return { data, text: `Would delete:\n${text}` };
 		warn(text);
-		if (!confirm("Delete it for good? This cannot be undone.")) return { data: { deleted: null }, text: "Nothing was deleted." };
+		if (!confirm(list === undefined ? "Delete it? Only a backup can bring it back." : "Delete it for good? This cannot be undone.")) return { data: { deleted: null }, text: "Nothing was deleted." };
 	}
 	const data = await call<any>(shown, "DELETE");
 	return { data, text: done(data) };

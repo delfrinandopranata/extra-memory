@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.208.0
+
+### Added
+
+- [`extra-memory undelete`](docs/reference/cli.md#undelete) lists the deleted sessions that a daily backup still holds, and `extra-memory undelete <id>` brings one back with its tags and its name. `--project` brings back all of a project.
+
 ## 2.206.0
 
 ### Added

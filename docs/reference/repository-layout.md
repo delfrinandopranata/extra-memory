@@ -59,6 +59,7 @@
 | `cli/keep.ts` | For how long sessions are kept |
 | `cli/calendar.ts` | To-do items with a due day as a calendar file |
 | `cli/changes.ts` | What a session changed in the files, as a diff |
+| `cli/undelete.ts` | Deleted sessions back from a backup |
 | `cli/why.ts` | Which session wrote a line of a file, and what was asked there |
 | `cli/recover.ts` | The text of a file, put together from its stored changes |
 | `cli/compact.ts` | The disk space of deleted sessions, given back |

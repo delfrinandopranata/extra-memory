@@ -44,6 +44,7 @@ import { rateFor, savedRates, saveRate } from "./rates";
 import { pick, resume, resumeCommand, resumeIn } from "./resume";
 import { csvOf, everyPage, type Page } from "./sessions";
 import { transcript, withoutTags } from "./transcript";
+import { undelete } from "./undelete";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, checkboxes, dueDay, editItem, importList, moveItem, ListError, type List, finishedItems } from "./lists";
 import { byDue, dueNote, dueOf } from "../client/due";
@@ -99,6 +100,7 @@ const OPTIONS = {
 	around: { type: "string" },
 	finished: { type: "boolean" },
 	every: { type: "string" },
+	from: { type: "string" },
 	new: { type: "boolean" },
 	often: { type: "boolean" },
 	pick: { type: "boolean" },
@@ -711,7 +713,7 @@ export const COMMANDS: Record<string, Command> = {
 		run: (config, args) => privacy(config, args),
 	},
 	delete: {
-		summary: "Delete a session, a to-do list, a whole project, or the old sessions or those with a tag, for good",
+		summary: "Delete a session, a to-do list, a whole project, or the old sessions or those with a tag",
 		usage: "delete [id]",
 		examples: ["delete 0b9c2f6e-1c1e-4b52-9d53-0f8f5a5d8f11", "delete --list release", "delete --project old-shop --dry-run", "delete --project old-shop", "delete --before 365d --project '*' --dry-run", "delete --tag acme --dry-run   (every session with this tag)"],
 		flags: { project: "Delete everything of this project. With --list or --tag, only that list or those sessions of it", tag: "Delete every session with this tag, of every project or of --project", list: "Delete this list, of the project of the current folder or of --project",
@@ -719,6 +721,14 @@ export const COMMANDS: Record<string, Command> = {
 			"dry-run": "Say what would be deleted, and delete nothing", force: "Do not ask first" },
 		args: [0, 1],
 		run: (config, [id], values) => remove(config, { id, tag: values.tag, project: values.project, list: values.list, before: values.before, machine: values.machine, client: values.client, dryRun: values["dry-run"] === true, force: values.force === true }),
+	},
+	undelete: {
+		summary: "Bring deleted sessions back from the backups of this machine, or list those that can come back",
+		usage: "undelete [id...]",
+		examples: ["undelete", "undelete 0b9c2f6e", "undelete --project old-shop --dry-run", "undelete 0b9c2f6e --from extra-memory-20261228T100000Z.jsonl.gz"],
+		flags: { project: "Every deleted session of this project that a backup holds", from: "Look only in this backup or export", "password-file": "The password of encrypted backups is in this file (default: the one that they are made with)", "dry-run": "Say what would come back, and change nothing" },
+		args: [0, Infinity],
+		run: (config, ids, values) => undelete(config, ids, { project: values.project, from: values.from, passwordFile: passwordFile(values), dryRun: values["dry-run"] === true }),
 	},
 	context: {
 		summary: "Show a project's recent sessions and open lists",
@@ -1021,7 +1031,7 @@ export const GROUPS: Record<string, string[]> = {
 	"See what was done": ["recap", "standup", "report", "overview", "when", "hours", "tokens", "stats", "file", "files", "changes", "why", "recover", "commands", "code", "links", "prompts"],
 	"Go on with work": ["resume", "context", "start", "recall", "lists"],
 	"Write down and put in order": ["note", "notes", "pin", "name", "tag", "move", "projects", "machines"],
-	"Delete and protect": ["delete", "keep", "redact", "private", "space", "compact"],
+	"Delete and protect": ["delete", "undelete", "keep", "redact", "private", "space", "compact"],
 	"Set up and connect": ["demo", "setup", "serve", "install", "uninstall", "doctor", "update", "completion"],
 	"Back up and carry over": ["export", "import", "copies", "restore"],
 };

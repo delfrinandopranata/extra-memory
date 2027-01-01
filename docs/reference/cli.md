@@ -18,7 +18,7 @@ lists the commands that have to do with it.
 | See what was done | [`recap`](#recap), [`standup`](#standup), [`report`](#report), [`overview`](#overview), [`when`](#when), [`hours`](#hours), [`tokens`](#tokens), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`why`](#why), [`recover`](#recover), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
 | Go on with work | [`resume`](#resume), [`context`](#context), [`start`](#start), [`recall`](#recall), [`lists`](#lists) |
 | Write down and put in order | [`note`](#note), [`notes`](#notes), [`pin`](#pin), [`name`](#name), [`tag`](#tag), [`move`](#move), [`projects`](#projects), [`machines`](#machines) |
-| Delete and protect | [`delete`](#delete), [`keep`](#keep), [`redact`](#redact), [`private`](#private), [`space`](#space), [`compact`](#compact) |
+| Delete and protect | [`delete`](#delete), [`undelete`](#undelete), [`keep`](#keep), [`redact`](#redact), [`private`](#private), [`space`](#space), [`compact`](#compact) |
 | Set up and connect | [`demo`](#demo), [`setup`](#setup), [`serve`](#serve), [`install`](#install), [`uninstall`](#uninstall), [`doctor`](#doctor), [`update`](#update), [`completion`](#completion) |
 | Back up and carry over | [`export`](#export), [`import`](#import), [`copies`](#copies), [`restore`](#restore) |
 
@@ -727,6 +727,22 @@ A project that does not exist yet is made. To-do lists stay where they are.
 
 To move the work of a whole project, use [`projects rename`](#projects).
 
+## undelete
+
+`extra-memory undelete` lists the deleted sessions that a daily backup on this machine still holds, the last deleted first, and
+`extra-memory undelete <id...>` brings them back as they were in the newest backup with them: with their tags and their name, but not
+pinned. The first characters of an id are enough. Run it on the machine that runs the memory, or on one that keeps [copies](#copies).
+
+It brings back sessions, not to-do lists. A text that [`redact`](#redact) took out after that backup comes back too, unless it is a known form of
+secret. A session that is older than [`keep`](#keep) allows is soon deleted again. A dump of Postgres is not read.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Every deleted session of this project that a backup holds |
+| `--from <file>` | Look only in this backup or [export](#export) |
+| `--password-file <file>` | The file with the password, for encrypted backups. Default: the one that they are made with |
+| `--dry-run` | Say what would come back, and change nothing |
+
 ## keep
 
 `extra-memory keep` says for how long sessions are kept. Everything is, until you choose a time.
@@ -773,7 +789,7 @@ work still gets the name that the machine has itself. It took 3 seconds for 50,0
 
 ## delete
 
-`extra-memory delete <id>` shows a session, asks, and deletes it from memory for good. Its id is remembered, so
+`extra-memory delete <id>` shows a session, asks, and deletes it from memory. Its id is remembered, so
 reading its transcript again stores nothing. The first characters of the id are enough, except with `--force`.
 
 `extra-memory delete --list <name>` deletes a to-do list, with its finished items. `extra-memory delete --project <name>`
