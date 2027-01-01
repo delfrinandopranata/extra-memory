@@ -69,6 +69,7 @@
 | `cli/docker.ts` | Lets `update` build when Docker's password helper hangs |
 | `cli/demo.ts` | The demo, in a temporary database |
 | `client/outbox.ts` | Keeps turns of Gemini CLI, Cursor, opencode and Kilo Code until they are sent |
+| `client/due.ts` | Days by which to-do items are due |
 | `client/hook.ts` | Hooks of Claude Code, Codex CLI, Open Interpreter, Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe and Cursor |
 | `client/recall.ts` | Picks a prompt's words, builds the queries and ranks the matches |
 | `client/start.ts` | How much a new session gets |

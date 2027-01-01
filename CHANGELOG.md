@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.120.0
+
+### Added
+
+- To-do items can have a day by which they are due: `extra-memory lists add release Test on a Mac --due 2027-01-31`. New AI sessions see it, with what
+  is due first on top, and an AI can set it too. `extra-memory lists --due 7d --project '*'` shows what is due in the next 7 days, or
+  overdue, in every project.
+
 ## 2.119.0
 
 ### Changed

@@ -128,7 +128,7 @@ const TOOLS = [
 	},
 	{
 		name: "work_state_write",
-		description: "Append one entry to a list. To-do item: fields {\"task\": \"<name>\", \"status\": \"todo\"|\"doing\"|\"done\"|\"dropped\", ...}. Other fields are list state (latest wins, null clears, \"status\":\"done\" closes the list). Returns what is still open.",
+		description: "Append one entry to a list. To-do item: fields {\"task\": \"<name>\", \"status\": \"todo\"|\"doing\"|\"done\"|\"dropped\", \"due\": \"2027-01-31\" when it has a deadline, ...}. Other fields are list state (latest wins, null clears, \"status\":\"done\" closes the list). Returns what is still open.",
 		inputSchema: { type: "object", required: ["list", "fields"], properties: {
 			list: str, project: str,
 			fields: { type: "object", additionalProperties: { type: ["string", "number", "boolean", "null"] } },

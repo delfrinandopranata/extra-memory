@@ -552,6 +552,10 @@ partly in this one: these stay.
 | `-p`, `--project <name>` | Another project. `'*'` shows the lists of every project, latest change first |
 | `--list <name>` | Only show this list |
 | `-a`, `--all` | Include finished lists and items |
+| `--due <day>` | With `add` or `start`: the day by which the item is due, as `today`, `tomorrow`, `3d`, `2w` or `2027-01-31`. `none` takes it off |
+| `--due <day>` | Without an action: only open items that are due by that day, or overdue |
+
+Items that are due first come first, here and in what a new AI session sees.
 
 ## start
 
