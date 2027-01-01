@@ -147,6 +147,7 @@ in its own AI tool with [`resume`](#resume).
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
+| `--tag <tag>` | Only sessions with this [tag](#tag) |
 | `--unfinished` | Only sessions that stopped before the AI gave its last reply |
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
@@ -381,6 +382,19 @@ in [`browse`](#browse) and for a new AI session too. The first characters of the
 | Flag | Meaning |
 |---|---|
 | `--remove` | Take the name off |
+
+## tag
+
+`extra-memory tag <id> release billing` gives a session the tags `release` and `billing`, and `extra-memory sessions --tag release --project '*'`
+lists every session with one, in any project and from any machine. `extra-memory tag` lists all tags with the number of sessions. The first
+characters of the id are enough.
+
+A tag is one word of at most 50 letters, digits, `-`, `_`, `.` or `/`. Capitals make no difference. Exports and backups keep the tags.
+
+| Flag | Meaning |
+|---|---|
+| `--remove` | Take these tags off the session. Without a tag: all of them |
+| `-p`, `--project <name>` | Without an id: only tags of sessions of this project |
 
 ## move
 

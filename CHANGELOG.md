@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.102.0
+
+### Added
+
+- [`extra-memory tag`](docs/reference/cli.md#tag) gives a session tags of your own, and `sessions --tag` lists the sessions with one,
+  in every project. The `sessions` tool takes `tag` too.
+
 ## 2.101.0
 
 ### Added

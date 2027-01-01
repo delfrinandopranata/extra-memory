@@ -74,6 +74,8 @@ ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS client TEXT;
 ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS moved BOOLEAN NOT NULL DEFAULT false;
 -- A name that someone gave the session: a copy of the text of its event "title:...", which exports, searches and redacts like any other.
 ALTER TABLE xm.sessions ADD COLUMN IF NOT EXISTS title TEXT;
+-- Tags are only events, "tag:...", found through this index.
+CREATE INDEX IF NOT EXISTS events_tag ON xm.events (session_id, text) WHERE tool = 'session_tag';
 `;
 
 /**
@@ -111,6 +113,8 @@ const clampLimit = (raw: unknown, fallback: number, max: number) =>
 	Math.min(max, Math.max(1, Number.parseInt(String(raw ?? fallback), 10) || fallback));
 
 const NAME_TOOL = "session_name", MAX_NAME = 200;
+/** The events of a name and of a tag say something about the session. They are no work in it. */
+const ABOUT = JSON.stringify([NAME_TOOL, "session_tag"]);
 
 async function ingest(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const events = body.events as IngestEvent[] | undefined;
@@ -881,14 +885,17 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until");
 	const limit = clampLimit(url.searchParams.get("limit"), 20, 100), offset = Number(param("offset") ?? 0);
 	if (!Number.isSafeInteger(offset) || offset < 0) throw new BadRequest("offset must be a whole number, 0 or more");
+	const tag = param("tag")?.replace(/^#/, "").toLowerCase() ?? null;
 	const ended = param("unfinished") ?? "false";
 	if (ended !== "true" && ended !== "false") throw new BadRequest("unfinished must be true or false");
 	const unfinished = ended === "true";
 	const query = param("query"), words = JSON.stringify((query ?? "").toLowerCase().split(/\s+/).filter(Boolean));
 	const rows = await sql`SELECT session_id, project, machine, account, client, first_ts, last_ts, events,
-			left(coalesce(title, first_prompt), 240) AS first_prompt, left(last_reply, 400) AS last_reply
+			left(coalesce(title, first_prompt), 240) AS first_prompt, left(last_reply, 400) AS last_reply,
+			(SELECT coalesce(json_agg(text ORDER BY text), '[]') FROM xm.events e WHERE e.session_id = s.session_id AND e.tool = 'session_tag') AS tags
 		FROM xm.sessions s
 		WHERE first_prompt IS NOT NULL
+		  AND (${tag}::text IS NULL OR EXISTS (SELECT 1 FROM xm.events e WHERE e.session_id = s.session_id AND e.tool = 'session_tag' AND e.text = ${tag}))
 		  AND (${project}::text IS NULL OR project = ${project})
 		  AND (${machine}::text IS NULL OR machine = ${machine})
 		  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
@@ -896,10 +903,10 @@ async function sessions(sql: Db, url: URL): Promise<Response> {
 		  AND (${until}::timestamptz IS NULL OR first_ts < ${until}::timestamptz)
 		  AND (${query}::text IS NULL OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${words}::text::jsonb) AS w(word) WHERE strpos(lower(concat_ws(' ', title, first_prompt)), word) = 0))
 		  AND (NOT ${unfinished}::boolean OR (client IS DISTINCT FROM 'note' AND last_ts < now() - ${QUIET}::interval
-		    AND (SELECT e.kind FROM xm.events e WHERE e.session_id = s.session_id AND NOT (e.tool IS NOT DISTINCT FROM ${NAME_TOOL} AND starts_with(e.uuid, 'title:'))
+		    AND (SELECT e.kind FROM xm.events e WHERE e.session_id = s.session_id AND NOT (coalesce(e.tool, '') IN (SELECT jsonb_array_elements_text(${ABOUT}::text::jsonb)) AND (starts_with(e.uuid, 'title:') OR starts_with(e.uuid, 'tag:')))
 		      ORDER BY e.ts DESC, length(e.uuid) DESC, e.uuid DESC LIMIT 1) <> 'reply'))
 		ORDER BY last_ts DESC, session_id LIMIT ${limit + 1} OFFSET ${offset}`;
-	return json(200, { ...(query === null ? {} : { query }), ...(unfinished ? { unfinished } : {}), sessions: rows.slice(0, limit), next_offset: rows.length > limit ? offset + limit : null });
+	return json(200, { ...(query === null ? {} : { query }), ...(unfinished ? { unfinished } : {}), ...(tag === null ? {} : { tag }), sessions: rows.slice(0, limit), next_offset: rows.length > limit ? offset + limit : null });
 }
 
 /** A time zone by its name. Only names: Postgres and JavaScript read the sign of an offset such as +08 in opposite ways. */
@@ -964,7 +971,7 @@ async function hours(sql: Db, url: URL): Promise<Response> {
 	const zone = timeZone(param("timezone")) ?? "UTC";
 	const rows = await sql`WITH e AS MATERIALIZED (SELECT session_id, project, kind, ts, (ts AT TIME ZONE ${zone})::date AS day FROM xm.events
 			WHERE ts >= ${since}::timestamptz AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
-			  AND client IS DISTINCT FROM 'note' AND tool IS DISTINCT FROM ${NAME_TOOL}
+			  AND client IS DISTINCT FROM 'note' AND coalesce(tool, '') NOT IN (SELECT jsonb_array_elements_text(${ABOUT}::text::jsonb))
 			  AND (${project}::text IS NULL OR project = ${project}) AND (${machine}::text IS NULL OR machine = ${machine})
 			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))),
 		gaps AS (SELECT *, ts - lag(ts) OVER (PARTITION BY project ORDER BY ts) AS own, ts - lag(ts) OVER (ORDER BY ts) AS any_project FROM e)
@@ -1231,6 +1238,46 @@ async function nameSession(sql: Db, body: Record<string, unknown>): Promise<Resp
 	});
 }
 
+const TAG = /^[\p{L}\p{N}][\p{L}\p{N}\p{M}._/-]{0,49}$/u, MAX_TAGS = 20;
+
+function tagsOf(value: unknown, name: string): string[] {
+	if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TAGS || !value.every((v) => typeof v === "string")) throw new BadRequest(`${name} must be a list of 1 to ${MAX_TAGS} tags`);
+	return [...new Set(value.map((given: string) => {
+		const tag = given.normalize("NFC").replace(/^#/, "").toLowerCase();
+		if (!TAG.test(tag) || redact(tag) !== tag) throw new BadRequest("a tag is one word of at most 50 letters, digits, - _ . or /");
+		return tag;
+	}))];
+}
+
+/** Gives a session tags or takes some off. `remove: true` takes off every one. */
+async function tagSession(sql: Db, body: Record<string, unknown>): Promise<Response> {
+	const given = optional(body.id, "id");
+	if (given === null || (body.add === undefined) === (body.remove === undefined)) throw new BadRequest("id, and add or remove, are required");
+	const add = body.add === undefined ? [] : tagsOf(body.add, "add"), all = body.remove === true, remove = body.remove === undefined || all ? [] : tagsOf(body.remove, "remove");
+	return sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
+		const found = await findSession(tx, given);
+		if (!found) return json(404, { error: "session not found" });
+		const id: string = found.session_id, rows = add.map((text) => ({ text, uuid: `tag:${createHash("sha256").update(`${id}\n${text}`).digest("hex")}` }));
+		const added = await tx`INSERT INTO xm.events (uuid, session_id, ts, kind, tool, text, project, cwd, machine, account, client)
+			SELECT r.uuid, session_id, first_ts, 'tool', 'session_tag', r.text, project, cwd, machine, account, client
+			FROM jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) AS r(uuid text, text text), xm.sessions WHERE session_id = ${id}
+			ON CONFLICT (uuid) DO NOTHING RETURNING 1`;
+		const gone = all || remove.length > 0 ? await tx`DELETE FROM xm.events WHERE session_id = ${id} AND tool = 'session_tag'
+			AND (${all}::boolean OR text IN (SELECT jsonb_array_elements_text(${JSON.stringify(remove)}::text::jsonb))) RETURNING 1` : [];
+		await tx`UPDATE xm.sessions SET events = events + ${added.length - gone.length}::int WHERE session_id = ${id}`;
+		const tags = await tx`SELECT text FROM xm.events WHERE session_id = ${id} AND tool = 'session_tag' ORDER BY text`;
+		return json(200, { session_id: id, project: found.project, tags: tags.map((t: { text: string }) => t.text) });
+	});
+}
+
+/** Every tag, the most used first. */
+async function tags(sql: Db, url: URL): Promise<Response> {
+	const project = await projectParam(sql, optional(url.searchParams.get("project"), "project"), optional(url.searchParams.get("cwd"), "cwd"));
+	return json(200, { project, tags: await sql`SELECT e.text AS tag, count(*)::int AS sessions, max(s.last_ts) AS last_ts FROM xm.events e JOIN xm.sessions s USING (session_id)
+		WHERE e.tool = 'session_tag' AND (${project}::text IS NULL OR s.project = ${project}) GROUP BY 1 ORDER BY 2 DESC, 1` });
+}
+
 const MAX_NOTE = 20_000;
 
 /** Puts another text in a note. The old text is gone. */
@@ -1351,6 +1398,8 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/session" && request.method === "DELETE") return deleteSession(sql, url);
 	if (pathname === "/x/redact" && request.method === "POST") return redactStored(sql, await objectBody(request));
 	if (pathname === "/x/session/name" && request.method === "POST") return nameSession(sql, await objectBody(request));
+	if (pathname === "/x/session/tag" && request.method === "POST") return tagSession(sql, await objectBody(request));
+	if (pathname === "/x/tags" && request.method === "GET") return tags(sql, url);
 	if (pathname === "/x/note" && request.method === "POST") return editNote(sql, await objectBody(request));
 	if (pathname === "/x/session/move" && request.method === "POST") return moveSession(sql, await objectBody(request));
 	if (pathname === "/x/sessions" && request.method === "GET") return sessions(sql, url);

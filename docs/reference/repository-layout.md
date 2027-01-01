@@ -39,6 +39,7 @@
 | `cli/waiting.ts` | Finds sessions that are not stored yet, for `doctor` |
 | `cli/recall.ts` | What a prompt brings up, and the switch for it |
 | `cli/start.ts` | Shows what a new session gets, and sets how much |
+| `cli/tag.ts` | Tags of sessions |
 | `cli/browse.ts` | The memory as pages for a browser on this machine |
 | `cli/folder.ts` | Every session as a Markdown file in a folder |
 | `cli/page.ts` | A session as a web page |

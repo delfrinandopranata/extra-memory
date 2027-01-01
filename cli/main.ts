@@ -20,6 +20,7 @@ import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
 import { start } from "./start";
+import { tag, tags } from "./tag";
 import { webPage } from "./page";
 import { name } from "./name";
 import { exportMarkdown } from "./folder";
@@ -71,6 +72,7 @@ const OPTIONS = {
 	diff: { type: "boolean" },
 	csv: { type: "boolean" },
 	raw: { type: "boolean" },
+	tag: { type: "string" },
 	language: { type: "string" },
 	markdown: { type: "boolean" },
 	html: { type: "boolean" },
@@ -274,16 +276,16 @@ export const COMMANDS: Record<string, Command> = {
 		summary: "List past sessions, newest first, by words or time",
 		usage: "sessions [words]",
 		examples: ["sessions payment retries", "sessions --unfinished", "sessions --since yesterday --until today", "sessions --project '*' --since 2026-12-01 --until 2026-12-08"],
-		flags: { project: `${PROJECT_HELP}; '*' lists every project`, unfinished: "Only sessions that stopped before the AI gave its last reply", ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, tag: "Only sessions with this tag", unfinished: "Only sessions that stopped before the AI gave its last reply", ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
 		args: [0, Infinity],
 		async run(config, args, values) {
 			const words = args.join(" ").trim() || undefined;
-			const query = queryOf({ query: words, unfinished: values.unfinished ? "true" : undefined, ...projectFilter(values), machine: values.machine, client: values.client, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
-			const data = await api<{ query?: string; unfinished?: boolean; sessions: Session[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
-			// An older memory passes over the words (before 2.86.0) and --unfinished (before 2.92.0), and lists every session.
-			if ((words !== undefined && data.query === undefined) || (values.unfinished && !data.unfinished)) throw new OldMemoryError();
+			const query = queryOf({ query: words, tag: values.tag, unfinished: values.unfinished ? "true" : undefined, ...projectFilter(values), machine: values.machine, client: values.client, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
+			const data = await api<{ query?: string; unfinished?: boolean; tag?: string; sessions: (Session & { tags?: string[] })[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
+			// An older memory passes over the words (before 2.86.0), --unfinished (before 2.92.0) and --tag (before 2.102.0), and lists every session.
+			if ((words !== undefined && data.query === undefined) || (values.unfinished && !data.unfinished) || (values.tag?.trim() && !data.tag)) throw new OldMemoryError();
 			return { data, text: data.sessions.length === 0 ? "No sessions match."
-				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}`).join("\n") };
+				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}${s.tags?.length ? `\n  tags ${s.tags.map((t) => `#${t}`).join(" ")}` : ""}`).join("\n") };
 		},
 	},
 	file: {
@@ -445,6 +447,21 @@ export const COMMANDS: Record<string, Command> = {
 		flags: { remove: "Take the name off" },
 		args: [1, Infinity],
 		run: (config, [id, ...words], values) => name(config, id, words, values.remove === true),
+	},
+	tag: {
+		summary: "Give a session tags, to find related work again, or list the tags",
+		usage: "tag [<id> <tags...>]",
+		examples: ["tag", "tag 0b9c2f6e release billing", "tag 0b9c2f6e billing --remove", "sessions --tag release --project '*'"],
+		flags: { project: "Without an id: only tags of this project (default: every project)", remove: "Take these tags off, or all of them" },
+		args: [0, Infinity],
+		run(config, [id, ...words], values) {
+			if (id === undefined) {
+				if (values.remove) throw new UsageError("say of which session: tag <id> --remove");
+				return tags(config, values.project === "*" ? undefined : values.project);
+			}
+			if (values.project !== undefined) throw new UsageError("give a session id or --project, not both");
+			return tag(config, id, words, values.remove === true);
+		},
 	},
 	move: {
 		summary: "Put a session in another project",
