@@ -106,10 +106,20 @@ ran, in the folder where it began. `extra-memory resume <id>` does so for one se
 It opens sessions of the tools that [`session`](#session) names a command for, and skips others. A session of another machine is
 not opened: the answer gives the command to run there. It needs a terminal, except with `--dry-run`.
 
+`extra-memory resume --in codex` goes on in another AI tool. That tool starts with a prompt that holds the first prompt of the
+session, its last prompts and its last reply, and says how to read the rest. It tells you where the work stands, and waits. This
+works for a session of any tool and any machine. The tool starts in the folder of the session, or in the current folder when the
+session ran on another machine. Your AI provider then gets these texts, as with any prompt.
+
+`--in` takes the [name](supported-tools.md) of Claude Code, CodeBuddy Code, Codex CLI, Copilot CLI, Factory droid, Gemini CLI,
+goose, Grok Build, Kilo Code, Mistral Vibe, Oh My Pi, Open Interpreter, opencode, OpenHands CLI, Pi or Qwen Code. The other tools
+cannot be started with a prompt.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Without an id: another project, or every project with `'*'` |
 | `--client <name>` | Without an id: only this AI tool, by its [name](supported-tools.md) |
+| `--in <name>` | Go on in this AI tool instead of its own |
 | `--dry-run` | Print the command, and start nothing |
 
 ## sessions

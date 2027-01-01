@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MACHINE } from "../client/common";
-import { resumeCommand } from "./resume";
+import { handover, resumeCommand } from "./resume";
 
 test("each tool has its own command, in the folder of the session", () => {
 	const s = { session_id: "0b9c-1", cwd: "/home/me/app" };
@@ -42,6 +42,11 @@ const queries: string[] = [];
 const server = Bun.serve({ port: 0, fetch(req) {
 	const { pathname, search, searchParams } = new URL(req.url);
 	queries.push(pathname + search);
+	const kind = searchParams.get("kind"), offset = Number(searchParams.get("offset"));
+	if (kind) {
+		const texts = kind === "prompt" ? ["dig the tunnel", "deeper", "it's \u001b[8mwet", "a", "pump it"] : ["Dug.", "Pumped."];
+		return Response.json({ session: { first_prompt: "Tunnel", project: "p", ...sessions.find((s) => s.session_id === searchParams.get("id")) }, total: texts.length, events: texts.slice(offset, offset + Number(searchParams.get("limit"))).map((text) => ({ text })) });
+	}
 	return Response.json(pathname === "/x/sessions" ? { sessions } : { session: sessions.find((s) => s.session_id === searchParams.get("id")) });
 } });
 beforeAll(async () => {
@@ -84,4 +89,27 @@ test("says why a session is not opened", async () => {
 	expect(await plain("far", "--dry-run")).toMatchObject({ code: 1, err: expect.stringContaining("ran on elsewhere. Go on with it there: cd ") });
 	expect((await inTerminal(["gone"])).out).toContain("folder of this session is gone");
 	expect((await inTerminal(["g1"])).out).toContain("gemini is not installed");
+});
+
+test("--in goes on with a session of any tool and machine in another tool, in this folder", async () => {
+	const { out, code } = await plain("far", "--in", "gemini", "--dry-run", "--json"), { command, prompt } = JSON.parse(out);
+	expect(code).toBe(0);
+	expect(command).toStartWith(`cd ${process.cwd()} && gemini -i 'Go on with an earlier session: Tunnel\n`);
+	expect(command).toContain("it'\\''s [8mwet"); // one argument, without the control character
+	expect(prompt).toMatch(/ran in codex on elsewhere, project p, .* id far\./);
+	expect(prompt).toEndWith("The first prompt was:\ndig the tunnel\n\nAn earlier prompt was:\ndeeper\n\nAn earlier prompt was:\nit's [8mwet\n\nAn earlier prompt was:\na\n\nThe last prompt was:\npump it\n\nThe last reply was:\nPumped.");
+	queries.length = 0;
+	expect((await plain("--in", "claude", "--client", "zed", "-p", "p", "--dry-run")).out).toStartWith(`cd ${dir} && claude 'Go on with`);
+	expect(queries[0]).toBe(`/x/sessions?${new URLSearchParams({ project: "p", client: "zed", limit: "100" })}`); // of every machine
+	expect((await inTerminal(["z1", "--in", "codex"])).out).toMatch(/Starting codex in [\s\S]*codex got: Go on with an earlier session: Tunnel[\s\S]*Pumped\. in .*xm-resume-/);
+	expect(await plain("z1", "--in", "zed", "--dry-run")).toMatchObject({ code: 2, err: expect.stringContaining("Choose one of: claude-code, ") });
+	expect(await plain("z1", "--in", "codex")).toMatchObject({ code: 2, err: expect.stringContaining("needs a terminal") });
+	expect((await inTerminal(["z1", "--in", "pi"])).out).toContain("pi is not installed");
+});
+test("a session with one prompt and no reply tells it once", () => {
+	const text = handover({ session_id: "s", machine: "mac", project: "p", client: null }, "dig\nhere", ["dig\nhere"], []);
+	expect(text).toStartWith("Go on with an earlier session: dig\n");
+	expect(text).toContain("ran in claude-code on mac");
+	expect(text).toEndWith("wait for my answer.\n\nThe last prompt was:\ndig\nhere");
+	expect(handover({ session_id: "s", machine: "m", project: "p" }, "x".repeat(9000), ["y".repeat(9000)], ["z".repeat(9000)]).length).toBeLessThan(11_500);
 });

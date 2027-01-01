@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.91.0
+
+### Added
+
+- [`extra-memory resume --in codex`](docs/reference/cli.md#resume) goes on with a session in another AI tool, also when it ran on
+  another machine. The tool gets the last prompts and the last reply, and can read the rest. 16 tools can be started this way.
+
 ## 2.90.0
 
 ### Added
