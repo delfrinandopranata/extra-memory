@@ -17,6 +17,7 @@ import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { hours } from "./hours";
+import { sessionScript } from "./script";
 import { standup } from "./standup";
 import { when } from "./when";
 import { keep } from "./keep";
@@ -74,6 +75,7 @@ const OPTIONS = {
 	relevance: { type: "boolean" },
 	oldest: { type: "boolean" },
 	often: { type: "boolean" },
+	script: { type: "boolean" },
 	exact: { type: "boolean" },
 	tool: { type: "string" },
 	changed: { type: "boolean" },
@@ -357,11 +359,16 @@ export const COMMANDS: Record<string, Command> = {
 	commands: {
 		summary: "List the shell commands that were run, latest first",
 		usage: "commands [words]",
-		examples: ["commands", "commands docker build", "commands --often", "commands --session 0b9c2f6e", "commands ssh --project '*' --since 30d"],
-		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", ...RANGE_FLAGS, often: "Most run first, not latest first", limit: "How many commands, 1 to 100 (default 20)" },
+		examples: ["commands", "commands docker build", "commands --often", "commands --session 0b9c2f6e", "commands --script > setup.sh   (the newest session of the project)", "commands ssh --project '*' --since 30d"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, session: "Only this session, in any project. The start of its id is enough", ...RANGE_FLAGS, often: "Most run first, not latest first", script: "Print all commands of a session from first to last, as a shell script. Without --session: the newest of the project", limit: "How many commands, 1 to 100 (default 20)" },
 		args: [0, Infinity],
 		async run(config, words, values) {
 			if (values.session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
+			if (values.script) {
+				const other = (["machine", "client", "since", "until", "often", "limit"] as const).find((flag) => values[flag] !== undefined);
+				if (other) throw new UsageError(`--script prints one whole session, so it takes no --${other}`);
+				return sessionScript(config, values.session ?? await newestSession(config, values), words);
+			}
 			const found = await ranCommands(config, words, { ...(values.session === undefined ? projectFilter(values) : { session: values.session }), machine: values.machine, client: values.client,
 				since: values.since, until: values.until, sort: values.often ? "often" : undefined, limit: String(limitOf(values, 20, 100)) });
 			// A memory from before 2.85.0 lists the latest first.
