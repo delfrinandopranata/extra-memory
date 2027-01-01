@@ -89,7 +89,7 @@ describe.each(url ? ["built-in database", "Postgres"] : ["built-in database"])("
 		].join("\n"));
 		const [init, list, search] = out.trim().split("\n").map((line) => JSON.parse(line).result);
 		expect(init.serverInfo.version).toBe(version);
-		expect(list.tools).toHaveLength(12);
+		expect(list.tools).toHaveLength(13);
 		expect(JSON.parse(search.content[0].text).results[0].session_id).toBe(`s-${word}`);
 
 		expect((await run(["cli/main.ts", "search", word, "--project", "*"])).out).toContain(`session s-${word}`);

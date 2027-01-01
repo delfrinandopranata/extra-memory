@@ -8,6 +8,7 @@ let api: ReturnType<typeof Bun.serve>;
 beforeAll(() => {
 	api = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
 		const url = new URL(request.url);
+		if (url.pathname === "/x/hours") return Response.json({ tag: url.searchParams.get("tag") ?? undefined, pause_minutes: 15, seconds: 5400, days: [{ day: "2026-12-07", seconds: 5400 }], projects: [{ project: url.searchParams.get("project") ?? "all", seconds: 5400 }], entries: [{ day: "2026-12-07", project: "shop", seconds: 5400, sessions: 1, prompts: 2 }] });
 		return Response.json({ path: url.pathname, query: Object.fromEntries(url.searchParams), body: request.method === "POST" ? await request.json() : null, ...(url.searchParams.get("machine") === "older" ? {} : { sort: "recent", unfinished: true, tag: "release" }) });
 	} });
 });
@@ -20,7 +21,7 @@ const callTool = async (name: string, args: object = {}) => JSON.parse((await rp
 test("reports the package version and every tool", async () => {
 	expect((await rpc("initialize")).serverInfo).toEqual({ name: "extra-memory", version });
 	expect((await rpc("tools/list")).tools.map((t: { name: string }) => t.name)).toEqual(
-		["search", "session", "sessions", "file", "files", "commands", "stats", "recap", "context", "remember", "work_state_read", "work_state_write"]);
+		["search", "session", "sessions", "file", "files", "commands", "stats", "recap", "hours", "context", "remember", "work_state_read", "work_state_write"]);
 });
 test("the tools that only read say so", async () => {
 	const { tools } = await rpc("tools/list");
@@ -64,9 +65,15 @@ test("files looks in the current project, in every one, or in one session", asyn
 	for (const args of [{ sort: "often" }, { query: "test" }]) expect((await rpc("tools/call", { name: "files", arguments: { ...args, machine: "older" } })).content[0].text).toContain("too old");
 	expect((await callTool("files", { session: "abcd" })).query).toEqual({ session: "abcd" });
 });
+test("hours gives the time as text, also per week and with what it costs", async () => {
+	expect((await callTool("hours", { project: "*", tag: "acme" })).hours).toContain("Mon 2026-12-07  1h 30m\n  1h 30m  shop  1 session, 2 prompts");
+	expect((await callTool("hours", { per: "week", rate: 90 })).hours).toStartWith("1h 30m on 1 day, 135.00 at 90 an hour.");
+	for (const [args, message] of [[{ per: "year" }, "week or month"], [{ rate: -1 }, "rate must be"]] as const) expect((await rpc("tools/call", { name: "hours", arguments: args })).content[0].text).toContain(message);
+});
 test("recap covers every project, with the days of this machine", async () => {
 	expect((await callTool("recap", { project: "*", since: "1d" })).query).toEqual({ since: "1d", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 	expect((await callTool("recap", { project: "p", timezone: "Asia/Jakarta" })).query).toEqual({ project: "p", timezone: "Asia/Jakarta" });
+	expect((await callTool("recap", { tag: "release", timezone: "UTC" })).query).toEqual({ tag: "release", timezone: "UTC" });
 });
 test("yesterday is a day of this machine", async () => {
 	const midnight = new Date();
