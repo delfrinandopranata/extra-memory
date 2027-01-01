@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
+import { startBrowse } from "./browse";
 import { exportProject, exportTo, importFrom } from "./files";
 import { hours } from "./hours";
 import { recap } from "./recap";
@@ -37,6 +38,17 @@ test("tags group sessions of every project, each tag once", async () => {
 test("a tag is no work in the session", async () => {
 	expect((await get("/x/sessions?unfinished=true")).sessions.map((s: any) => s.session_id)).toEqual(["bbbb-1"]);
 	expect((await get("/x/hours?since=2026-01-01")).seconds).toBe(120);
+});
+test("the page of a session links its tags, and lists them as no work", async () => {
+	expect((await get("/x/session?id=aaaa-1&kind=prompt")).session.tags).toEqual(["billing", "release"]);
+	const app = startBrowse(config);
+	try {
+		const first = await fetch(app.url, { redirect: "manual" }), cookie = first.headers.get("set-cookie")!.split(";")[0];
+		const text = await (await fetch(new URL("/session?id=aaaa-1", app.url), { headers: { cookie } })).text();
+		expect(text).toContain('Tags: <a href="/?tag=billing">#billing</a>, <a href="/?tag=release">#release</a></p>');
+		expect(text).not.toContain("session_tag");
+		expect(text.match(/<section/g)).toHaveLength(2);
+	} finally { await app.stop(); }
 });
 test("search, recap and hours count only the sessions with a tag", async () => {
 	const found = async (more: object) => (await (await fetch(`${config.url}/x/search`, { method: "POST", body: JSON.stringify({ query: "prompt", kind: "prompt", ...more }) })).json() as any);

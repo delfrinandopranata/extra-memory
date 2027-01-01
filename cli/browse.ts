@@ -16,7 +16,7 @@ import { plain, warn } from "./print";
 import type { Entry } from "./recap";
 import { recover } from "./recover";
 import { resumeCommand } from "./resume";
-import { transcript } from "./transcript";
+import { transcript, withoutTags } from "./transcript";
 import { size, type Space } from "./space";
 import { short as rounded, tokenLine, type Sum, type Tokens } from "./tokens";
 import { InputError } from "./usage";
@@ -378,9 +378,10 @@ async function session(get: Get, q: URLSearchParams): Promise<Response> {
 		link("/x/session", { id: around ? undefined : id, around, kind: around ? undefined : kind, full: "true", limit: around ? 21 : PAGE, offset: around ? undefined : q.get("offset") || undefined }));
 	const s = data.session, go = resumeCommand(s), at = (offset: number) => link("/session", { id: s.session_id, kind, offset: offset || undefined });
 	const pages = html`<nav aria-label="Parts of this session"><p>${data.events.length > 0 && `${data.offset + 1} to ${data.offset + data.events.length} of ${data.total}. `}${data.offset > 0 && html`<a href="${at(Math.max(0, data.offset - PAGE))}">Earlier</a>`}${data.next_offset !== null && html`<a href="${at(data.next_offset)}">Later</a>`}</p></nav>`;
-	return page(label(s.first_prompt, s.session_id), [html`<p class="soft">${place(s)}, ${when(s.first_ts)} to ${when(s.last_ts)}</p><p class="soft">Session ${s.session_id}</p>${s.tokens && html`<p class="soft">Tokens: ${tokenLine(s.tokens)}</p>`}
+	const { work, tags: here } = withoutTags(data.events), tags = s.tags ?? here.map((t) => t.slice(1));
+	return page(label(s.first_prompt, s.session_id), [html`<p class="soft">${place(s)}, ${when(s.first_ts)} to ${when(s.last_ts)}</p>${tags.length > 0 && html`<p class="soft">Tags: ${tags.map((t, i) => html`${i > 0 && ", "}<a href="${link("/", { tag: t })}">#${t}</a>`)}</p>`}<p class="soft">Session ${s.session_id}</p>${s.tokens && html`<p class="soft">Tokens: ${tokenLine(s.tokens)}</p>`}
 <nav aria-label="What to show"><p>${[["", "Everything"], ["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([k, t]) => html`<a href="${link("/session", { id: s.session_id, kind: k })}"${new Safe(!around && (kind ?? "") === k ? ' aria-current="page"' : "")}>${t}</a>`)}</p></nav><p><a href="${link("/files", { session: s.session_id })}">Files changed in this session</a>, <a href="${link("/changes", { id: s.session_id })}">what changed in them</a>, <a href="${link("/commands", { session: s.session_id })}">commands run in it</a>, <a href="${link("/code", { session: s.session_id })}">code given in it</a>, <a href="${link("/links", { session: s.session_id })}">web addresses in it</a>, <a href="${link("/related", { id: s.session_id })}">related sessions</a></p><p>Save the whole session as <a href="${link("/save", { id: s.session_id, as: "html" })}">a web page</a> or <a href="${link("/save", { id: s.session_id, as: "md" })}">Markdown</a></p>${go && html`<p class="soft">Go on with it in a terminal on ${s.machine}:</p><pre>\n${go}</pre>`}`, pages,
-	data.events.map((e) => html`<section${new Safe(e.uuid === around ? ' id="hit" class="hit"' : "")}><h2>${title(e)}</h2><p class="soft">${when(e.ts)}</p><pre dir="auto"${new Safe(e.kind === "tool" ? "" : ' class="said"')}>${e.text}</pre></section>`), pages]);
+	work.map((e) => html`<section${new Safe(e.uuid === around ? ' id="hit" class="hit"' : "")}><h2>${title(e)}</h2><p class="soft">${when(e.ts)}</p><pre dir="auto"${new Safe(e.kind === "tool" ? "" : ' class="said"')}>${e.text}</pre></section>`), pages]);
 }
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));

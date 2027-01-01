@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.183.0
+
+### Added
+
+- The page of a session in `extra-memory browse` shows its [tags](docs/reference/cli.md#tag), with links to the other sessions that have them, and no longer lists them as tool calls.
+- `GET /x/session` gives the `tags` of the session, so `extra-memory session --offset` shows them too.
+
 ## 2.182.0
 
 ### Added

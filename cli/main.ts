@@ -135,7 +135,7 @@ interface Command {
 
 interface Event { /** Missing in `session` of an API before 2.20.0. */ uuid?: string; ts: string; kind: string; tool: string | null; text: string }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
-interface Session { tokens?: Parameters<typeof tokenLine>[0] | null; session_id: string; project: string; machine: string; client?: string | null; cwd?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
+interface Session { tokens?: Parameters<typeof tokenLine>[0] | null; tags?: string[]; session_id: string; project: string; machine: string; client?: string | null; cwd?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
 interface Stats {
 	since: string; tag?: string; totals: { events: number; sessions: number; prompts: number };
 	projects: { project: string; sessions: number; events: number }[];
@@ -260,7 +260,7 @@ export const COMMANDS: Record<string, Command> = {
 			if (!Number.isInteger(offset) || offset < 0) throw new UsageError(`--offset must be a whole number, 0 or more, not "${values.offset}"`);
 			const data = await api<{ session: Session; total: number; next_offset: number | null; events: Event[] }>(config, `/x/session?${queryOf({ id, limit, offset, kind })}`, { timeoutMs: TIMEOUT_MS });
 			const s = data.session;
-			const { work, tags } = withoutTags(data.events);
+			const { work, tags: here } = withoutTags(data.events), tags = s.tags?.map((t) => `#${t}`) ?? here; // before 2.183.0 the memory gave tags only as events
 			const lines = [`Session ${s.session_id}, project ${s.project}, on ${where(s)}, ${time(s.first_ts)} to ${time(s.last_ts)} UTC${tags.length > 0 ? `, ${tags.join(" ")}` : ""}`,
 				...work.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
 			if (data.next_offset != null) lines.push(`Events ${offset + 1} to ${data.next_offset} of ${data.total}. Read on with --offset ${data.next_offset}`);
