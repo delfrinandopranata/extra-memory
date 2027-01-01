@@ -46,7 +46,8 @@ The memory knows when you worked with an AI tool, on which project and on what. 
    extra-memory report --tag acme --during 2026-12 --html > december.html
    ```
 
-   Add `--rate 90` to have the costs in it.
+   Add `--rate 90` to have the costs in it, and `--prices prices.json` to have those of the AI models. [`tokens`](../reference/cli.md#tokens) shows
+   what that file looks like.
 
 5. Read it before you send it. The first prompts of your sessions are in it, in your own words. Give a session a better title with
    `extra-memory name <id> <words>`, and write the report again.

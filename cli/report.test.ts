@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { report } from "./report";
 
 test("sums the work of a time up per project, the longest first", async () => {
@@ -68,4 +71,31 @@ test("the longest pause that counts goes to the hours, and an older memory says 
 		known = false;
 		await expect(run()).rejects.toThrow();
 	} finally { server.stop(true); }
+});
+test("what the AI models read and wrote, and what that costs", async () => {
+	const sum = (input: number, output: number, cache_read = 0) => ({ sessions: 1, input, output, cache_read, cache_write: 0 });
+	let old = false, asked = 0;
+	const server = Bun.serve({ port: 0, fetch(req) {
+		const { pathname, searchParams } = new URL(req.url), since = searchParams.get("since");
+		if (pathname === "/x/tokens") {
+			asked++;
+			return old ? Response.json({ error: "not found" }, { status: 404 }) : Response.json({ since, totals: sum(1_000_000, 20_000, 500_000), models: [{ model: "big-1", ...sum(1_000_000, 10_000) }, { model: "<new>", ...sum(0, 10_000, 500_000) }], projects: [{ project: "shop", ...sum(1_000_000, 20_000, 500_000) }] });
+		}
+		return Response.json({ since, until: null, truncated: false, entries: [], lists: [], seconds: 5400, days: [{ day: "a" }], projects: [{ project: "shop", seconds: 3600 }, { project: "blog", seconds: 1800 }] });
+	} });
+	const config = { url: `http://127.0.0.1:${server.port}`, token: "x" }, prices = join(tmpdir(), `xm-prices-${process.pid}.json`);
+	try {
+		expect((await report(config, {})).text).not.toContain("tokens");
+		expect(asked).toBe(0);
+		const { text, data } = await report(config, { tokens: true });
+		expect(text).toContain("0 sessions\n\nAI models read 1.5M tokens and wrote 20.0k.\n\n## shop, 1h 00m\n\nAI models read 1.5M tokens and wrote 20.0k.\n\n## blog, 0h 30m");
+		expect(data).toMatchObject({ tokens: { read: 1_500_000, written: 20_000 }, projects: [{ project: "shop", tokens: { written: 20_000 } }, { project: "blog" }] });
+		await Bun.write(prices, JSON.stringify({ big: { input: 5, output: 25 } }));
+		expect((await report(config, { prices })).text).toContain("wrote 20.0k, for 5.25 without <new>, as a price is missing.\n");
+		const html = (await report(config, { prices }, true)).text;
+		expect(html).toContain("for 5.25 without &#60;new&#62;, as a price is missing.</p>");
+		expect(html).toContain('<p class="soft">AI models read 1.5M tokens and wrote 20.0k</p>');
+		old = true;
+		await expect(report(config, { tokens: true })).rejects.toThrow();
+	} finally { server.stop(true); await rm(prices, { force: true }); }
 });
