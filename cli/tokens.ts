@@ -2,8 +2,8 @@
 import { api, type ClientConfig } from "../client/common";
 import { OldMemoryError } from "./usage";
 
-interface Sum { sessions: number; input: number; output: number; cache_read: number; cache_write: number }
-interface Tokens { since: string; totals: Sum; days: (Sum & { day: string })[]; day_count: number; models: (Sum & { model: string })[]; projects: (Sum & { project: string })[]; clients: (Sum & { client: string })[]; machines: (Sum & { machine: string })[] }
+export interface Sum { sessions: number; input: number; output: number; cache_read: number; cache_write: number }
+export interface Tokens { since: string; totals: Sum; days: (Sum & { day: string })[]; day_count: number; models: (Sum & { model: string })[]; projects: (Sum & { project: string })[]; clients: (Sum & { client: string })[]; machines: (Sum & { machine: string })[] }
 
 /** 1,234,567 as "1.2M": enough to compare, and short enough for a table. */
 export function short(n: number): string {

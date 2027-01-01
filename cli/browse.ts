@@ -18,6 +18,7 @@ import { recover } from "./recover";
 import { resumeCommand } from "./resume";
 import { transcript } from "./transcript";
 import { size, type Space } from "./space";
+import { short as rounded, type Sum, type Tokens } from "./tokens";
 import { InputError } from "./usage";
 import { periodsBetween, when as cameUp } from "./when";
 import { why } from "./why";
@@ -64,7 +65,7 @@ a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:
 form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}label{display:block}input,select,button,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .6rem;min-height:2.75rem;max-width:100%}
 input[type=checkbox]{min-height:0;width:1.25rem;height:1.25rem;vertical-align:middle}.words{flex:1 1 16rem}.words input,textarea{width:100%}ol,ul{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}li p{margin:.25rem 0}
 pre{background:var(--box);border:1px solid var(--line);border-radius:.4rem;padding:.75rem;white-space:pre-wrap;overflow-wrap:anywhere;font:.9rem/1.45 ui-monospace,monospace}pre.said{font:inherit}
-table{border-collapse:collapse;width:100%;margin:1.5rem 0 .5rem}caption{text-align:start;font-weight:700;font-size:1.15rem}th,td{border-bottom:1px solid var(--line);padding:.4rem .5rem .4rem 0;text-align:start;vertical-align:top;overflow-wrap:anywhere}thead th{color:var(--soft)}tbody th{font-weight:400}td{white-space:nowrap}meter{display:block;width:100%;min-width:4rem}
+table{border-collapse:collapse;width:100%;margin:1.5rem 0 .5rem}caption{text-align:start;font-weight:700;font-size:1.15rem}th,td{border-bottom:1px solid var(--line);padding:.4rem .5rem .4rem 0;text-align:start;vertical-align:top;overflow-wrap:anywhere}thead th{color:var(--soft);overflow-wrap:normal}tbody th{font-weight:400}td{white-space:nowrap}meter{display:block;width:100%;min-width:4rem}
 .add,.del{display:block}.add{background:var(--add)}.del{background:var(--del)}.hit pre{border:3px solid var(--link)}nav a{display:inline-block;margin-right:1rem}a[aria-current]{font-weight:700;text-decoration:none}`;
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
 	"Content-Security-Policy": `default-src 'none'; style-src 'sha256-${new Bun.CryptoHasher("sha256").update(STYLE).digest("base64")}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'` };
@@ -256,17 +257,24 @@ const table = (caption: string, head: string[], rows: Part[][], share?: number[]
 <tbody>${rows.map(([name, ...cells], i) => html`<tr><th scope="row">${name}${share && html`<meter max="${most}" value="${share[i]}" aria-hidden="true"></meter>`}</th>${cells.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table>`;
 };
 
+const tokenRows = <T extends Sum>(caption: string, name: string, list: T[], title: (x: T) => Part) =>
+	table(caption, [name, "New input", "Output", "From cache", "To cache"], list.map((x) => [title(x), rounded(x.input), rounded(x.output), rounded(x.cache_read), rounded(x.cache_write)]), list.map((x) => x.output));
+
 /** How much was done, and what takes the disk space. */
 async function numbers(get: Get, q: URLSearchParams): Promise<Response> {
 	if (!q.has("since")) q = new URLSearchParams([...q, ["since", "30d"]]);
 	const project = q.get("project") || undefined, since = dayStart(q.get("since") || "1970-01-01"), timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-	const [data, { project: projects, since: times }] = await Promise.all([get<Stats>(link("/x/stats", { project, since, timezone })), choices(get, q)]);
+	const [data, { project: projects, since: times }, used] = await Promise.all([get<Stats>(link("/x/stats", { project, since, timezone })), choices(get, q),
+		get<Tokens>(link("/x/tokens", { project, since, timezone })).catch((error) => { if (/ 404: /.test(String(error))) return null; throw error; })]); // null: a memory from before 2.165.0
 	const form = html`<form action="/stats">${projects}${times}<button type="submit">Show</button></form>`, n = (x: number) => x.toLocaleString("en"), some = (x: number, word: string) => `${n(x)} ${word}${x === 1 ? "" : "s"}`;
 	const rows = (caption: string, name: string, list: Counted[], title: (x: any) => Part) => table(caption, [name, "Sessions", "Events"], list.map((x) => [title(x), n(x.sessions), n(x.events)]), list.map((x) => x.sessions));
 	return page("Numbers", [form, html`<p>${some(data.totals.sessions, "session")}, ${some(data.totals.prompts, "prompt")} and ${some(data.totals.events, "event")}. <a href="/space">What takes the disk space</a></p>`,
 		table(data.day_count > data.days.length ? `The newest ${data.days.length} of ${data.day_count} days with work` : "Days with work", ["Day", "Sessions", "Prompts", "Events"], data.days.map((d) => [html`<a href="${link("/days", { project, to: d.day })}">${d.day}</a>`, n(d.sessions), n(d.prompts), n(d.events)]), data.days.map((d) => d.prompts)),
 		rows("Projects", "Project", data.projects, (p) => html`<a href="${link("/", { project: p.project })}">${label(p.project, "Unnamed project")}</a>`), rows("AI tools", "AI tool", data.clients, (c) => c.client), rows("Machines", "Machine", data.machines, (m) => m.machine),
-		table("Most used tool calls", ["Tool", "Calls"], data.tools.map((t) => [t.tool, n(t.calls)]), data.tools.map((t) => t.calls))]);
+		table("Most used tool calls", ["Tool", "Calls"], data.tools.map((t) => [t.tool, n(t.calls)]), data.tools.map((t) => t.calls)),
+		used !== null && used.totals.sessions > 0 && [html`<h2 id="tokens">Tokens</h2><p>${some(used.totals.sessions, "session")} of AI tools that say how many tokens they used: ${n(used.totals.input)} new input, ${n(used.totals.output)} output, ${n(used.totals.cache_read)} read from the cache and ${n(used.totals.cache_write)} written to it.</p>`,
+			tokenRows("Tokens per model", "Model", used.models, (m) => m.model), tokenRows(used.day_count > used.days.length ? `Tokens on the newest ${used.days.length} of ${used.day_count} days` : "Tokens per day", "Day", used.days, (d) => d.day),
+			project === undefined && tokenRows("Tokens per project", "Project", used.projects, (p) => label(p.project, "Unnamed project")), tokenRows("Tokens per AI tool", "AI tool", used.clients, (c) => c.client)]]);
 }
 
 async function disk(get: Get): Promise<Response> {

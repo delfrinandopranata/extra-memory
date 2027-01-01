@@ -25,7 +25,7 @@ const callTool = async (name: string, args: object = {}) => JSON.parse((await rp
 test("reports the package version and every tool", async () => {
 	expect((await rpc("initialize")).serverInfo).toEqual({ name: "extra-memory", version });
 	expect((await rpc("tools/list")).tools.map((t: { name: string }) => t.name)).toEqual(
-		["search", "session", "sessions", "file", "files", "commands", "stats", "recap", "hours", "context", "remember", "tag", "work_state_read", "work_state_write"]);
+		["search", "session", "sessions", "file", "files", "commands", "stats", "recap", "hours", "tokens", "context", "remember", "tag", "work_state_read", "work_state_write"]);
 });
 test("the tools that only read say so", async () => {
 	const { tools } = await rpc("tools/list");
@@ -68,6 +68,11 @@ test("files looks in the current project, in every one, or in one session", asyn
 	expect((await callTool("commands", { project: "*", sort: "often" })).query).toEqual({ sort: "often" });
 	for (const args of [{ sort: "often" }, { query: "test" }]) expect((await rpc("tools/call", { name: "files", arguments: { ...args, machine: "older" } })).content[0].text).toContain("too old");
 	expect((await callTool("files", { session: "abcd" })).query).toEqual({ session: "abcd" });
+});
+test("tokens asks for every project unless one is given, in the time zone of this machine", async () => {
+	const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	expect(await callTool("tokens", { project: "*", tag: "acme", since: "30d" })).toMatchObject({ path: "/x/tokens", query: { tag: "acme", since: "30d", timezone } });
+	expect((await callTool("tokens", { project: "shop", client: "codex" })).query).toEqual({ project: "shop", client: "codex", timezone });
 });
 test("hours gives the time as text, also per week and with what it costs", async () => {
 	expect((await callTool("hours", { project: "*", tag: "acme" })).hours).toContain("Mon 2026-12-07  1h 30m\n  1h 30m  shop  1 session, 2 prompts");

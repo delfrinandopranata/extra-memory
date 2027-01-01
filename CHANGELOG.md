@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.169.0
+
+### Added
+
+- "Numbers" in `extra-memory browse` shows the tokens that the AI tools used.
+- AI tools can look up how many tokens were used, with the new MCP tool [`tokens`](docs/reference/mcp-tools.md).
+
 ## 2.168.0
 
 ### Added
