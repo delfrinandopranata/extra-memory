@@ -2,7 +2,7 @@
 import { api, type ClientConfig } from "../client/common";
 import { OldMemoryError, UsageError } from "./usage";
 
-interface Hours { tag?: string; since: string; pause_minutes: number; seconds: number; days: { day: string; seconds: number }[]; projects: { project: string; seconds: number }[];
+interface Hours { tag?: string; since: string; until?: string | null; pause_minutes: number; seconds: number; days: { day: string; seconds: number }[]; projects: { project: string; seconds: number }[];
 	entries: { day: string; project: string; seconds: number; sessions: number; prompts: number }[] }
 
 /** Rounded to the minute, as 2h 05m. */
@@ -42,6 +42,26 @@ export const amount = (seconds: number, rate: number) => (Math.round(Math.round(
 export function rateOf(text: string): number {
 	if (!/^\d{1,9}(\.\d{1,2})?$/.test(text) || Number(text) === 0) throw new UsageError(`--rate must be an amount for an hour, such as 90 or 90.50, not "${text}"`);
 	return Number(text);
+}
+
+/** The time just before one, and as long. Before whole months of UTC come as many whole months, also when those have fewer days. */
+export function timeBefore(since: string, until: string | null, now = new Date()): { since: string; until: string } {
+	const from = new Date(since), to = until === null ? now : new Date(until), first = (d: Date) => d.toISOString().slice(8) === "01T00:00:00.000Z";
+	const months = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth();
+	const start = first(from) && first(to) && months > 0 ? Date.UTC(from.getUTCFullYear(), from.getUTCMonth() - months, 1) : from.getTime() - Math.max(0, to.getTime() - from.getTime());
+	return { since: new Date(start).toISOString(), until: from.toISOString() };
+}
+
+/** The same hours, and how they differ from those of the time before. */
+export async function comparedHours(config: ClientConfig, filter: Record<string, string | undefined>, per?: Per, rate?: number, now = new Date()) {
+	const { data, text } = await hours(config, filter, false, per, rate), before = timeBefore(data.since, data.until ?? null, now);
+	const { data: past } = await hours(config, { ...filter, ...before }, false), pastDays = "days" in past ? past.days.length : 0, was = new Map(past.projects.map((p) => [p.project, p.seconds])), is = new Map(data.projects.map((p) => [p.project, p.seconds]));
+	// From the minutes that are shown, so that the numbers add up.
+	const minutes = (seconds: number) => Math.round(seconds / 60), change = (a: number, b: number) => { const d = minutes(a) - minutes(b); return d === 0 ? "the same" : `${length(Math.abs(d) * 60)} ${d > 0 ? "more" : "less"}`; };
+	const projects = [...new Set([...is.keys(), ...was.keys()])].map((project) => ({ project, seconds: is.get(project) ?? 0, before: was.get(project) ?? 0 })).sort((a, b) => Math.abs(b.seconds - b.before) - Math.abs(a.seconds - a.before) || a.project.localeCompare(b.project));
+	const moment = (ts: string) => ts.slice(0, 16).replace("T", " ");
+	return { data: { ...data, compared: { ...before, seconds: past.seconds, days: pastDays, projects } }, text: [text, "", `Compared with ${moment(before.since)} to ${moment(before.until)} UTC: ${change(data.seconds, past.seconds)}, it was ${length(past.seconds)} on ${count(pastDays, "day")}`,
+		...(projects.length > 1 ? projects.map((p) => `  ${change(p.seconds, p.before)}  ${p.project}, it was ${length(p.before)}`) : [])].join("\n") };
 }
 
 export async function hours(config: ClientConfig, filter: Record<string, string | undefined>, csv: boolean, per?: Per, rate?: number) {

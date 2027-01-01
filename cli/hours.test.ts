@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { amount, hours, length, periodOf, rateOf } from "./hours";
+import { amount, comparedHours, hours, length, periodOf, rateOf, timeBefore } from "./hours";
 
 let dir: string, sql: Db;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
@@ -88,3 +88,18 @@ test("gives the same time as adding up every gap, whatever the events and the ti
 		expect(data.days.length).toBeGreaterThan(3);
 	}
 }, 30_000);
+
+test("the time before is as long, or as many whole months", () => {
+	expect(timeBefore("2026-01-08T10:00:00.000Z", "2026-01-10T10:00:00.000Z")).toEqual({ since: "2026-01-06T10:00:00.000Z", until: "2026-01-08T10:00:00.000Z" });
+	expect(timeBefore("2026-03-01T00:00:00.000Z", "2026-04-01T00:00:00.000Z").since).toBe("2026-02-01T00:00:00.000Z");
+	expect(timeBefore("2026-01-01T00:00:00.000Z", "2026-04-01T00:00:00.000Z").since).toBe("2025-10-01T00:00:00.000Z");
+	expect(timeBefore("2026-01-08T10:00:00.000Z", null, new Date("2026-01-09T10:00:00Z")).since).toBe("2026-01-07T10:00:00.000Z");
+});
+test("compares the hours with those of the time before", async () => {
+	const range = { since: "2026-01-06T12:00:00Z", until: "2026-01-08T00:00:00Z" };
+	const { data, text } = await comparedHours(config, range);
+	expect(text).toContain("\n\nCompared with 2026-01-05 00:00 to 2026-01-06 12:00 UTC: 0h 30m less, it was 0h 40m on 1 day\n  0h 20m less  blog, \"new\", it was 0h 20m\n  0h 20m less  shop, it was 0h 30m");
+	expect(data.compared).toMatchObject({ seconds: 2400, days: 1, projects: [{ seconds: 0, before: 1200 }, { seconds: 600, before: 1800 }] });
+	expect((await comparedHours(config, { since: "2026-01-05", until: "2026-01-06", project: "shop" })).text).toEndWith("Compared with 2026-01-04 00:00 to 2026-01-05 00:00 UTC: 0h 30m more, it was 0h 00m on 0 days");
+	expect((await comparedHours(config, { since: "2026-01-06T12:00:00Z", until: "2026-01-07T12:00:00Z", project: "none" })).text).toContain("the same, it was");
+});
