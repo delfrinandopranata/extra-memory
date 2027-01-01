@@ -15,7 +15,7 @@ lists the commands that have to do with it.
 | To | Commands |
 |---|---|
 | Find past work | [`search`](#search), [`show`](#show), [`session`](#session), [`sessions`](#sessions), [`related`](#related), [`brief`](#brief), [`browse`](#browse), [`follow`](#follow) |
-| See what was done | [`recap`](#recap), [`standup`](#standup), [`when`](#when), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`why`](#why), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
+| See what was done | [`recap`](#recap), [`standup`](#standup), [`when`](#when), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`why`](#why), [`recover`](#recover), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
 | Go on with work | [`resume`](#resume), [`context`](#context), [`start`](#start), [`recall`](#recall), [`lists`](#lists) |
 | Write down and put in order | [`note`](#note), [`notes`](#notes), [`pin`](#pin), [`name`](#name), [`tag`](#tag), [`move`](#move), [`projects`](#projects), [`machines`](#machines) |
 | Delete and protect | [`delete`](#delete), [`keep`](#keep), [`redact`](#redact), [`private`](#private), [`space`](#space), [`compact`](#compact) |
@@ -130,6 +130,29 @@ count.
 |---|---|
 | `--commit <commit>` | Show the sessions that made this commit, such as `HEAD`, a hash or a tag |
 | `-p`, `--project <name>` | Look in this project, or in every one with `'*'`. Default: the project of the current folder |
+
+## recover
+
+`extra-memory recover src/main.ts` prints the text of a file as the AI tools left it, also when the file is gone or was never committed.
+It takes the last time that an AI wrote the whole file, and makes the later changes in it. `--until yesterday` gives the text
+as it was before today or another time. The file here is not touched: `extra-memory recover src/main.ts > old.ts` writes the text into another one.
+
+Beside the text, on standard error, it says which copy of the file this is, how new it is, and what is missing:
+
+- Only what edit tools wrote is known, not what you typed yourself or what a shell command changed. A change that has no place in the
+  text is left out and counted.
+- A file that no AI wrote in full, in a stored session, cannot be put together.
+- Of each change the memory stores the first 20,000 characters, and before 2.119.0 the first 1,500. Of a longer file you get the first part.
+- Texts that were taken out of the memory, such as with [`redact`](#redact), are missing here too.
+
+`--json` has the same in fields: `complete` is true when nothing is known to be missing. The newest 100 sessions that changed the file are read.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Look in this project, or in every one with `'*'`. Default: the project of the current folder |
+| `--until <time>` | As it was before this time, written as for `sessions` |
+| `--machine <name>` | Only the file on this machine |
+| `--client <name>` | Only changes by this AI tool, by its [name](supported-tools.md) |
 
 ## related
 
