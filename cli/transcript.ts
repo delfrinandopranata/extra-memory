@@ -28,11 +28,12 @@ export function render(session: Record<string, any>, events: Entry[]): string {
 		...events.flatMap((e) => ["", `## ${TITLES[e.kind] ?? `Tool: ${e.tool ?? "unknown"}`}, ${minute(e.ts)}`, "", e.kind === "tool" ? fenced(e.text) : e.text.trim()])].join("\n");
 }
 
-export async function transcript(config: ClientConfig, id: string, kind?: string, write: typeof render = render): Promise<{ data: unknown; text: string }> {
+/** With `changed`, only the calls that edit a file with this name, or any file with `*`. An API before 2.135.0 passes over it and sends every call, so check them still. */
+export async function transcript(config: ClientConfig, id: string, kind?: string, write: typeof render = render, changed?: string): Promise<{ data: unknown; text: string }> {
 	const events: Entry[] = [];
 	let session: Record<string, any> = {};
 	for (let offset: number | null = 0; offset !== null;) {
-		const query = new URLSearchParams({ id, full: "true", limit: "200", offset: String(offset), ...(kind ? { kind } : {}) });
+		const query = new URLSearchParams({ id, full: "true", limit: "200", offset: String(offset), ...(kind ? { kind } : {}), ...(changed ? { changed } : {}) });
 		const page: Page = await api(config, `/x/session?${query}`, { timeoutMs: 60_000 });
 		if (page.events.some(isCut)) throw new OldMemoryError();
 		session = page.session;

@@ -1,4 +1,5 @@
 /** `extra-memory changes` and `file --diff`: what a session changed in the files, as a diff, read from the input of its edit tools. */
+import { basename } from "node:path";
 import type { ClientConfig } from "../client/common";
 import { cleanPath, EDIT_TOOLS, pathInProject } from "../server/file";
 import { type Entry, transcript } from "./transcript";
@@ -104,8 +105,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export interface Made { ts: string; event: string; tool: string | null; path: string; cut: boolean; diff: string }
 
-async function changesIn(config: ClientConfig, id: string, wanted: (path: string) => boolean): Promise<{ session: Record<string, any>; changes: Made[] }> {
-	const { session, events } = (await transcript(config, id, "tool")).data as { session: Record<string, any>; events: (Entry & { uuid: string })[] };
+async function changesIn(config: ClientConfig, id: string, wanted: (path: string) => boolean, file = "*"): Promise<{ session: Record<string, any>; changes: Made[] }> {
+	const { session, events } = (await transcript(config, id, "tool", undefined, file)).data as { session: Record<string, any>; events: (Entry & { uuid: string })[] };
 	return { session, changes: events.flatMap((e) => madeBy(session, e)).filter((c) => wanted(c.path)) };
 }
 
@@ -135,7 +136,7 @@ export async function sessionChanges(config: ClientConfig, id: string, words: st
 export async function fileDiff<S extends { session_id: string }>(config: ClientConfig, path: string, sessions: S[], lineOf: (s: S) => string) {
 	const wanted = isFile(path), all: Made[] = [], found: (S & { diffs: Made[] })[] = [];
 	for (const s of sessions) {
-		const { changes } = await changesIn(config, s.session_id, wanted);
+		const { changes } = await changesIn(config, s.session_id, wanted, basename(cleanPath(path)));
 		all.push(...changes);
 		found.push({ ...s, diffs: changes });
 	}

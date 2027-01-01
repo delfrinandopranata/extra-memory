@@ -6,6 +6,16 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.135.0
+
+### Added
+
+- HTTP API: [`GET /x/session`](docs/reference/http-api.md) takes `changed`, and then gives only the calls that changed a file.
+
+### Changed
+
+- `extra-memory recover`, `changes` and `file --diff` are faster in long sessions: the memory sends only the calls that changed the file.
+
 ## 2.134.0
 
 ### Added

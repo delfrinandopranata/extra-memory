@@ -180,6 +180,14 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await find("src/main.ts", { changed: "true" })).body.sessions.at(-1)).toMatchObject({ event: `${run}-501`, first_prompt: "ask claude about src/main.ts", project: mine });
 		for (const wrong of ["", "/", 'a"b']) expect((await find(wrong)).status).toBe(400);
 		expect((await find("a", { changed: "yes" })).status).toBe(400);
+		// One session, only its edits of a file, or of any.
+		const edits = async (session: string, changed: string, more = {}) => (await call(`/x/session?${new URLSearchParams({ id: `${session}-${run}`, changed, ...more })}`)).body;
+		expect(await edits("claude", "main.ts")).toMatchObject({ total: 1, next_offset: null, events: [{ kind: "tool" }] });
+		expect((await edits("claude", "*")).total).toBe(1);
+		expect((await edits("reader", "*")).total).toBe(0);
+		expect([(await edits("other", "*")).total, (await edits("other", "src/main.ts")).total, (await edits("other", "main.ts")).total]).toEqual([2, 0, 1]);
+		expect(await edits("other", "*", { limit: 1 })).toMatchObject({ total: 2, next_offset: 1 });
+		expect((await call(`/x/session?around=${run}-501&changed=*`)).status).toBe(400);
 		for (const odd of ["a(b[c.ts", "src/[id]/page.tsx", "a b/ü-1.md", "-x.ts", "$a^{2}|*.ts"]) expect((await find(odd)).body.sessions).toEqual([]);
 	});
 
@@ -356,7 +364,9 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect((await call("/x/ingest", { events: [of(401, "/home/u/work/secret/api")] })).body).toEqual({ inserted: 1 });
 		const set = await call("/x/private", { folders: ["work/secret"] });
 		try {
-			expect(set.body).toEqual({ folders: ["work/secret"], stored_sessions: [id] });
+			expect(set.body.folders).toEqual(["work/secret"]);
+			// An earlier run on the same database may have left its own.
+			expect(set.body.stored_sessions.filter((s: string) => s.endsWith(run))).toEqual([id]);
 			expect((await call("/x/ingest", { events: [of(402, "/Users/x/Work/secret"), of(403, "/home/u/work/other"), of(404, null)] })).body).toEqual({ inserted: 2, private: 1 });
 			expect((await call("/x/ingest", { events: [of(405, null)], cwd: "/home/u/work/secret" })).body).toEqual({ inserted: 0, private: 1 });
 			expect((await call("/x/work-state", { project: "secret", cwd: "/home/u/work/secret", list: "l", fields: { a: 1 } })).status).toBe(400);

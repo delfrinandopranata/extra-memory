@@ -729,11 +729,17 @@ async function session(sql: Db, url: URL): Promise<Response> {
 	if (around !== null && Number(rawOffset) > 0) throw new BadRequest("around and offset cannot be combined: to read on, pass id and offset");
 	const kind = kindOf(url.searchParams.get("kind"));
 	if (around !== null && kind !== null) throw new BadRequest("around and kind cannot be combined");
+	// Only what an edit tool did: to every file, or to those whose path ends so.
+	const changed = optional(url.searchParams.get("changed"), "changed"), file = changed === null || changed === "*" ? null : cleanPath(changed);
+	if (around !== null && changed !== null) throw new BadRequest("around and changed cannot be combined");
+	if (file !== null && (file === "" || file.length > 1000)) throw new BadRequest("changed must be a file name or path, such as src/main.ts, or *");
+	const tools = changed === null ? null : JSON.stringify(EDIT_TOOLS), pattern = file && editPattern(file);
 	const meta = await findSession(sql, given);
 	if (!meta) return json(404, { error: "session not found" });
 	const id: string = meta.session_id;
 	const [{ total }] = await sql`SELECT count(*)::int AS total FROM xm.events
-		WHERE session_id = ${id} AND (${kind}::text IS NULL OR kind = ${kind})`;
+		WHERE session_id = ${id} AND (${kind}::text IS NULL OR kind = ${kind})
+		  AND (${tools}::text IS NULL OR (kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${tools}::text::jsonb)))) AND (${pattern}::text IS NULL OR text ~* ${pattern})`;
 	// Blocks of one reply share a time and differ by ":<n>": length first keeps :2 before :10.
 	const offset = around === null ? Number(rawOffset) : Math.max(0, (await sql`SELECT count(*)::int AS before FROM xm.events e
 		JOIN xm.events a ON a.uuid = ${around} AND a.session_id = e.session_id
@@ -741,6 +747,7 @@ async function session(sql: Db, url: URL): Promise<Response> {
 	const events = await sql`SELECT uuid, ts, kind, tool, left(text, CASE WHEN ${full}::boolean OR uuid = ${around} THEN ${FULL}::int ELSE ${CLIPPED}::int END) AS text,
 			length(text) AS length FROM xm.events
 		WHERE session_id = ${id} AND (${kind}::text IS NULL OR kind = ${kind})
+		  AND (${tools}::text IS NULL OR (kind = 'tool' AND lower(tool) IN (SELECT jsonb_array_elements_text(${tools}::text::jsonb)))) AND (${pattern}::text IS NULL OR text ~* ${pattern})
 		ORDER BY ts, length(uuid), uuid LIMIT ${limit} OFFSET ${offset}`;
 	const end = offset + events.length;
 	return json(200, { session: { ...meta, first_prompt: meta.title ?? meta.first_prompt }, total, offset, next_offset: events.length > 0 && end < total ? end : null, events });
