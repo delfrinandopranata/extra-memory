@@ -193,17 +193,18 @@ export const COMMANDS: Record<string, Command> = {
 	search: {
 		summary: "Search past prompts, replies and tool calls, newest first",
 		usage: "search <words...>",
-		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search 'deploy*' --kind prompt --client codex", "search timeout --session 0b9c2f6e", "search --exact 'retry(3, {'", "search --oldest redis   (when it first came up)", "search -- tunnel -docker   (leaves out docker)"],
-		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", tool: "Only calls of this tool, such as Bash or WebFetch", tag: "Only sessions with this tag", ...RANGE_FLAGS, exact: "Find the words as one text, with its punctuation and capitals", relevance: "Best match first, not newest first", oldest: "Oldest first, to see when something first came up", limit: "How many results, 1 to 50 (default 20)" },
+		examples: ["search tunnel timeout", "search '\"exact phrase\" OR other' --project '*'", "search 'deploy*' --kind prompt --client codex", "search timeout --session 0b9c2f6e", "search --exact 'retry(3, {'", "search --oldest redis   (when it first came up)", "search --per session redis   (one result for each session)", "search -- tunnel -docker   (leaves out docker)"],
+		flags: { project: `${PROJECT_HELP}; '*' searches every project`, session: "Only this session. The start of its id is enough", kind: "Only prompt, reply or tool", tool: "Only calls of this tool, such as Bash or WebFetch", tag: "Only sessions with this tag", ...RANGE_FLAGS, exact: "Find the words as one text, with its punctuation and capitals", relevance: "Best match first, not newest first", oldest: "Oldest first, to see when something first came up", per: "session: one result for each session, with the number of its matches", limit: "How many results, 1 to 50 (default 20)" },
 		args: [1, Infinity],
 		async run(config, args, values) {
 			const limit = limitOf(values, 20, 50), { session } = values;
 			if (session !== undefined && values.project !== undefined) throw new UsageError("give --session or --project, not both");
 			if (values.exact && values.relevance) throw new UsageError("an exact search is sorted by time, so --relevance does not apply");
 			if (values.oldest && values.relevance) throw new UsageError("give --oldest or --relevance, not both");
-			const data = await api<{ project?: string | null; session?: string | null; exact?: boolean; tool?: string; tag?: string; results: Hit[]; try?: string }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
+			if (values.per !== undefined && values.per !== "session") throw new UsageError(`--per must be session, not "${values.per}"`);
+			const data = await api<{ project?: string | null; session?: string | null; per?: string; exact?: boolean; tool?: string; tag?: string; results: (Hit & { matches?: number })[]; try?: string }>(config, "/x/search", { timeoutMs: TIMEOUT_MS,
 				body: { query: args.join(" "), session, ...(session === undefined ? projectFilter(values) : {}), kind: kindOf(values), tool: values.tool, tag: values.tag, limit,
-					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : values.oldest ? "oldest" : undefined, exact: values.exact } })
+					machine: values.machine, client: values.client, since: values.since, until: values.until, sort: values.relevance ? "relevance" : values.oldest ? "oldest" : undefined, exact: values.exact, per: values.per } })
 				.catch((error: Error) => { throw error.message.includes("sort must be recent or relevance") ? new OldMemoryError() : error; }); // before 2.114.0
 			// A memory from before 2.40.0 passes over the session, and searches every project.
 			if (session !== undefined && !data.session) throw new OldMemoryError();
@@ -212,9 +213,10 @@ export const COMMANDS: Record<string, Command> = {
 			// And one from before 2.62.0 finds more than the calls of one tool.
 			if (values.tool?.trim() && !data.tool) throw new OldMemoryError();
 			if (values.tag?.trim() && !data.tag) throw new OldMemoryError(); // before 2.104.0
+			if (values.per && !data.per) throw new OldMemoryError(); // before 2.159.0
 			const text = data.results.length === 0
 				? session !== undefined ? `No matches in session ${data.session}.` : `No matches in ${values.project === "*" ? "any project" : `project ${data.project ?? projectIn(values).project}. Search every project with --project '*'`}.`
-				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
+				: data.results.map((h) => `${time(h.ts)}  ${where(h)}  ${h.project}  ${what(h)}\n  ${oneLine(h.text, 200)}\n  session ${h.session_id}${h.matches === undefined ? "" : `, ${h.matches} match${h.matches === 1 ? "" : "es"}`}${h.uuid ? `\n  event ${h.uuid}` : ""}`).join("\n");
 			const wider = data.try ? `\nThis wider search has matches: ${data.try}\nPut it in single quotes, with the same flags.` : "";
 			return { data, text: text + wider };
 		},

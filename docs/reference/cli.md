@@ -52,6 +52,9 @@ out, put `--` first: `search -- tunnel -docker`.
 `search --exact 'retry(3, {'` finds the text as it stands, with its punctuation and capitals: for code, error messages and ids. It
 reads the texts themselves, so it is slower in a large memory.
 
+`search --per session redis` shows each session once, with its first match in the chosen order and the number of its matches, so that one
+long session does not hide the others. It counts among the first 2,000 matches.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Search this project, or every project with `'*'` |
@@ -65,6 +68,7 @@ reads the texts themselves, so it is slower in a large memory.
 | `--exact` | Find the words as one text, with its punctuation and capitals |
 | `--relevance` | Best match first, not newest first |
 | `--oldest` | Oldest first, to see when something first came up |
+| `--per session` | One result for each session |
 | `-n`, `--limit <n>` | 1 to 50 results, default 20 |
 
 ## show
@@ -352,7 +356,7 @@ itself, such as `localhost`, and of `example.com` are left out. The newest 5,000
 
 `extra-memory browse` opens the memory in your browser, to search it and to read sessions and open to-do lists. It runs until
 you press Ctrl-C. Nothing can be changed there. Times are in the time zone of this machine. A search can keep to a project, a
-kind of text, a time, a [tag](#tag) or the exact text, and show the newest, the oldest or the best matches first.
+kind of text, a time, a [tag](#tag) or the exact text, show the newest, the oldest or the best matches first, and show each session once.
 
 "Projects" shows where every project stands, as [`overview`](#overview) does. "Days" shows what was done, as [`recap`](#recap) does, one week at a time, and how long, as [`hours`](#hours) does. "To-do lists" shows the open lists of every project.
 "Changed files" lists what [`files`](#files) lists, the latest 100. A file opens its history, as [`file`](#file) shows it.

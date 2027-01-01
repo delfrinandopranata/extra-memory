@@ -43,6 +43,7 @@ const TOOLS = [
 			tool: { ...str, description: "Only calls of this tool, by its name, such as Bash or WebFetch" },
 			exact: { type: "boolean", description: "Find the query as one text, with its punctuation and capitals: for code, error messages and ids" },
 			sort: { type: "string", enum: ["recent", "oldest", "relevance"], description: "default recent. oldest shows when something first came up. relevance not together with exact" },
+			per: { type: "string", enum: ["session"], description: "session: only the first match of each session, with the number of its `matches`. Use it to see which sessions were about something" },
 			limit: { type: "number", description: "1-50, default 20" },
 		} },
 	},
@@ -276,11 +277,12 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 	const args = { ...given, kind: given.only ?? given.kind, since: dayStart(given.since), until: dayStart(given.until) } as Args;
 	switch (name) {
 		case "search": {
-			const { query, session, kind, tool, tag, limit, machine, client, since, until, sort, exact } = args;
-			const found = await api<{ session?: string | null; exact?: boolean; tool?: string; tag?: string }>(config, "/x/search", { body: { query, session, ...(session ? { project: args.project } : projectFilter(args)), kind, tool, tag, limit, machine, client, since, until, sort, exact } });
+			const { query, session, kind, tool, tag, limit, machine, client, since, until, sort, exact, per } = args;
+			const found = await api<{ session?: string | null; per?: string; exact?: boolean; tool?: string; tag?: string }>(config, "/x/search", { body: { query, session, ...(session ? { project: args.project } : projectFilter(args)), kind, tool, tag, limit, machine, client, since, until, sort, exact, per } });
 			// A memory from before 2.40.0 passes over the session, and searches every project.
 			if (session && !found.session) throw new Error("The memory is too old to search one session. On the host, run: extra-memory update");
 			if (exact === true && !found.exact) throw new Error("The memory is too old for an exact search. On the host, run: extra-memory update");
+			if (per && !found.per) throw new Error("The memory is too old to show one match per session. On the host, run: extra-memory update");
 			if (tag && !found.tag) throw new Error("The memory is too old to search by tag. On the host, run: extra-memory update");
 			if (tool && !found.tool) throw new Error("The memory is too old to search the calls of one tool. On the host, run: extra-memory update");
 			return found;

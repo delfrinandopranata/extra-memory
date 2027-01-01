@@ -103,22 +103,23 @@ ${since}
 ${tags.length > 0 && html`<div><label for="tag">Tag</label><select id="tag" name="tag"><option value="">Any or none</option>${tags.map((t) => option(t.tag, t.tag, "tag"))}</select></div>`}
 <div><label for="sort">First</label><select id="sort" name="sort">${[["", "The newest"], ["oldest", "The oldest"], ["relevance", "The best match"]].map(([v, t]) => option(v!, t!, "sort"))}</select></div>
 <div><label><input type="checkbox" name="exact" value="true"${new Safe(q.get("exact") === "true" ? " checked" : "")}> Exactly this text</label></div>
+<div><label><input type="checkbox" name="per" value="session"${new Safe(q.get("per") === "session" ? " checked" : "")}> One for each session</label></div>
 <button type="submit">Search</button></form>`;
 }
 
 const openLists = (lists: List[]) => html`<ul>${lists.map((l) => html`<li><p>${l.list}</p>${byDue(l.items).map((i) => html`<p dir="auto">${String(i.status ?? "todo")}: ${short(String(i.task), 300)}${dueNote(i)}</p>`)}</li>`)}</ul>`;
 
 async function home(get: Get, q: URLSearchParams): Promise<Response> {
-	const words = q.get("q")?.trim(), project = q.get("project") || undefined, kind = q.get("kind") || undefined, tag = q.get("tag") || undefined, exact = q.get("exact") === "true" || undefined;
+	const words = q.get("q")?.trim(), project = q.get("project") || undefined, kind = q.get("kind") || undefined, tag = q.get("tag") || undefined, exact = q.get("exact") === "true" || undefined, per = q.get("per") === "session" ? "session" : undefined;
 	// An exact text has no better or worse matches.
 	const sort = exact && q.get("sort") === "relevance" ? undefined : q.get("sort") || undefined;
 	const since = q.get("since") ? dayStart(q.get("since")!) : undefined;
 	const form = await searchForm(get, q);
 	if (words) {
-		const { results, try: wider } = await get<{ results: Hit[]; try?: string }>("/x/search", { query: words, project, kind, tag, since, sort, exact, limit: 50 });
-		const first = sort === "oldest" ? "The oldest 50 matches" : sort === "relevance" ? "The best 50 matches" : "The newest 50 matches";
-		return page(`Search: ${words}`, [form, html`<h2>${results.length === 0 ? "Nothing found" : results.length === 50 ? first : `${results.length} ${results.length === 1 ? "match" : "matches"}`}</h2>${wider && html`<p>Wider: <a href="${link("/", { q: wider, project, kind, tag, since: q.get("since") || undefined, sort })}">${label(wider, "search again")}</a></p>`}${results.length > 0 && !exact && html`<p><a href="${link("/when", { q: words, project })}">When it came up</a></p>`}
-<ul>${results.map((h) => html`<li><p dir="auto"><a href="${link("/session", { around: h.uuid })}#hit">${label(h.text, h.uuid)}</a></p><p class="soft">${title(h)}, ${when(h.ts)}, ${place(h)}</p></li>`)}</ul>`]);
+		const { results, try: wider } = await get<{ results: (Hit & { matches?: number })[]; try?: string }>("/x/search", { query: words, project, kind, tag, since, sort, exact, per, limit: 50 });
+		const first = `The ${sort === "oldest" ? "oldest" : sort === "relevance" ? "best" : "newest"} 50 ${per ? "sessions" : "matches"}`, found = per ? count(results.length, "session") : `${results.length} ${results.length === 1 ? "match" : "matches"}`;
+		return page(`Search: ${words}`, [form, html`<h2>${results.length === 0 ? "Nothing found" : results.length === 50 ? first : found}</h2>${wider && html`<p>Wider: <a href="${link("/", { q: wider, project, kind, tag, since: q.get("since") || undefined, sort, per })}">${label(wider, "search again")}</a></p>`}${results.length > 0 && !exact && html`<p><a href="${link("/when", { q: words, project })}">When it came up</a></p>`}
+<ul>${results.map((h) => html`<li><p dir="auto"><a href="${link("/session", { around: h.uuid })}#hit">${label(h.text, h.uuid)}</a></p><p class="soft">${title(h)}, ${when(h.ts)}, ${place(h)}${h.matches !== undefined && h.matches > 1 && html`, <a href="${link("/session", { id: h.session_id })}">${h.matches} matches in this session</a>`}</p></li>`)}</ul>`]);
 	}
 	const lists = project ? (await get<{ work_state: List[] }>(link("/x/context", { project, limit: 1 }))).work_state : [];
 	const { sessions } = await get<{ sessions: Session[] }>(link("/x/sessions", { project, tag, since, limit: 50 }));

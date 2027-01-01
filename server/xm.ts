@@ -340,6 +340,14 @@ const RANK_POOL = 2000;
 
 const MAX_QUERY = 2000;
 
+/** The first match of each session, with the number of its matches among those given. They come without their texts, which are read only for what is shown. */
+async function firstOfSessions<R extends { uuid: string; session_id: string; text: string }>(sql: Db, found: R[], limit: number): Promise<(R & { matches: number })[]> {
+	const sessions = [...Map.groupBy(found, (r) => r.session_id).values()].slice(0, limit).map((own) => ({ ...own[0]!, matches: own.length }));
+	const texts: { uuid: string; text: string }[] = await sql`SELECT uuid, text FROM xm.events WHERE uuid = ANY (ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(sessions.map((s) => s.uuid))}::text::jsonb)))`;
+	const of = new Map(texts.map((t) => [t.uuid, t.text]));
+	return sessions.map((s) => ({ ...s, text: of.get(s.uuid) ?? "" }));
+}
+
 /** Most texts hold none of the words. One plain comparison with these patterns leaves those out, far faster than the exact check. These scripts have no upper case. */
 function roughly(groups: { has: string[] }[]): string {
 	const runs = groups.map((g) => g.has.flatMap((w) => w.match(RUNS) ?? []).sort((a, b) => b.length - a.length)[0]);
@@ -351,11 +359,11 @@ function roughly(groups: { has: string[] }[]): string {
  * it reads in steps and stops as soon as there are enough matches.
  */
 async function searchUnspaced(sql: Db, query: string, groups: { web: string; has: string[]; not: string[] }[], f: { limit: number; session: string | null; project: string | null; machine: string | null;
-	client: string | null; kind: string | null; tool: string | null; tag: string | null; since: string | null; until: string | null; relevance: boolean; oldest: boolean }) {
+	client: string | null; kind: string | null; tool: string | null; tag: string | null; since: string | null; until: string | null; relevance: boolean; oldest: boolean; sessions: number | null }) {
 	const wants = JSON.stringify(groups);
 	const words = JSON.stringify([...new Set(groups.flatMap((g) => g.has))]);
 	const rough = roughly(groups);
-	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, text, project, machine, account, client FROM (
+	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, CASE WHEN ${f.sessions !== null}::boolean THEN '' ELSE text END AS text, project, machine, account, client FROM (
 			SELECT * FROM xm.events
 			WHERE (${f.session}::text IS NULL OR session_id = ${f.session})
 			  AND (${f.project}::text IS NULL OR project = ${f.project})
@@ -376,16 +384,16 @@ async function searchUnspaced(sql: Db, query: string, groups: { web: string; has
 			FROM jsonb_array_elements_text(${words}::text::jsonb) w) / (1 + ln(1 + length(e.text))) ELSE 0 END DESC NULLS LAST, CASE WHEN ${f.oldest}::boolean THEN ts END, ts DESC LIMIT ${f.limit}`;
 	// The best match may be old, so only a search for the newest can stop early.
 	const newest = f.relevance || f.oldest ? [] : await match(5000);
-	const rows = newest.length === f.limit ? newest : await match(null);
+	const found = newest.length === f.limit ? newest : await match(null), rows = f.sessions === null ? found : await firstOfSessions(sql, found, f.sessions);
 	return rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) }));
 }
 
-interface Filter { oldest: boolean; limit: number; session: string | null; project: string | null; machine: string | null; client: string | null; kind: string | null; tool: string | null; tag: string | null; since: string | null; until: string | null }
+interface Filter { /** One match for each of so many sessions. */ sessions: number | null; oldest: boolean; limit: number; session: string | null; project: string | null; machine: string | null; client: string | null; kind: string | null; tool: string | null; tag: string | null; since: string | null; until: string | null }
 
 /** Finds a text as it stands, with its punctuation and capitals, which the index does not hold. The input of a tool is JSON, so there the text is also looked for as JSON writes it. */
 async function searchExact(sql: Db, wanted: string, f: Filter) {
 	const forms = [...new Set([wanted, JSON.stringify(wanted).slice(1, -1)])], [plain, escaped = plain] = forms;
-	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, text, project, machine, account, client FROM (
+	const match = (newest: number | null) => sql`SELECT uuid, session_id, ts, kind, tool, CASE WHEN ${f.sessions !== null}::boolean THEN '' ELSE text END AS text, project, machine, account, client FROM (
 			SELECT * FROM xm.events
 			WHERE (${f.session}::text IS NULL OR session_id = ${f.session})
 			  AND (${f.project}::text IS NULL OR project = ${f.project})
@@ -400,7 +408,7 @@ async function searchExact(sql: Db, wanted: string, f: Filter) {
 		  AND (${f.tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${f.tag}))
 		ORDER BY CASE WHEN ${f.oldest}::boolean THEN ts END, ts DESC LIMIT ${f.limit}`;
 	const newest = f.oldest ? [] : await match(5000);
-	const rows = newest.length === f.limit ? newest : await match(null);
+	const found = newest.length === f.limit ? newest : await match(null), rows = f.sessions === null ? found : await firstOfSessions(sql, found, f.sessions);
 	return rows.map((r: { text: string }) => {
 		const at = Math.max(0, ...forms.map((form) => r.text.indexOf(form))), start = r.text.length <= SNIPPET || at < SNIPPET / 2 ? 0 : at - 80;
 		return { ...r, text: `${start > 0 ? "…" : ""}${r.text.slice(start, start + SNIPPET).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "")}` };
@@ -411,7 +419,6 @@ async function find(sql: Db, body: Record<string, unknown>, end?: string): Promi
 	// The database fails on a query of many thousand words, such as a pasted file.
 	const query = optional(body.query, "query")?.slice(0, MAX_QUERY).trimEnd();
 	if (!query) return json(400, { error: "query is required" });
-	const limit = clampLimit(body.limit, 20, 50);
 	const given = optional(body.session, "session");
 	if (given !== null && optional(body.project, "project") !== null) throw new BadRequest("give a session or a project, not both");
 	const found = given === null ? null : await findSession(sql, given);
@@ -424,9 +431,11 @@ async function find(sql: Db, body: Record<string, unknown>, end?: string): Promi
 	const until = end ?? parseTime(body.until, "until");
 	const sort = optional(body.sort, "sort") ?? "recent";
 	if (sort !== "recent" && sort !== "relevance" && sort !== "oldest") throw new BadRequest("sort must be recent, oldest or relevance");
-	const oldest = sort === "oldest", about = { project, session, ...(tool === null ? {} : { tool }), ...(tag === null ? {} : { tag }), ...(oldest ? { sort } : {}) };
+	if (body.per !== undefined && body.per !== null && body.per !== "session") throw new BadRequest("per must be session");
+	const shown = clampLimit(body.limit, 20, 50), sessions = body.per === "session" ? shown : null, limit = sessions === null ? shown : RANK_POOL;
+	const oldest = sort === "oldest", about = { project, session, ...(sessions === null ? {} : { per: "session" }), ...(tool === null ? {} : { tool }), ...(tag === null ? {} : { tag }), ...(oldest ? { sort } : {}) };
 	// As below, a common word is found soon: here among the oldest events. Only without enough matches there, all are searched.
-	if (oldest && end === undefined) {
+	if (oldest && end === undefined && sessions === null) {
 		const [first] = await sql`SELECT (ts + interval '1 millisecond')::text AS ts FROM xm.events
 			WHERE (${session}::text IS NULL OR session_id = ${session})
 			  AND (${project}::text IS NULL OR project = ${project})
@@ -441,11 +450,11 @@ async function find(sql: Db, body: Record<string, unknown>, end?: string): Promi
 	if (body.exact !== undefined && typeof body.exact !== "boolean") throw new BadRequest("exact must be true or false");
 	if (body.exact === true) {
 		if (sort === "relevance") throw new BadRequest("an exact search is sorted by time");
-		return json(200, { ...about, exact: true, results: await searchExact(sql, query, { limit, session, project, machine, client, kind, tool, tag, since, until, oldest }) });
+		return json(200, { ...about, exact: true, results: await searchExact(sql, query, { limit, session, project, machine, client, kind, tool, tag, since, until, oldest, sessions }) });
 	}
 	const web = toWebQuery(query);
 	const unspaced = unspacedQuery(query);
-	if (unspaced) return json(200, { ...about, results: await searchUnspaced(sql, query, unspaced, { limit, session, project, machine, client, kind, tool, tag, since, until, relevance: sort === "relevance", oldest }) });
+	if (unspaced) return json(200, { ...about, results: await searchUnspaced(sql, query, unspaced, { limit, session, project, machine, client, kind, tool, tag, since, until, relevance: sort === "relevance", oldest, sessions }) });
 	const [{ terms }] = await sql`SELECT regexp_replace(websearch_to_tsquery('simple', ${web})::text, ${STAR_END}, ${BEGINS}, 'g') AS terms`;
 	const relevance = sort === "relevance";
 	const wanted = relevance ? RANK_POOL : limit;
@@ -479,12 +488,13 @@ async function find(sql: Db, body: Record<string, unknown>, end?: string): Promi
 		  AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 		ORDER BY CASE WHEN ${oldest}::boolean THEN ts END, ts + interval '0' DESC LIMIT ${wanted}`;
 	const ids = JSON.stringify(pool.map((r: { uuid: string }) => r.uuid));
-	const rows = await sql`WITH top AS (
+	const top = await sql`WITH top AS (
 			SELECT uuid, CASE WHEN ${relevance}::boolean THEN ts_rank_cd(fts, ${terms}::text::tsquery, 1) ELSE 0 END AS score
 			FROM xm.events WHERE uuid = ANY (ARRAY(SELECT jsonb_array_elements_text(${ids}::text::jsonb)))
 			ORDER BY score DESC, CASE WHEN ${oldest}::boolean THEN ts END, ts DESC LIMIT ${limit})
-		SELECT e.uuid, e.session_id, e.ts, e.kind, e.tool, e.text, e.project, e.machine, e.account, e.client
+		SELECT e.uuid, e.session_id, e.ts, e.kind, e.tool, CASE WHEN ${sessions !== null}::boolean THEN '' ELSE e.text END AS text, e.project, e.machine, e.account, e.client
 		FROM top JOIN xm.events e USING (uuid) ORDER BY top.score DESC, CASE WHEN ${oldest}::boolean THEN e.ts END, e.ts DESC`;
+	const rows = sessions === null ? top : await firstOfSessions(sql, top, sessions);
 	return json(200, { ...about, results: rows.map((r: { text: string }) => ({ ...r, text: snippet(r.text, query) })) });
 }
 
