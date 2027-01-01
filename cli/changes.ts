@@ -25,8 +25,9 @@ export function readPartial(text: string): unknown {
 	}
 	const start = text.slice(0, end) + (inString ? '"' : ""), rest = close.reverse().join("");
 	// What stands at the end can be a key without a value, or half a word such as tru.
-	for (const body of [start, start.replace(/,?\s*(?:"(?:[^"\\]|\\.)*"\s*:?)?\s*[\w.+-]*$/, "")]) {
-		try { return JSON.parse(body + rest); } catch { /* the next one */ }
+	// Looked for only when needed: in a file of one long line it takes seconds.
+	for (const body of [() => start, () => start.replace(/,?\s*(?:"(?:[^"\\]|\\.)*"\s*:?)?\s*[\w.+-]*$/, "")]) {
+		try { return JSON.parse(body() + rest); } catch { /* the next one */ }
 	}
 	return null;
 }

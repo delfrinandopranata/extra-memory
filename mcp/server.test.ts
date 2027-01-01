@@ -79,6 +79,14 @@ test("hours gives the time as text, also per week and with what it costs", async
 	expect((await callTool("hours", { per: "week", rate: 90 })).hours).toStartWith("1h 30m on 1 day, 135.00 at 90 an hour.");
 	for (const [args, message] of [[{ per: "year" }, "week or month"], [{ rate: -1 }, "rate must be"]] as const) expect((await rpc("tools/call", { name: "hours", arguments: args })).content[0].text).toContain(message);
 });
+test("file, files, commands and stats take a tag, and say so when the memory is too old for it", async () => {
+	for (const [name, args] of [["file", { path: "a.ts" }], ["files", {}], ["commands", {}], ["stats", {}]] as const) {
+		expect((await callTool(name, { ...args, project: "*", tag: "release" })).query).toEqual({ ...args, tag: "release" });
+		expect((await rpc("tools/call", { name, arguments: { ...args, tag: "release", machine: "older" } })).content[0].text).toContain("too old for tags");
+	}
+	expect((await callTool("stats", { client: "codex", machine: "mac", until: "2026-01-02" })).query).toEqual({ client: "codex", machine: "mac", until: "2026-01-02" });
+});
+
 test("tag changes several sessions, and says which ids are wrong", async () => {
 	expect(await callTool("tag", { sessions: ["a", "gone", "b", "a"], add: ["acme"] })).toEqual({ sessions: [{ session_id: "a", asked: { id: "a", add: ["acme"] } }, { session_id: "b", asked: { id: "b", add: ["acme"] } }],
 		failed: [{ id: "gone", error: expect.stringContaining("session not found") }] });
