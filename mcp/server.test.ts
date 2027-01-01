@@ -7,7 +7,7 @@ let api: ReturnType<typeof Bun.serve>;
 beforeAll(() => {
 	api = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
 		const url = new URL(request.url);
-		return Response.json({ path: url.pathname, query: Object.fromEntries(url.searchParams), body: request.method === "POST" ? await request.json() : null, ...(url.searchParams.get("machine") === "older" ? {} : { sort: "recent", unfinished: true }) });
+		return Response.json({ path: url.pathname, query: Object.fromEntries(url.searchParams), body: request.method === "POST" ? await request.json() : null, ...(url.searchParams.get("machine") === "older" ? {} : { sort: "recent", unfinished: true, tag: "release" }) });
 	} });
 });
 afterAll(() => { api.stop(true); });
@@ -39,6 +39,8 @@ test("session and sessions send only the arguments given", async () => {
 	expect(await callTool("sessions", { project: "*", since: "1d" })).toMatchObject({ path: "/x/sessions", query: { since: "1d" } });
 	expect((await callTool("sessions", { project: "*", unfinished: true })).query).toEqual({ unfinished: "true" });
 	expect((await callTool("sessions", { project: "*", unfinished: false })).query).toEqual({});
+	expect((await callTool("sessions", { project: "*", tag: "release" })).query).toEqual({ tag: "release" });
+	expect((await rpc("tools/call", { name: "sessions", arguments: { tag: "release", machine: "older" } })).content[0].text).toContain("too old");
 	expect((await rpc("tools/call", { name: "sessions", arguments: { unfinished: true, machine: "older" } })).content[0].text).toContain("too old");
 });
 test("file looks in the current project, or in every one", async () => {

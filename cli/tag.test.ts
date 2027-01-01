@@ -1,0 +1,52 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openBuiltIn, type Db } from "../server/db";
+import { handleXm, migrateXm } from "../server/xm";
+import { tag, tags } from "./tag";
+
+let dir: string, sql: Db;
+const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
+const config = { url: `http://127.0.0.1:${server.port}`, token: "t" };
+const get = async (path: string) => (await fetch(`${config.url}${path}`)).json() as any;
+const ingest = (events: object[]) => fetch(`${config.url}/x/ingest`, { method: "POST", body: JSON.stringify({ events }) });
+const event = (session_id: string, project: string, n: number, kind = "prompt") => ({ uuid: `${session_id}-${n}`, session_id, project, ts: new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString(), kind, text: `${kind} ${n}`, machine: "m" });
+const tagged = async (name: string) => (await get(`/x/sessions?tag=${encodeURIComponent(name)}`)).sessions.map((s: any) => [s.session_id, s.tags, s.events]);
+
+beforeAll(async () => {
+	dir = await mkdtemp(join(tmpdir(), "xm-tag-"));
+	sql = await openBuiltIn(join(dir, "db"));
+	await migrateXm(sql);
+	await ingest([event("aaaa-1", "p", 1), event("aaaa-1", "p", 2, "reply"), event("bbbb-1", "q", 3)]);
+}, 30_000);
+afterAll(async () => { await server.stop(true); await sql.close(); await rm(dir, { recursive: true }); });
+
+test("tags group sessions of every project, each tag once", async () => {
+	expect((await tag(config, "aaaa", ["Release", "#billing", "release"], false)).text).toBe("Session aaaa-1 has: #billing #release");
+	await tag(config, "aaaa", ["release"], false);
+	await tag(config, "bbbb", ["release"], false);
+	expect(await tagged("#RELEASE")).toEqual([["bbbb-1", ["release"], 2], ["aaaa-1", ["billing", "release"], 4]]);
+	expect(await tagged("billing")).toHaveLength(1);
+	expect((await tags(config, undefined)).text).toBe("#release  2 sessions, last on 2026-01-01\n#billing  1 session, last on 2026-01-01");
+	expect((await tags(config, "q")).data.tags).toHaveLength(1);
+});
+test("a tag is no work in the session", async () => {
+	expect((await get("/x/sessions?unfinished=true")).sessions.map((s: any) => s.session_id)).toEqual(["bbbb-1"]);
+	expect((await get("/x/hours?since=2026-01-01")).seconds).toBe(120);
+});
+test("tags come back from an export, also in another order", async () => {
+	const { rows } = await get("/x/export?part=events");
+	await sql`TRUNCATE xm.events, xm.sessions`;
+	for (const row of rows.toReversed()) await ingest([row]);
+	expect(await tagged("release")).toHaveLength(2);
+});
+test("takes some tags off, or all, and refuses what is no tag", async () => {
+	expect((await tag(config, "aaaa", ["billing", "other"], true)).data.tags).toEqual(["release"]);
+	expect((await tag(config, "aaaa", [], true)).text).toBe("Session aaaa-1 has no tag.");
+	expect((await get("/x/session?id=aaaa-1")).session.events).toBe(2);
+	for (const wrong of ["two words", "", "-x", "a,b", "x".repeat(51)]) await expect(tag(config, "aaaa", [wrong], false)).rejects.toThrow("one word");
+	await expect(tag(config, "none-1", ["x"], false)).rejects.toThrow("session not found");
+	await expect(tag(config, "aaaa", [], false)).rejects.toThrow("say the tag");
+	expect((await get("/x/sessions")).sessions.map((s: any) => s.tags)).toEqual([["release"], []]);
+});
