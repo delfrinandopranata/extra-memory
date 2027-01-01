@@ -17,10 +17,10 @@ The server speaks MCP 2026-07-28, in which every request names its version, and 
 | `file` | `path`, `line`, `recover`, `changed`, `tag`, `project`, `machine`, `client`, `since`, `until`, `limit` (1 to 100) | Sessions that changed or named a file, newest first, with the first prompt. `event` opens with `session` as `around`. With `line`, the text of one line: the session that wrote it, with the prompt and the reply, as [`why`](cli.md#why) shows. With `recover`, the text of the file as the AI tools left it, up to 50,000 characters, as [`recover`](cli.md#recover) prints it: `until` gives an older one, and `notes` says what is missing |
 | `files` | `query`, `tag`, `project` or `session`, `machine`, `client`, `since`, `until`, `sort`, `limit` (1 to 100) | Files that edit tools changed, latest first, or most changed first with `sort` as `often`, with the number of changes and sessions. `total` counts them all |
 | `commands` | `query`, `tag`, `project` or `session`, `machine`, `client`, `since`, `until`, `sort`, `limit` (1 to 100) | Shell commands that were run, latest first, or most run first with `sort` as `often`, each once with its number of runs |
-| `stats` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until` | Sessions and events per project, machine and AI tool, and the most used tool calls |
-| `recap` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `timezone` | What was done on each day, per project and session, with up to 10 of the files it changed |
-| `hours` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `per` (`week` or `month`), `rate`, `compare`, `pause` | How long was worked on each day and project, as the text that [`hours`](cli.md#hours) prints. With `rate`, an amount for an hour, also what it costs. With `compare`, also how it differs from the time just before. `pause` is the longest pause that still counts, in minutes (default 15) |
-| `tokens` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until` | How many tokens the AI tools used, in all and per day, model, project, AI tool and machine, and the sessions with most output, for the AI tools that [`tokens`](cli.md#tokens) counts |
+| `stats` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `during` | Sessions and events per project, machine and AI tool, and the most used tool calls |
+| `recap` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `during`, `timezone` | What was done on each day, per project and session, with up to 10 of the files it changed |
+| `hours` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `during`, `per` (`week` or `month`), `rate`, `compare`, `pause` | How long was worked on each day and project, as the text that [`hours`](cli.md#hours) prints. With `rate`, an amount for an hour, also what it costs. With `compare`, also how it differs from the time just before. `pause` is the longest pause that still counts, in minutes (default 15) |
+| `tokens` | `tag`, `project` (default: every project), `machine`, `client`, `since` (default `7d`), `until`, `during` | How many tokens the AI tools used, in all and per day, model, project, AI tool and machine, and the sessions with most output, for the AI tools that [`tokens`](cli.md#tokens) counts |
 | `context` | `project`, `limit` | Pinned sessions, recent sessions with the files they changed, and open lists |
 | `remember` | `text`, `request`, `project`, `tags` | Stores a note as a session of its own, labelled with the AI tool, with these [tags](cli.md#tag). For tools without hooks |
 | `tag` | `sessions` (1 to 100 ids), `add`, `remove` | Gives these sessions [tags](cli.md#tag), or takes them off. `sessions` has all tags of each one now, and `failed` the ids that could not be changed |
@@ -28,6 +28,8 @@ The server speaks MCP 2026-07-28, in which every request names its version, and 
 | `work_state_write` | `project`, `list`, `fields` | Adds one entry to a list and returns what is still open. An item can have a day in `due`, such as `2027-01-31` |
 
 In `search`, `sessions`, `file`, `files`, `commands`, `recap`, `hours`, `tokens`, `stats` and `work_state_read`, `project: "*"` means every project.
+
+`during` names a whole [day, week, month or year](cli.md#a-day-week-month-or-year), such as `last-month`, in place of `since` and `until`.
 
 ## Prompts
 

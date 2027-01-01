@@ -103,6 +103,11 @@ test("the time before is as long, or as many whole months", () => {
 	expect(timeBefore("2026-01-08T10:00:00.000Z", "2026-01-10T10:00:00.000Z")).toEqual({ since: "2026-01-06T10:00:00.000Z", until: "2026-01-08T10:00:00.000Z" });
 	expect(timeBefore("2026-03-01T00:00:00.000Z", "2026-04-01T00:00:00.000Z").since).toBe("2026-02-01T00:00:00.000Z");
 	expect(timeBefore("2026-01-01T00:00:00.000Z", "2026-04-01T00:00:00.000Z").since).toBe("2025-10-01T00:00:00.000Z");
+	const zone = process.env.TZ;
+	try {
+		process.env.TZ = "Asia/Jakarta";
+		expect(timeBefore("2026-02-28T17:00:00.000Z", "2026-03-31T17:00:00.000Z")).toEqual({ since: "2026-01-31T17:00:00.000Z", until: "2026-02-28T17:00:00.000Z" });
+	} finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
 	expect(timeBefore("2026-01-08T10:00:00.000Z", null, new Date("2026-01-09T10:00:00Z")).since).toBe("2026-01-07T10:00:00.000Z");
 });
 test("compares the hours with those of the time before", async () => {

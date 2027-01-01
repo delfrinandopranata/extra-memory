@@ -50,11 +50,13 @@ export function pauseOf(text: string): string {
 	return String(Number(text));
 }
 
-/** The time just before one, and as long. Before whole months of UTC come as many whole months, also when those have fewer days. */
+/** The time just before one, and as long. Before whole months, of UTC or of this machine, come as many whole months, also when those have fewer days. */
 export function timeBefore(since: string, until: string | null, now = new Date()): { since: string; until: string } {
 	const from = new Date(since), to = until === null ? now : new Date(until), first = (d: Date) => d.toISOString().slice(8) === "01T00:00:00.000Z";
+	const here = (d: Date) => d.getDate() === 1 && d.getTime() === new Date(d.getFullYear(), d.getMonth(), 1).getTime(), local = (to.getFullYear() - from.getFullYear()) * 12 + to.getMonth() - from.getMonth();
 	const months = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth();
-	const start = first(from) && first(to) && months > 0 ? Date.UTC(from.getUTCFullYear(), from.getUTCMonth() - months, 1) : from.getTime() - Math.max(0, to.getTime() - from.getTime());
+	const start = first(from) && first(to) && months > 0 ? Date.UTC(from.getUTCFullYear(), from.getUTCMonth() - months, 1)
+		: here(from) && here(to) && local > 0 ? new Date(from.getFullYear(), from.getMonth() - local, 1).getTime() : from.getTime() - Math.max(0, to.getTime() - from.getTime());
 	return { since: new Date(start).toISOString(), until: from.toISOString() };
 }
 
