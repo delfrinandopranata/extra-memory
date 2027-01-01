@@ -21,6 +21,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "droid", says: /^factory-cli/i, stored: always },
 	{ name: "gemini", says: /^gemini/i, stored: always },
 	{ name: "goose", says: /^goose/i, stored: () => callsUs(gooseHooks()) },
+	{ name: "grok-build", says: /^grok/i, stored: always },
 	{ name: "interpreter", says: /^interpreter$/i, stored: always },
 	{ name: "kilo", says: /^kilo/i, stored: () => callsUs(kiloPlugin()) },
 	{ name: "kimi", says: /^kimi/i, stored: always },

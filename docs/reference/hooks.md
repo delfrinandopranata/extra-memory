@@ -126,6 +126,13 @@ for an answer. What it adds stays in the session file, but not on your screen.
 Oh My Pi loads the same extension from `~/.omp/agent/extensions/extra-memory.js`, with `--client omp`. It calls `stop` when an answer is
 finished and again when Oh My Pi closes. A subagent gets no past work, but what it does is stored with the session that started it.
 
+## Grok Build
+
+Grok Build calls `session-start` in its `SessionStart` hook, `prompt` in `UserPromptSubmit`, and `stop` in `Stop`, `StopCancelled`,
+`StopFailure` and `SubagentStop`, with `--client grok-build`. Nothing that the first two say would reach the model, so they write it to
+`~/.extra-memory/grok/`. The argument `tool`, in the `PreToolUse` hook, gives it to the model with the next tool call, once.
+What a prompt brought up is removed at the end of its turn when no tool call came, and the rest after a day.
+
 ## Letta Code
 
 Letta Code has mods. `install` writes `~/.letta/mods/extra-memory.js`, which loads `client/letta-mod.ts` from your copy of the

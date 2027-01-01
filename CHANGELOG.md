@@ -6,6 +6,15 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.87.0
+
+### Added
+
+- [Grok Build](docs/reference/supported-tools.md), the command-line tool of xAI, is supported: `extra-memory install grok-build` adds
+  the hooks and the MCP server. Its sessions and subagents are stored, past work comes with the first tool call of an answer, and
+  `resume` opens a session again.
+- `commands` knows the commands that Grok Build ran.
+
 ## 2.86.0
 
 ### Added
