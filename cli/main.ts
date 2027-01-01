@@ -657,6 +657,19 @@ export const COMMANDS: Record<string, Command> = {
 			return install(args, values["dry-run"] === true);
 		},
 	},
+	uninstall: {
+		summary: "Disconnect AI tools from the memory",
+		usage: "uninstall <tool...>",
+		examples: ["uninstall codex --dry-run", "uninstall codex gemini"],
+		flags: { "dry-run": "Say what would change, and change nothing" },
+		args: [1, Infinity],
+		local: true,
+		async run(_config, args, values) {
+			const unknown = args.find((name) => !Object.hasOwn(CLIENTS, name));
+			if (unknown !== undefined) throw new UsageError(`unknown tool "${unknown}". Known: ${Object.keys(CLIENTS).join(", ")}`);
+			return (await import("./uninstall")).uninstall(args, values["dry-run"] === true);
+		},
+	},
 	update: {
 		summary: "Get the newest version, and restart the memory if it runs here",
 		usage: "update",
@@ -686,7 +699,7 @@ export const COMMANDS: Record<string, Command> = {
 };
 
 /** What a shell can complete as the first word after a command. */
-const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], machines: ["rename"], private: ["add", "remove"], keep: ["forever"], start: ["on", "off"], copies: ["on", "off"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS) };
+const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"], machines: ["rename"], private: ["add", "remove"], keep: ["forever"], start: ["on", "off"], copies: ["on", "off"], lists: ["add", "start", "done", "drop"], completion: ["bash", "zsh", "fish"], install: Object.keys(CLIENTS), uninstall: Object.keys(CLIENTS) };
 
 const completable = () => Object.entries(COMMANDS).map(([name, c]) => ({ name, summary: c.summary, words: WORDS[name] ?? [],
 	flags: [...Object.entries(c.flags), ["json", "Print JSON"], ["help", "Show help"]].map(([flag, help]) => {

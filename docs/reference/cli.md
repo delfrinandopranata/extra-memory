@@ -594,6 +594,21 @@ repository. It keeps your other settings and hooks, and saves the old file besid
 |---|---|
 | `--dry-run` | Say what would change, and change nothing |
 
+## uninstall
+
+`extra-memory uninstall <tool...>` disconnects AI tools on this machine. It takes out the hooks, the plugin and the MCP server
+that [`install`](#install) put in, also those of an older copy of the repository. Your other settings, hooks and comments
+stay, and the old file is saved beside each file it changes, with `.bak-extra-memory` at the end.
+
+From then on, new sessions of that tool are not stored, and `doctor` and `install` without a name leave it out. What is
+already stored stays. `extra-memory install <tool>` connects it again.
+
+VS Code and Copilot CLI share their hooks and sessions. While one of them is connected, these stay.
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | Say what would change, and change nothing |
+
 ## update
 
 `extra-memory update` gets the newest version with git, and restarts the memory if it runs on this machine: with the

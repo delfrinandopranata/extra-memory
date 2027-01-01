@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.97.0
+
+### Added
+
+- [`extra-memory uninstall <tool>`](docs/reference/cli.md#uninstall) disconnects an AI tool: it takes out the hooks, the plugin and
+  the MCP server, and leaves your other settings and comments as they are. New sessions of that tool are no longer stored.
+
 ## 2.96.0
 
 ### Added

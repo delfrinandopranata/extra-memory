@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmod, lstat, mkdtemp, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Settings, addToCommented, shellPath, withHooks, withTomlHooks, withYamlServer } from "./install";
+import { CLIENTS, type Settings, addToCommented, shellPath, withHooks, withTomlHooks, withYamlServer } from "./install";
 
 const SET = { hooks: { SessionStart: "session-start", UserPromptSubmit: "prompt", Stop: "stop" }, timeout: 5 } as const;
 const command = (event: string, s: any) => s.hooks[event].flatMap((g: any) => g.hooks.map((h: any) => h.command));
@@ -40,8 +40,18 @@ beforeAll(async () => {
 	}
 });
 afterAll(() => rm(dir, { recursive: true, force: true }));
-const run = async (args: string[], env: Record<string, string> = {}) => {
-	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
+/** Every file there, without the backups and the log of calls. */
+const snapshot = async () => {
+	const files: Record<string, string> = {};
+	for await (const path of new Bun.Glob("**/*").scan({ cwd: dir, dot: true })) if (!/^(bin|a|\.bun)\/|^(calls|real)|\.bak-|disconnected\.json$/.test(path)) files[path] = await file(path).text();
+	return files;
+};
+const parsed = (path: string, text: string): any => (!text.trim() ? {} : path.endsWith(".toml") ? Bun.TOML.parse(text) : /\.ya?ml$/.test(path) ? Bun.YAML.parse(text) : path.includes(".json") ? Bun.JSONC.parse(text) : text);
+/** Without the names of ours, and without the empty objects that are left where they were. */
+const bare = (value: any): any => (value === null || typeof value !== "object" || Array.isArray(value) ? value : Object.fromEntries(Object.entries(value)
+	.filter(([key]) => key !== "extra-memory" && key !== "claude-extra-mem").map(([key, v]) => [key, bare(v)]).filter(([key, v]) => key !== "version" && !(typeof v === "object" && v !== null && Object.keys(v).length === 0))));
+const run = async (args: string[], env: Record<string, string> = {}, command = "install") => {
+	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), command, ...args], { stdout: "pipe", stderr: "pipe",
 		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", XUM_ROOT: "", MUX_ROOT: "", NANOCODER_CONFIG_DIR: "", NANOCODER_DATA_DIR: "", XDG_DATA_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
@@ -94,6 +104,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".xum/mcp.jsonc"), '// servers\n{ "servers": { "mine": "run it", }, }\n');
 	const desktop = process.platform === "darwin" ? "Library/Application Support/Claude" : ".config/Claude";
 	await Bun.write(file(`${desktop}/claude_desktop_config.json`), '{"preferences":{"a":1}}');
+	const before = await snapshot();
 	expect(await run([])).toMatchObject({ code: 0, err: expect.stringContaining("Connecting VS Code ...") });
 	const copilot = await file(".copilot/hooks/extra-memory.json").json();
 	expect(copilot.version).toBe(1);
@@ -173,6 +184,33 @@ test("without names, every tool that is found is connected, and other settings s
 	expect(await loader.text()).toContain(JSON.stringify(process.execPath));
 	expect((await file(".config/opencode/opencode.json").json()).mcp["extra-memory"]).toMatchObject({ type: "local", enabled: true });
 	expect(await file("calls").text()).toContain('code --add-mcp {"name":"extra-memory","type":"stdio"');
+
+	const names = Object.keys(CLIENTS), installed = await snapshot();
+	expect((await run([...names, "--dry-run"], {}, "uninstall")).code).toBe(0);
+	expect(await snapshot()).toEqual(installed);
+	const gone = await run(names, {}, "uninstall");
+	expect(gone).toMatchObject({ code: 0, err: expect.stringContaining("Disconnecting Codex CLI ...") });
+	const after = await snapshot();
+	// What was there is as before, except for what was already ours. What is new holds nothing of ours.
+	for (const [path, text] of Object.entries(after)) {
+		const now = parsed(path, text), was = parsed(path, before[path] ?? "");
+		expect({ path, text: text.includes("mcp/server.ts") || text.includes("client/hook.ts") }).toEqual({ path, text: false });
+		if (before[path] !== undefined && path !== ".openclaw/openclaw.json") expect({ path, now: bare(now) }).toEqual({ path, now: bare(was) });
+	}
+	expect(Object.keys(before).filter((path) => after[path] === undefined)).toEqual([]);
+	for (const path of [".config/zed/settings.json", ".config/kilo/kilo.jsonc", ".xum/mcp.jsonc"]) for (const note of before[path].match(/\/\/.*/g)!) expect(after[path]).toContain(note);
+	for (const path of [".kimi-code/config.toml", ".vibe/hooks.toml", ".grok/config.toml", ".config/goose/config.yaml"]) expect(after[path]).toBe(before[path]);
+	expect(Object.keys(after).filter((path) => path.includes("plugins/extra-memory") || path.includes("extensions/extra-memory") || path.includes("openclaw-plugin/"))).toEqual([]);
+	const calls = await file("calls").text();
+	for (const call of ["claude mcp remove --scope user extra-memory", "vibe mcp remove extra-memory", "openclaw plugins uninstall --force --keep-files extra-memory", "openclaw mcp unset extra-memory"]) expect(calls.trimEnd().split("\n").slice(-8)).toContain(call);
+	expect((await run(["gemini"], {}, "uninstall")).out).toContain("nothing of extra-memory was found");
+	// `install` leaves them out now, unless they are named.
+	expect(await run([])).toMatchObject({ code: 1, err: expect.stringContaining("was disconnected. Name one") });
+	const off = async () => file(".extra-memory/disconnected.json").json();
+	expect(await off()).toEqual([...names].sort());
+	expect((await run(["gemini", "copilot"])).code).toBe(0);
+	expect(await off()).toEqual(names.filter((name) => !["gemini", "copilot", "vscode"].includes(name)).sort());
+	expect((await run([])).out).toContain("Left out, as you disconnected them: Claude Code, ");
 });
 test("VS Code gets the hooks that its Copilot agent shares with Copilot CLI", async () => {
 	const home = await mkdtemp(join(tmpdir(), "xm-vscode-")), hooks = Bun.file(join(home, "copilot/hooks/extra-memory.json"));

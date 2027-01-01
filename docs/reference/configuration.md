@@ -26,6 +26,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | `copies/` | Daily copies of the memory of another machine, made with `extra-memory copies on` |
 | `copies.json` | Says that this machine makes these copies, and the full path of the password file, if any |
 | `outbox/` | Turns of Gemini CLI, Cursor, opencode and Kilo Code that still have to be sent |
+| `disconnected.json` | The AI tools whose sessions are not stored on this machine. Made by `uninstall` |
 | `recall-off` | While it exists, prompts bring up nothing on this machine. Made by `recall --off` |
 | `start` | How many recent sessions a new AI session on this machine gets, 0 for nothing at all. Made by `start <number>` and `start off` |
 | `recent.ok` | Start of the last catch-up pass without failures |
