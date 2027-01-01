@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.195.0
+
+### Added
+
+- [`extra-memory tokens`](docs/reference/cli.md#tokens) also counts Letta Code and the OpenHands CLI. Run `bun client/ingest.ts --all` once on each machine to count the earlier sessions too.
+
 ## 2.194.0
 
 ### Added

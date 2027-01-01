@@ -103,6 +103,22 @@ export function droidTokens(settings: string, file: string, session: string, at:
 		input: number(used.inputTokens), output: number(used.outputTokens), cache_read: number(used.cacheReadTokens), cache_write: number(used.cacheCreationTokens) }) ?? []);
 }
 
+/** Letta Code writes as Pi does, but a fork gives the lines new ids and keeps their times. */
+export function lettaTokens(raw: string, meta: { session: string; agent: string }): TokenCount | null {
+	const count = piTokens(raw, { session: meta.session, client: "letta" });
+	return count && { ...count, uuid: `letta:${meta.agent}:${Date.parse(count.ts)}` };
+}
+
+/** The OpenHands CLI keeps what a conversation took, for each use of a model. Those of its subagents are in it too. The model is named as provider/model, and the input holds what the cache gave and took. */
+export function openhandsTokens(state: string, session: string, at: number): TokenCount[] {
+	const { stats } = JSON.parse(state) as { stats?: { usage_to_metrics?: Record<string, { model_name?: unknown; accumulated_token_usage?: Record<string, unknown> | null }> } };
+	return Object.entries(stats?.usage_to_metrics ?? {}).flatMap(([use, { model_name, accumulated_token_usage: used }]) => {
+		const cache_read = number(used?.cache_read_tokens), cache_write = number(used?.cache_write_tokens);
+		return some({ uuid: `openhands:${session}:${use}`, session_id: session, ts: new Date(at).toISOString(), model: named(named(model_name)?.split("/").at(-1)),
+			input: Math.max(0, number(used?.prompt_tokens) - cache_read - cache_write), output: number(used?.completion_tokens), cache_read, cache_write }) ?? [];
+	});
+}
+
 /** Mistral Vibe keeps only what the whole session took, and its last model. The input holds what the cache gave. */
 export function vibeTokens(meta: string, file: string, session: string, at: number): TokenCount | null {
 	const { token_usage: used, config } = JSON.parse(meta) as { token_usage?: Record<string, unknown>; config?: { model_name?: unknown } };

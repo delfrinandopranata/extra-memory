@@ -27,7 +27,7 @@ import { hermesFiles, hermesMessages, isHermesFile } from "./hermes";
 import { isKimiFile, kimiEvents, kimiMeta, kimiSessions } from "./kimi";
 import { isOpenclawFile, openclawFiles, openclawSessions } from "./openclaw";
 import { isLettaFile, lettaEvents, lettaMeta, lettaSessions } from "./letta";
-import { isOpenhandsDir, openhandsNew, openhandsSessions } from "./openhands";
+import { isOpenhandsDir, openhandsCounts, openhandsNew, openhandsSessions } from "./openhands";
 import { isNanocoderFile, nanocoderEvents, nanocoderFiles } from "./nanocoder";
 import { sendOutbox } from "./outbox";
 import { isLlxprtFile, llxprtEvents, llxprtMeta, llxprtSessions } from "./llxprt";
@@ -38,7 +38,7 @@ import { isPiFile, ompSessions, piEvents, piMeta, piSessions } from "./pi";
 import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
 import { isVibeSession, vibeChanged, vibeEvents, vibeSessions } from "./vibe";
 import type { TokenCount } from "../server/event";
-import { claudeTokens, codebuddyTokens, codexTokens, copilotTokens, droidTokens, grokTokens, kimiTokens, piTokens, qwenTokens, sendTokens } from "./tokens";
+import { claudeTokens, codebuddyTokens, codexTokens, copilotTokens, droidTokens, grokTokens, kimiTokens, lettaTokens, openhandsTokens, piTokens, qwenTokens, sendTokens } from "./tokens";
 import { isXumFile, xumEvents, xumFiles } from "./xum";
 import { QUIET_MS, zedEvents, zedRows, zedThreads } from "./zed";
 
@@ -156,6 +156,7 @@ async function counterOf(path: string, model: string | null): Promise<{ count: (
 		return meta && { count(raw) { const read = codexTokens(raw, meta, model); model = read.model; return read.count; }, model: () => model };
 	}
 	if (isPiFile(path)) { const meta = await piMeta(path); return meta && { count: (raw) => piTokens(raw, meta) }; }
+	if (isLettaFile(path)) { const meta = await lettaMeta(path); return meta && { count: (raw) => (meta.sub ? null : lettaTokens(raw, meta)) }; }
 	if (isCodebuddyFile(path)) return { count: (raw) => codebuddyTokens(raw, codebuddyParent(path)) };
 	if (isQwenFile(path)) return { count: qwenTokens };
 	if (isKimiFile(path)) { const meta = await kimiMeta(path); return meta && { count: (raw) => kimiTokens(raw, meta.session) }; }
@@ -349,9 +350,10 @@ export async function ingestMastracode(config: ClientConfig, file: string, state
 
 /** Sends what is new in one conversation of the OpenHands CLI. The state keeps the number of the next event. */
 export async function ingestOpenhands(config: ClientConfig, dir: string, state: State, own = false): Promise<number> {
-	const { events, next } = await openhandsNew(dir, state[dir]?.offset ?? 0);
+	const { events, next } = await openhandsNew(dir, countedState(state, dir)?.offset ?? 0);
 	const sent = await sendEvents(config, events, own);
-	state[dir] = { offset: next, size: 0 };
+	await sendTokens(config, await openhandsCounts(dir));
+	state[dir] = { offset: next, size: 0, counted: true };
 	return sent;
 }
 
