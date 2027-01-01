@@ -7,6 +7,7 @@
 import { parseArgs } from "node:util";
 import { version } from "../package.json";
 import { api, dayStart, loadConfig, MACHINE, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
+import { brief } from "./brief";
 import { sessionChanges } from "./changes";
 import { copies } from "./copies";
 import { browse } from "./browse";
@@ -389,6 +390,14 @@ export const COMMANDS: Record<string, Command> = {
 			if (values.port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new UsageError(`--port must be a whole number from 1 to 65535, not "${values.port}"`);
 			return browse(config, !values["no-open"], port);
 		},
+	},
+	brief: {
+		summary: "Collect past work about a subject as one text, to paste into any AI chat",
+		usage: "brief <words...>",
+		examples: ["brief payment retries", "brief tunnel timeout --project '*' --limit 3", "brief release --tag acme > brief.md"],
+		flags: { project: `${PROJECT_HELP}; '*' looks in every project`, tag: "Only sessions with this tag", ...RANGE_FLAGS, limit: "How many sessions, 1 to 20 (default 5)" },
+		args: [1, Infinity],
+		run: (config, words, values) => brief(config, words, { ...projectFilter(values), tag: values.tag, machine: values.machine, client: values.client, since: values.since, until: values.until }, limitOf(values, 5, 20)),
 	},
 	recap: {
 		summary: "Show what was done on each day, as Markdown",

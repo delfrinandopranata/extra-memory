@@ -46,6 +46,7 @@
 | `cli/space.ts` | What takes the disk space |
 | `cli/start.ts` | Shows what a new session gets, and sets how much |
 | `cli/tag.ts` | Tags of sessions |
+| `cli/brief.ts` | Past work about a subject as one text, for an AI chat |
 | `cli/browse.ts` | The memory as pages for a browser on this machine |
 | `cli/folder.ts` | Every session as a Markdown file in a folder |
 | `cli/page.ts` | A session as a web page |
