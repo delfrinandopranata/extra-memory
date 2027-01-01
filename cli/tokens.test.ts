@@ -33,6 +33,12 @@ test("shows the tokens per model, day and project", async () => {
 		await post("/x/ingest", { events: [{ uuid: "c", session_id: "c", project: "blog", ts: "2026-02-01T12:00:00Z", kind: "prompt", text: "hi", machine: "m", client: "codex" }] });
 		await post("/x/tokens", { counts: [{ uuid: "3", session_id: "c", ts: "2026-02-01T12:00:00Z", model: "gpt-x", input: 5_000_000, output: 0, cache_read: 0, cache_write: 0 }, { uuid: "4", session_id: "c", ts: "2026-02-01T12:00:00Z", model: "other", input: 1, output: 0, cache_read: 0, cache_write: 0 }] });
 		expect((await tokens(config, { since: "2026-01-01" }, false, prices)).text).toContain("missing: other\n\n        cost  project\n       10.00  blog, without other\n        3.95  shop\n\n");
+		expect(priced.text).not.toContain("tag");
+		await post("/x/session/tag", { id: "c", add: ["acme"] });
+		await post("/x/session/tag", { id: "a", add: ["acme", "x"] });
+		const tagged = (await tokens(config, { since: "2026-01-01" }, false, prices)).text;
+		expect(tagged).toContain("\n\n        cost  tag\n       13.95  #acme, without other\n        3.95  #x\n\n");
+		expect(tagged).toMatch(/ to cache {2}tag\n.* #acme\n.* #x\n {2}A session with two tags counts for each\n/);
 		expect(tokens(config, filter, true, prices)).rejects.toThrow("--csv");
 		expect((await tokens(config, filter, true)).text).toBe("day,input,output,cache_read,cache_write\n2026-05-01,1234,56,7890000,0\n2026-04-01,1,560,0,0");
 		expect((await tokens(config, filter, true, undefined, "month")).text).toBe("month,input,output,cache_read,cache_write\n2026-05,1234,56,7890000,0\n2026-04,1,560,0,0");

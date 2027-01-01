@@ -8,7 +8,8 @@ import { OldMemoryError, UsageError } from "./usage";
 
 export interface Sum { sessions: number; input: number; output: number; cache_read: number; cache_write: number }
 export interface Tokens { since: string; until?: string | null; per?: Per; periods?: (Sum & { start: string })[]; totals: Sum; days: (Sum & { day: string })[]; day_count: number; models: (Sum & { model: string })[]; /** The models of each are missing in a memory from before 2.199.0. */
-	projects: (Sum & { project: string; models?: (Sum & { model: string })[] })[]; clients: (Sum & { client: string })[]; machines: (Sum & { machine: string })[];
+	projects: (Sum & { project: string; models?: (Sum & { model: string })[] })[]; /** Missing in a memory from before 2.205.0. */
+	tags?: (Sum & { tag: string; models: (Sum & { model: string })[] })[]; clients: (Sum & { client: string })[]; machines: (Sum & { machine: string })[];
 	/** The 10 whose models wrote most. Missing in a memory from before 2.173.0. */
 	sessions?: (Omit<Sum, "sessions"> & { session_id: string; project: string; client: string | null; last_ts: string; first_prompt: string | null })[] }
 
@@ -78,14 +79,16 @@ export function costs(models: Tokens["models"], prices: Prices) {
 	return { total: known.reduce((sum, m) => sum + m.cost, 0), models: known, without_price: unknown };
 }
 
+const dearest = <T extends { models?: Tokens["models"] }, N>(list: T[], prices: Prices, name: (x: T) => N) => list.flatMap((x) => {
+	if (x.models === undefined) return [];
+	const { total, without_price } = costs(x.models, prices);
+	return [{ ...name(x), cost: total, without_price }];
+}).sort((a, b) => b.cost - a.cost);
+
 /** What each project cost, the dearest first. */
-export function projectCosts(projects: Tokens["projects"], prices: Prices) {
-	return projects.flatMap(({ project, models }) => {
-		if (models === undefined) return [];
-		const { total, without_price } = costs(models, prices);
-		return [{ project, cost: total, without_price }];
-	}).sort((a, b) => b.cost - a.cost);
-}
+export const projectCosts = (projects: Tokens["projects"], prices: Prices) => dearest(projects, prices, ({ project }) => ({ project }));
+/** What each tag cost, the dearest first. A session with two tags counts for each. */
+export const tagCosts = (tags: Tokens["tags"], prices: Prices) => dearest(tags ?? [], prices, ({ tag }) => ({ tag }));
 
 /** "20% more, 1.2M instead of 1.0M". */
 function change(is: number, was: number, show: (n: number) => string): string {
@@ -129,19 +132,21 @@ export async function tokens(config: ClientConfig, filter: Record<string, string
 	const query = new URLSearchParams(Object.entries({ ...filter, per, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }).filter((e): e is [string, string] => e[1] !== undefined));
 	const counted = await api<Tokens>(config, `/x/tokens?${query}`, { timeoutMs: 120_000 }).catch((error) => { throw / 404: /.test(String(error)) ? new OldMemoryError() : error; });
 	if (per !== undefined && counted.periods === undefined) throw new OldMemoryError();
-	const cost = prices && { ...costs(counted.models, prices), projects: projectCosts(counted.projects, prices) }, data = { ...counted, ...(cost && { cost }) };
+	const cost = prices && { ...costs(counted.models, prices), projects: projectCosts(counted.projects, prices), ...(counted.tags && { tags: tagCosts(counted.tags, prices) }) }, data = { ...counted, ...(cost && { cost }) };
 	const periods = data.periods?.map(({ start, ...sum }) => ({ day: start, ...sum }));
 	if (csv) return { data, text: [`${per ?? "day"},input,output,cache_read,cache_write`, ...(periods ?? data.days).map((d) => [d.day, d.input, d.output, d.cache_read, d.cache_write].join(","))].join("\n") };
 	const since = `Since ${data.since.slice(0, 16).replace("T", " ")} UTC${filter.until === undefined ? "" : `, until ${filter.until}`}`;
 	if (data.totals.sessions === 0) return { data, text: `${since}: no tokens are stored. Only sessions of Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Deep Agents Code, Factory droid, Gemini CLI, gptme, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Letta Code, Mastra Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, opencode, OpenHands CLI, Pi and Qwen Code have them.\nRead those of earlier sessions on each machine with: bun client/ingest.ts --all` };
-	const { totals } = data, older = data.day_count - data.days.length;
+	const perPart = (title: string, list: { name: string; cost: number; without_price: string[] }[]) => ["", `  ${"cost".padStart(10)}  ${title}`, ...list.map((p) => `  ${p.cost.toFixed(2).padStart(10)}  ${p.name}${p.without_price.length > 0 ? `, without ${p.without_price.join(", ")}` : ""}`)];
+	const { totals } = data, tags = data.tags ?? [], older = data.day_count - data.days.length;
 	return { data, text: [`${since}: ${totals.sessions} session${totals.sessions === 1 ? "" : "s"}`, ...table("all", [["together", totals]]),
 		...(cost ? ["", `  ${"cost".padStart(10)}  at your prices`, ...[...cost.models, { model: "together", cost: cost.total }].map((m) => `  ${m.cost.toFixed(2).padStart(10)}  ${m.model}`),
 			...(cost.without_price.length > 0 ? [`  Not in it, as a price is missing: ${cost.without_price.join(", ")}`] : []),
-			...(cost.projects.length > 1 ? ["", `  ${"cost".padStart(10)}  project`, ...cost.projects.map((p) => `  ${p.cost.toFixed(2).padStart(10)}  ${p.project}${p.without_price.length > 0 ? `, without ${p.without_price.join(", ")}` : ""}`)] : [])] : []),
+			...(cost.projects.length > 1 ? perPart("project", cost.projects.map((p) => ({ ...p, name: p.project }))) : []),
+			...(cost.tags && cost.tags.length > 0 ? perPart("tag", cost.tags.map((t) => ({ ...t, name: `#${t.tag}` }))) : [])] : []),
 		...table("model", data.models.map((m) => [m.model, m])), ...(periods ? table(per === "week" ? "week from" : "month", periods.map((p) => [p.day, p])) : table("day", data.days.map((d) => [d.day, d]))),
 		...(older > 0 && !periods ? [`  ${older} earlier days are not shown. See them with --until`] : []),
-		...table("project", data.projects.map((p) => [p.project, p])), ...table("AI tool", data.clients.map((c) => [c.client, c])),
+		...table("project", data.projects.map((p) => [p.project, p])), ...table("tag", tags.map((t) => [`#${t.tag}`, t])), ...(tags.length > 1 ? ["  A session with two tags counts for each"] : []), ...table("AI tool", data.clients.map((c) => [c.client, c])),
 		...(data.machines.length > 1 ? table("machine", data.machines.map((m) => [m.machine, m])) : []),
 		...(totals.sessions > 1 ? table("session with most output", (data.sessions ?? []).map((s) => [`${s.project}  ${(s.first_prompt ?? "").replace(/\s+/g, " ").trim().slice(0, 60)}  ${s.session_id}`, s])) : [])].join("\n") };
 }

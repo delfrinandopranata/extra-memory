@@ -20,7 +20,7 @@ import { during, report, time, totals, usedLine } from "./report";
 import { resumeCommand } from "./resume";
 import { transcript, withoutTags } from "./transcript";
 import { size, type Space } from "./space";
-import { costs, projectCosts, readPrices, SAVED_PRICES, short as rounded, tokenLine, type Sum, type Tokens } from "./tokens";
+import { costs, projectCosts, readPrices, SAVED_PRICES, short as rounded, tagCosts, tokenLine, type Sum, type Tokens } from "./tokens";
 import { InputError, UsageError } from "./usage";
 import { periodsBetween, when as cameUp } from "./when";
 import { why } from "./why";
@@ -310,9 +310,9 @@ async function numbers(get: Get, q: URLSearchParams, pricesPath?: string): Promi
 		rows("Projects", "Project", data.projects, (p) => html`<a href="${link("/", { project: p.project })}">${label(p.project, "Unnamed project")}</a>`), rows("AI tools", "AI tool", data.clients, (c) => c.client), rows("Machines", "Machine", data.machines, (m) => m.machine),
 		table("Most used tool calls", ["Tool", "Calls"], data.tools.map((t) => [t.tool, n(t.calls)]), data.tools.map((t) => t.calls)),
 		used !== null && used.totals.sessions > 0 && [html`<h2 id="tokens">Tokens</h2><p>${some(used.totals.sessions, "session")} of AI tools that say how many tokens they used: ${n(used.totals.input)} new input, ${n(used.totals.output)} output, ${n(used.totals.cache_read)} read from the cache and ${n(used.totals.cache_write)} written to it.${cost && ` At your prices they cost ${cost.total.toFixed(2)}${cost.without_price.length > 0 ? `, without ${cost.without_price.join(", ")}, as a price is missing` : ""}.`}</p>`,
-			cost && money("Cost per model", "Model", cost.models.map((m) => ({ name: m.model, cost: m.cost }))), prices && project === undefined && money("Cost per project", "Project", projectCosts(used.projects, prices).map((p) => ({ ...p, name: label(p.project, "Unnamed project") }))),
+			cost && money("Cost per model", "Model", cost.models.map((m) => ({ name: m.model, cost: m.cost }))), prices && project === undefined && money("Cost per project", "Project", projectCosts(used.projects, prices).map((p) => ({ ...p, name: label(p.project, "Unnamed project") }))), prices && money("Cost per tag", "Tag", tagCosts(used.tags, prices).map((t) => ({ ...t, name: `#${t.tag}` }))),
 			tokenRows("Tokens per model", "Model", used.models, (m) => m.model), tokenRows(used.day_count > used.days.length ? `Tokens on the newest ${used.days.length} of ${used.day_count} days` : "Tokens per day", "Day", used.days, (d) => d.day),
-			project === undefined && tokenRows("Tokens per project", "Project", used.projects, (p) => label(p.project, "Unnamed project")), tokenRows("Tokens per AI tool", "AI tool", used.clients, (c) => c.client),
+			project === undefined && tokenRows("Tokens per project", "Project", used.projects, (p) => label(p.project, "Unnamed project")), tokenRows("Tokens per tag", "Tag", used.tags ?? [], (t) => html`<a href="${link("/", { tag: t.tag, project })}">#${t.tag}</a>`), tokenRows("Tokens per AI tool", "AI tool", used.clients, (c) => c.client),
 			tokenRows("Sessions with most output", "Session", used.sessions ?? [], (s) => html`<a href="${link("/session", { id: s.session_id })}">${label(s.first_prompt, s.session_id)}</a>`)]]);
 }
 

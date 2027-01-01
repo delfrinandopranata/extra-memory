@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.205.0
+
+### Added
+
+- [`extra-memory tokens`](docs/reference/cli.md#tokens) also shows the tokens of each tag, for example of each client, and with your prices what they cost. So do "Numbers" in `extra-memory browse`, the MCP tool `tokens` and `GET /x/tokens`.
+
 ## 2.204.0
 
 ### Added

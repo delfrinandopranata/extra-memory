@@ -41,7 +41,12 @@ describe.each(databases)("token counts on %s", (_name, open) => {
 		expect((await call(`/x/session?id=${run}-b`)).body.session.tokens).toMatchObject({ input: 3_000_000_000, models: [] });
 		await call("/x/session/tag", { id: `${run}-b`, add: ["acme"] });
 		expect((await counted("&tag=acme")).totals).toMatchObject({ sessions: 1, output: 10 });
-		expect(await counted("&since=2027-01-01&machine=none")).toMatchObject({ totals: { sessions: 0, input: 0 }, days: [], models: [], sessions: [] });
+		await call("/x/session/tag", { id: `${run}-a`, add: ["acme", "both"] });
+		expect((await counted()).tags).toEqual([
+			{ tag: "acme", sessions: 2, input: 3_000_000_001, output: 22, cache_read: 200, cache_write: 10, models: [expect.objectContaining({ model: "opus", output: 12 }), expect.objectContaining({ model: "unknown", output: 10 })] },
+			{ tag: "both", sessions: 1, input: 1, output: 12, cache_read: 100, cache_write: 5, models: [{ model: "opus", sessions: 1, input: 1, output: 12, cache_read: 100, cache_write: 5 }] }]);
+		expect((await counted("&machine=box")).tags.map((t: any) => [t.tag, t.output])).toEqual([["acme", 10]]);
+		expect(await counted("&since=2027-01-01&machine=none")).toMatchObject({ totals: { sessions: 0, input: 0 }, days: [], models: [], tags: [], sessions: [] });
 	});
 	test("weeks begin on Monday, and a session counts once in each", async () => {
 		const day = (n: number, ts: string) => count(n, "a", { ts: `${ts}T10:00:00Z`, output: 1 });
