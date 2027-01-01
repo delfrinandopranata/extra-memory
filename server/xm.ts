@@ -1508,6 +1508,22 @@ async function newTags(sql: Db, request: Request, url: URL): Promise<Response> {
 	});
 }
 
+/** GET: what an hour of work with each tag costs. POST: sets it for one tag, or takes it off. */
+async function tagRates(sql: Db, request: Request): Promise<Response> {
+	if (request.method === "GET") {
+		const [row] = await sql`SELECT value FROM xm.settings WHERE key = 'tag_rates'`;
+		return json(200, { rates: Object.entries((row?.value ?? {}) as Record<string, number>).map(([tag, rate]) => ({ tag, rate })).sort((a, b) => a.tag.localeCompare(b.tag)) });
+	}
+	const body = await objectBody(request), tag = oneTag(body.tag), { rate } = body;
+	if (tag === null || rate === undefined) throw new BadRequest("tag and rate are required");
+	if (rate === null) await sql`UPDATE xm.settings SET value = value - ${tag}::text WHERE key = 'tag_rates'`;
+	else {
+		if (typeof rate !== "number" || !(rate >= 0.01) || rate >= 1e9 || Number(rate.toFixed(2)) !== rate) throw new BadRequest("rate must be an amount for an hour, such as 90 or 90.5, or null");
+		await sql`INSERT INTO xm.settings (key, value) VALUES ('tag_rates', ${JSON.stringify({ [tag]: rate })}::text::jsonb) ON CONFLICT (key) DO UPDATE SET value = xm.settings.value || EXCLUDED.value`;
+	}
+	return json(200, { tag, rate });
+}
+
 async function tagSession(sql: Db, body: Record<string, unknown>): Promise<Response> {
 	const given = optional(body.id, "id");
 	if (given === null || (body.add === undefined) === (body.remove === undefined)) throw new BadRequest("id, and add or remove, are required");
@@ -1663,6 +1679,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/project/tags" && (request.method === "GET" || request.method === "POST")) return newTags(sql, request, new URL(request.url));
 	if (pathname === "/x/session/tag" && request.method === "POST") return tagSession(sql, await objectBody(request));
 	if (pathname === "/x/tags" && request.method === "GET") return tags(sql, url);
+	if (pathname === "/x/tags/rates" && (request.method === "GET" || request.method === "POST")) return tagRates(sql, request);
 	if (pathname === "/x/note" && request.method === "POST") return editNote(sql, await objectBody(request));
 	if (pathname === "/x/session/move" && request.method === "POST") return moveSession(sql, await objectBody(request));
 	if (pathname === "/x/sessions" && request.method === "GET") return sessions(sql, url);

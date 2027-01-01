@@ -1,5 +1,6 @@
 /** `extra-memory tag`: words that group sessions, across projects and machines. */
 import { api, type ClientConfig } from "../client/common";
+import { savedRates } from "./rates";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 
 const TIMEOUT_MS = 10_000;
@@ -21,9 +22,10 @@ export async function tagNew(config: ClientConfig, words: string[], project: str
 
 export async function tags(config: ClientConfig, project: string | undefined) {
 	const data = await api<{ tags: { tag: string; sessions: number; last_ts: string }[] }>(config, `/x/tags${project === undefined ? "" : `?${new URLSearchParams({ project })}`}`, { timeoutMs: TIMEOUT_MS });
-	const auto = await projectTags(config, project), rules = [...Map.groupBy(auto, (r) => r.project)].map(([name, all]) => `New sessions of ${name} get: ${list(all.map((r) => r.tag))}`);
-	return { data: { ...data, project_tags: auto }, text: [data.tags.length === 0 ? `No session ${project === undefined ? "" : `of project ${project} `}has a tag yet. Give one with: extra-memory tag <id> <tag>`
-		: data.tags.map((t) => `#${t.tag}  ${count(t.sessions, "session")}, last on ${t.last_ts.slice(0, 10)}`).join("\n"), ...(rules.length > 0 ? ["", ...rules] : [])].join("\n") };
+	const [auto, rates] = await Promise.all([projectTags(config, project), savedRates(config)]), price = (tag: string) => (rates.has(tag) ? `, ${rates.get(tag)} an hour` : ""), unused = project === undefined ? [...rates.keys()].filter((tag) => !data.tags.some((t) => t.tag === tag)) : [];
+	const rules = [...Map.groupBy(auto, (r) => r.project)].map(([name, all]) => `New sessions of ${name} get: ${list(all.map((r) => r.tag))}`);
+	return { data: { tags: data.tags.map((t) => (rates.has(t.tag) ? { ...t, rate: rates.get(t.tag) } : t)), project_tags: auto }, text: [data.tags.length === 0 ? `No session ${project === undefined ? "" : `of project ${project} `}has a tag yet. Give one with: extra-memory tag <id> <tag>`
+		: data.tags.map((t) => `#${t.tag}  ${count(t.sessions, "session")}, last on ${t.last_ts.slice(0, 10)}${price(t.tag)}`).join("\n"), ...unused.map((tag) => `#${tag}  no session yet${price(tag)}`), ...(rules.length > 0 ? ["", ...rules] : [])].join("\n") };
 }
 
 export async function tag(config: ClientConfig, id: string, words: string[], remove: boolean) {
@@ -50,12 +52,18 @@ export async function renameTag(config: ClientConfig, given: string, wanted: str
 			done.add(id);
 		}
 	}
+	const rates = await savedRates(config), rate = rates.get(from);
+	const rated = rate === undefined ? 0 : 1;
+	if (rate !== undefined) {
+		if (!rates.has(to)) await api(config, "/x/tags/rates", { body: { tag: to, rate }, timeoutMs: TIMEOUT_MS });
+		await api(config, "/x/tags/rates", { body: { tag: from, rate: null }, timeoutMs: TIMEOUT_MS });
+	}
 	const rules = (await projectTags(config)).filter((r) => r.tag === from);
 	for (const { project } of rules) {
 		await api(config, "/x/project/tags", { body: { project, add: [to] }, timeoutMs: TIMEOUT_MS });
 		await api(config, "/x/project/tags", { body: { project, remove: [from] }, timeoutMs: TIMEOUT_MS });
 	}
-	if (done.size + rules.length === 0) throw new InputError(`No session has the tag #${from}.\nSee all tags with: extra-memory tag`);
+	if (done.size + rules.length + rated === 0) throw new InputError(`No session has the tag #${from}.\nSee all tags with: extra-memory tag`);
 	return { data: { tag: from, to, sessions: done.size }, text: `#${from} is now #${to}, in ${count(done.size, "session")}.` };
 }
 

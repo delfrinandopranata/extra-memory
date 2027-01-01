@@ -59,6 +59,8 @@ The memory knows when you worked with an AI tool, on which project and on what. 
 - They add up the time between stored prompts, replies and tool calls. A pause of more than 15 minutes, or than `--pause`, is not counted, and work without an
   AI tool is not in them. Check them before you bill them. [`hours`](../reference/cli.md#hours) has the details.
 - A date such as `2026-12-01` begins at midnight UTC.
+- With several clients, save the rate of each once: `extra-memory tag acme --rate 90`. Then `extra-memory hours --by tag --during last-month --rate saved`
+  shows the hours and the amount of every client.
 
 ## In an AI tool
 

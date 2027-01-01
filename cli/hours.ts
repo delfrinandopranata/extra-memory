@@ -67,18 +67,19 @@ export const GROUPINGS = ["tag", "client", "machine", "session"] as const;
 export type By = (typeof GROUPINGS)[number];
 
 /** The hours of each tag, AI tool, machine or session, for a look over all clients at once. */
-export async function hoursBy(config: ClientConfig, filter: Record<string, string | undefined>, by: By, csv: boolean, rate?: number) {
+export async function hoursBy(config: ClientConfig, filter: Record<string, string | undefined>, by: By, csv: boolean, rate?: number | ReadonlyMap<string, number>) {
 	const query = new URLSearchParams(Object.entries({ ...filter, by } as Record<string, string | undefined>).filter((e): e is [string, string] => e[1] !== undefined));
 	const given = await api<Hours>(config, `/x/hours?${query}`, { timeoutMs: 60_000 });
 	if (!given.groups || (filter.tag?.trim() && !given.tag) || (filter.pause !== undefined && given.pause_minutes !== Number(filter.pause))) throw new OldMemoryError();
-	const groups = given.groups.map((g) => (rate === undefined ? g : { ...g, amount: Number(amount(g.seconds, rate)) })), price = (seconds: number) => (rate === undefined ? "" : amount(seconds, rate));
-	const data = { by, since: given.since, until: given.until ?? null, pause_minutes: given.pause_minutes, seconds: given.seconds, ...(given.tag ? { tag: given.tag } : {}), ...(rate === undefined ? {} : { rate }), groups };
-	if (csv) return { data, text: [`${by}${by === "session" ? ",project,title" : ""},hours,sessions,prompts${rate === undefined ? "" : ",amount"}`, ...groups.map((g) => [cell(g.name ?? ""), ...(by === "session" ? [cell(g.project ?? ""), cell((g.title ?? "").replace(/\s+/g, " ").trim())] : []), (g.seconds / 3600).toFixed(2), g.sessions, g.prompts, ...(rate === undefined ? [] : [price(g.seconds)])].join(","))].join("\n") };
+	const whole = typeof rate === "number" ? rate : undefined, rateFor = (g: Group) => (typeof rate === "object" ? rate.get(g.name ?? "") : rate), price = (g: Group) => { const own = rateFor(g); return own === undefined ? "" : amount(g.seconds, own); };
+	const groups = given.groups.map((g) => { const own = rateFor(g); return own === undefined ? g : { ...g, ...(whole === undefined ? { rate: own } : {}), amount: Number(amount(g.seconds, own)) }; }), widest = Math.max(0, ...groups.map((g) => price(g).length));
+	const data = { by, since: given.since, until: given.until ?? null, pause_minutes: given.pause_minutes, seconds: given.seconds, ...(given.tag ? { tag: given.tag } : {}), ...(whole === undefined ? {} : { rate: whole }), groups };
+	if (csv) return { data, text: [`${by}${by === "session" ? ",project,title" : ""},hours,sessions,prompts${rate === undefined ? "" : ",amount"}`, ...groups.map((g) => [cell(g.name ?? ""), ...(by === "session" ? [cell(g.project ?? ""), cell((g.title ?? "").replace(/\s+/g, " ").trim())] : []), (g.seconds / 3600).toFixed(2), g.sessions, g.prompts, ...(rate === undefined ? [] : [price(g)])].join(","))].join("\n") };
 	if (groups.length === 0) return { data, text: "No work is stored in that time." };
 	const none = { tag: "without a tag", client: "unknown AI tool", machine: "unknown machine", session: "unknown session" }[by];
 	const title = (g: Group) => { const flat = (g.title ?? "").replace(/\s+/g, " ").trim(); return flat.length > 120 ? `${flat.slice(0, 120)}…` : flat; };
-	return { data, text: [`${length(given.seconds)} in all${rate === undefined ? "" : `, ${price(given.seconds)} at ${rate} an hour`}. Pauses of more than ${given.pause_minutes} minutes are not counted.`, "",
-		...groups.map((g) => `  ${length(g.seconds)}${rate === undefined ? "" : `  ${price(g.seconds)}`}  ${by === "session" ? `${g.project ?? ""}  ${title(g)}  ${count(g.prompts, "prompt")}\n    session ${g.name}` : `${g.name === null ? none : by === "tag" ? `#${g.name}` : g.name}  ${count(g.sessions, "session")}, ${count(g.prompts, "prompt")}`}`),
+	return { data, text: [`${length(given.seconds)} in all${whole === undefined ? "" : `, ${amount(given.seconds, whole)} at ${whole} an hour`}. Pauses of more than ${given.pause_minutes} minutes are not counted.`, "",
+		...groups.map((g) => `  ${length(g.seconds)}${rate === undefined ? "" : `  ${whole === undefined ? price(g).padStart(widest) : price(g)}`}  ${by === "session" ? `${g.project ?? ""}  ${title(g)}  ${count(g.prompts, "prompt")}\n    session ${g.name}` : `${g.name === null ? none : by === "tag" ? `#${g.name}` : g.name}  ${count(g.sessions, "session")}, ${count(g.prompts, "prompt")}`}`),
 		...(by === "session" && groups.length === 100 ? ["", "These are the 100 longest. See others with --project, --tag, --since or --until."] : []),
 		...(groups.length > 1 ? ["", `Work at the same time${by === "tag" ? ", or with two tags," : ""} counts for each, so they can add up to more.`] : [])].join("\n") };
 }

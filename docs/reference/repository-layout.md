@@ -67,6 +67,7 @@
 | `cli/follow.ts` | New work as it is stored |
 | `cli/history.ts` | Which past sessions changed or read a file, which files changed, which shell commands ran, which web addresses were there, what was asked more than once, and which sessions changed the same files |
 | `cli/around.ts` | What came before and after each search result |
+| `cli/rates.ts` | What an hour of work with each tag costs |
 | `cli/overview.ts` | Where every project stands |
 | `cli/report.ts` | The work of a time as one text to send |
 | `cli/script.ts` | The commands of a session as a shell script |

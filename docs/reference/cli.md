@@ -505,7 +505,7 @@ most. With `--prices prices.json`, a file as for [`tokens`](#tokens), it has the
 | `--tag <tag>` | Only sessions with this [tag](#tag), for example one client over several projects. To-do items have no tag, so they are left out |
 | `--since <time>`, `--until <time>` | As for [`recap`](#recap). Default: today and the 6 days before |
 | `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
-| `--rate <amount>` | Also show what the time costs, at this amount for an hour |
+| `--rate <amount>` | Also show what the time costs, at this amount for an hour. `saved` takes the one that is [saved for the tag](#tag) |
 | `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
 | `--tokens` | Also show how many tokens the AI models read and wrote |
 | `--prices <file>` | The same, with their cost at the prices in this JSON file |
@@ -577,7 +577,7 @@ it compares December with the whole of November: whole months are compared with 
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
 | `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
 | `--per <period>` | Add the days up, per `week` or `month` |
-| `--rate <amount>` | Also show what the time costs, at this amount for an hour |
+| `--rate <amount>` | Also show what the time costs, at this amount for an hour. `saved` takes the one that is [saved for the tag](#tag) |
 | `--compare` | Also show how much more or less it is than in the time just before, which is as long |
 | `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
 | `--budget <hours>` | Also show how much of this many agreed hours is used, and what is left |
@@ -686,10 +686,14 @@ two become one.
 
 A tag is one word of at most 50 letters, digits, `-`, `_`, `.` or `/`. Capitals make no difference. Exports and backups keep the tags.
 
+`extra-memory tag acme --rate 90` saves what an hour of work for a client costs, for every machine. [`hours`](#hours) and [`report`](#report) use it
+with `--tag acme --rate saved`, and `hours --by tag --rate saved` takes the rate of each tag. `--rate none` takes it off.
+
 | Flag | Meaning |
 |---|---|
 | `--remove` | Take these tags off the session. Without a tag: all of them |
 | `--to <tag>` | Give this tag another name, in every session |
+| `--rate <amount>` | Save what an hour of work with this tag costs, such as `90` or `90.50`. `none` takes it off |
 | `-p`, `--project <name>` | With tags and without an id: every session of this project, or of all with `'*'`. Alone: list only the tags of this project |
 | `--since <time>`, `--until <time>` | With `--project`: only sessions of this time, as for `sessions` |
 | `--during <period>` | A whole [day, week, month or year](#a-day-week-month-or-year) in place of these two |
