@@ -364,6 +364,8 @@ and finds the session that wrote a line of it, as [`why`](#why) does.
 "Notes and pins" shows what is [pinned](#pin) and the newest 50 [notes](#notes). "Repeated prompts" shows what was asked more than once, as [`prompts`](#prompts) does.
 A session shows the command that goes on with it in its AI tool, as [`resume`](#resume) does, and leads to its [`related`](#related) sessions.
 It can also be saved there as a web page or as Markdown, as [`session`](#session) writes it. Read such a file before you share it.
+"Numbers" counts sessions, prompts and events per day, project, AI tool and machine, as [`stats`](#stats) does, and leads to what takes the disk [`space`](#space).
+From a search, "When it came up" shows the days, weeks or months, as [`when`](#when) does.
 "Text for an AI chat" puts past work about a subject into one text to copy, as [`brief`](#brief) does.
 
 The address works once, and then only in the browser that opened it. Only this machine can reach it.
