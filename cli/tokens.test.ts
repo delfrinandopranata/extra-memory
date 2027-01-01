@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { comparedTokens, costs, readPrices, short, tokenLine, tokens } from "./tokens";
+import { comparedTokens, costs, pricesAt, readPrices, savePrices, short, tokenLine, tokens } from "./tokens";
 
 test("shows the tokens per model, day and project", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "xm-tokens-")), sql = await openBuiltIn(join(dir, "db"));
@@ -65,3 +65,30 @@ test("a wrong file of prices says what is wrong", async () => {
 		}
 	} finally { await rm(dir, { recursive: true }); }
 });
+test("saved prices count without being named, but not for a spreadsheet", async () => {
+	const home = await mkdtemp(join(tmpdir(), "xm-saved-")), file = join(home, "p.json"), saved = join(home, ".extra-memory", "prices.json");
+	const sum = { sessions: 1, input: 1_000_000, output: 0, cache_read: 0, cache_write: 0 }, counted = { since: "2026-01-01T00:00:00Z", totals: sum, day_count: 1, days: [{ ...sum, day: "2026-01-02" }], models: [{ ...sum, model: "gpt-x" }], projects: [], clients: [], machines: [] };
+	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json(counted) });
+	const run = async (...args: string[]) => {
+		const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "tokens", ...args], { env: { PATH: process.env.PATH!, HOME: home, XM_URL: `http://127.0.0.1:${server.port}`, XM_TOKEN: "t" }, stdout: "pipe", stderr: "pipe" });
+		const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+		return { out, err, code };
+	};
+	try {
+		expect((await run()).out).not.toContain("cost");
+		expect(() => pricesAt("saved", saved)).toThrow("no prices are saved");
+		expect(await run("--save")).toMatchObject({ code: 2, err: expect.stringContaining("give both") });
+		await writeFile(file, "{");
+		expect(await run("--prices", file, "--save")).toMatchObject({ code: 2 });
+		expect(stat(saved)).rejects.toThrow(); // a wrong file is not kept
+		await writeFile(file, '{"gpt": {"input": 2}}');
+		expect(await run("--prices", file, "--save")).toMatchObject({ code: 0, out: expect.stringContaining(`delete ${saved}`) });
+		expect((await stat(saved)).mode & 0o777).toBe(0o600);
+		await rm(file);
+		expect((await run()).out).toContain("2.00  gpt-x");
+		expect((await run("--csv")).out).toBe("day,input,output,cache_read,cache_write\n2026-01-02,1000000,0,0,0\n");
+		expect(pricesAt("saved", saved)).toBe(saved);
+		await savePrices(saved, saved);
+		expect(await readPrices(saved)).toEqual({ gpt: { input: 2 } });
+	} finally { await server.stop(true); await rm(home, { recursive: true }); }
+}, 30_000);

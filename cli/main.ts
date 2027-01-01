@@ -5,6 +5,7 @@
  * reader and in a pipe.
  */
 import { calendar } from "./calendar";
+import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { version } from "../package.json";
 import { api, dayStart, loadConfig, MACHINE, PERIOD_FORMS, periodAt, projectAt, STATE_DIR, type ClientConfig } from "../client/common";
@@ -28,7 +29,7 @@ import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
 import { space } from "./space";
-import { comparedTokens, tokenLine, tokens } from "./tokens";
+import { comparedTokens, pricesAt, SAVED_PRICES, savePrices, tokenLine, tokens } from "./tokens";
 import { start } from "./start";
 import { renameTag, tag, tagAll, tagNew, tags } from "./tag";
 import { webPage } from "./page";
@@ -86,6 +87,7 @@ const OPTIONS = {
 	rate: { type: "string" },
 	compare: { type: "boolean" },
 	prices: { type: "string" },
+	save: { type: "boolean" },
 	tokens: { type: "boolean" },
 	pause: { type: "string" },
 	during: { type: "string" },
@@ -536,22 +538,27 @@ export const COMMANDS: Record<string, Command> = {
 	tokens: {
 		summary: "Show how many tokens the AI tools used, per model, day and project",
 		usage: "tokens",
-		examples: ["tokens", "tokens --since 30d", "tokens --project shop --since 2026-12-01 --until 2027-01-01", "tokens --since 30d --csv > tokens.csv", "tokens --since 30d --prices prices.json   (with what they cost)", "tokens --during 2026 --per month", "tokens --during last-month --compare   (with the month before)"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Show weeks or months in place of days: week or month", compare: "Also show how much more or less it is than in the time just before, as long as this one", csv: "Print the days as comma-separated values", prices: "Also show the cost of each model and project, at the prices in this JSON file" },
+		examples: ["tokens", "tokens --since 30d", "tokens --project shop --since 2026-12-01 --until 2027-01-01", "tokens --since 30d --csv > tokens.csv", "tokens --since 30d --prices prices.json   (with what they cost)", "tokens --prices prices.json --save   (and from now on without --prices)", "tokens --during 2026 --per month", "tokens --during last-month --compare   (with the month before)"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Show weeks or months in place of days: week or month", compare: "Also show how much more or less it is than in the time just before, as long as this one", csv: "Print the days as comma-separated values", prices: "Also show the cost of each model and project, at the prices in this JSON file (default: the saved ones, if any)", save: "Keep the prices of --prices on this machine, for the next times" },
 		args: [0, 0],
-		run: (config, _args, values) => {
+		run: async (config, _args, values) => {
 			const per = perOf(values), filter = { project: values.project === "*" ? undefined : values.project, tag: values.tag, machine: values.machine, client: values.client, since: values.since, until: values.until };
 			if (values.compare && values.csv) throw new UsageError("--compare and --csv can't be used together");
-			return values.compare ? comparedTokens(config, filter, values.prices, per) : tokens(config, filter, values.csv === true, values.prices, per);
+			if (values.save && values.prices === undefined) throw new UsageError("--save keeps the prices of --prices, so give both");
+			if (values.save && values.csv) throw new UsageError("--save and --csv can't be used together");
+			const prices = pricesAt(values.prices) ?? (!values.csv && existsSync(SAVED_PRICES) ? SAVED_PRICES : undefined);
+			if (values.save) await savePrices(prices!);
+			const shown = await (values.compare ? comparedTokens(config, filter, prices, per) : tokens(config, filter, values.csv === true, prices, per));
+			return values.save ? { ...shown, text: `${shown.text}\n\nThe prices are saved, and count from now on. To stop that, delete ${SAVED_PRICES}` } : shown;
 		},
 	},
 	report: {
 		summary: "Sum up the work of a week or a month as one text to send",
 		usage: "report",
 		examples: ["report", "report --project shop --during 2026-12 > december.md", "report --since 30d --html > report.html   (to print, or save as PDF)", "report --tag acme --since 30d   (one client, over several projects)", "report --tag acme --since 30d --rate 90   (with what it costs)", "report --since 30d --prices prices.json   (with what the AI models took and cost)"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour, or at the saved one of the tag: saved", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", tokens: "Also show how many tokens the AI models read and wrote", prices: "The same, with their cost at the prices in this JSON file", html: "Print a web page instead of Markdown" },
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour, or at the saved one of the tag: saved", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", tokens: "Also show how many tokens the AI models read and wrote", prices: "The same, with their cost at the prices in this JSON file, or at the saved ones: saved", html: "Print a web page instead of Markdown" },
 		args: [0, 0],
-		run: async (config, _args, values) => report(config, { tokens: values.tokens, prices: values.prices, pause: values.pause === undefined ? undefined : pauseOf(values.pause), rate: await rateFor(config, values.rate, values.tag), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
+		run: async (config, _args, values) => report(config, { tokens: values.tokens, prices: pricesAt(values.prices), pause: values.pause === undefined ? undefined : pauseOf(values.pause), rate: await rateFor(config, values.rate, values.tag), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
 	},
 	overview: {
 		summary: "Show where every project stands: the last work and what is open",

@@ -25,6 +25,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | `backups/` | Daily backups of the built-in database |
 | `copies/` | Daily copies of the memory of another machine, made with `extra-memory copies on` |
 | `copies.json` | Says that this machine makes these copies, and the full path of the password file, if any |
+| `prices.json` | The prices of AI models, kept by `extra-memory tokens --save` |
 | `llxprt/` | Turns of LLxprt Code whose session has not ended yet |
 | `outbox/` | Turns of Gemini CLI, Cursor, opencode and Kilo Code that still have to be sent |
 | `disconnected.json` | The AI tools whose sessions are not stored on this machine. Made by `uninstall` |

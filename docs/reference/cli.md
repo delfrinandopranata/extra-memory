@@ -498,6 +498,7 @@ It leaves out replies, file paths, machines and ids. First prompts and to-do ite
 
 `extra-memory report --tokens` also has how many tokens the AI models read, from the cache too, and wrote: in total, and for the 20 projects with
 most. With `--prices prices.json`, a file as for [`tokens`](#tokens), it has their cost too. It names the models that have no price there.
+`--prices saved` takes the prices that `tokens --save` kept. They are never in a report by themselves, as it goes to someone else.
 
 | Flag | Meaning |
 |---|---|
@@ -508,7 +509,7 @@ most. With `--prices prices.json`, a file as for [`tokens`](#tokens), it has the
 | `--rate <amount>` | Also show what the time costs, at this amount for an hour. `saved` takes the one that is [saved for the tag](#tag) |
 | `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
 | `--tokens` | Also show how many tokens the AI models read and wrote |
-| `--prices <file>` | The same, with their cost at the prices in this JSON file |
+| `--prices <file>` | The same, with their cost at the prices in this JSON file, or at the saved ones with `--prices saved` |
 | `--html` | Print a web page instead of Markdown |
 
 ## overview
@@ -613,6 +614,10 @@ in your own file, each for a million tokens:
 The numbers above are examples, so put in those of your provider. A name stands for every model that starts with it, and the longest one that
 fits counts. A model is named apart, without a cost, when a price that it needs is missing.
 
+`extra-memory tokens --prices prices.json --save` also keeps the prices on this machine, in `~/.extra-memory/prices.json`. From then on `tokens` shows
+the cost without `--prices`, and [`browse`](#browse) has it under "Numbers" and, if you tick it, under "Report". Save again after a change, or
+delete that file to stop it.
+
 `extra-memory tokens --during 2026 --per month` shows all months of the year in place of the days, and `--per week` the weeks, each from its Monday
 on. `extra-memory tokens --during last-month --compare` also shows how the month differs from the one before, and with `--prices` what both cost.
 
@@ -633,7 +638,8 @@ counted from version 2.171.0 on. Files that the AI tool has deleted since then c
 | `--per <period>` | Show weeks or months in place of days: `week` or `month` |
 | `--compare` | Also show how much more or less it is than in the time just before, as long as this one. Not with `--csv` |
 | `--csv` | Print the days as comma-separated values |
-| `--prices <file>` | Also show the cost of each model and project, at the prices in this JSON file. Not with `--csv` |
+| `--prices <file>` | Also show the cost of each model and project, at the prices in this JSON file. Default: the saved prices, if any. Not with `--csv` |
+| `--save` | Keep the prices of `--prices` on this machine, for the next times |
 
 ## private
 

@@ -1,6 +1,8 @@
 /** `extra-memory tokens`: how many tokens the AI tools used. */
-import { readFile } from "node:fs/promises";
-import { api, type ClientConfig } from "../client/common";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { api, STATE_DIR, type ClientConfig } from "../client/common";
 import { type Per, timeBefore } from "./hours";
 import { OldMemoryError, UsageError } from "./usage";
 
@@ -46,6 +48,24 @@ export async function readPrices(path: string): Promise<Prices> {
 	return given as Prices;
 }
 
+/** The prices that `tokens --save` keeps on this machine. */
+export const SAVED_PRICES = join(STATE_DIR, "prices.json");
+
+/** Which file `--prices` means: "saved" is the one that was kept. */
+export function pricesAt(given: string | undefined, saved = SAVED_PRICES): string | undefined {
+	if (given !== "saved") return given;
+	if (!existsSync(saved)) throw new UsageError("no prices are saved on this machine. Save them with: extra-memory tokens --prices prices.json --save");
+	return saved;
+}
+
+/** Keeps the prices of a file, so that `tokens` shows the cost without being told where they are. */
+export async function savePrices(path: string, saved = SAVED_PRICES): Promise<void> {
+	const text = `${JSON.stringify(await readPrices(path), null, 2)}\n`;
+	await mkdir(dirname(saved), { recursive: true, mode: 0o700 });
+	await writeFile(`${saved}.new`, text, { mode: 0o600 });
+	await rename(`${saved}.new`, saved);
+}
+
 /** What each model cost. The longest name that a model starts with gives its price, and a kind of token that was used and has no price leaves the model without a cost. */
 export function costs(models: Tokens["models"], prices: Prices) {
 	const names = Object.keys(prices).sort((a, b) => b.length - a.length), known: { model: string; cost: number }[] = [], unknown: string[] = [];
@@ -59,7 +79,7 @@ export function costs(models: Tokens["models"], prices: Prices) {
 }
 
 /** What each project cost, the dearest first. */
-function projectCosts(projects: Tokens["projects"], prices: Prices) {
+export function projectCosts(projects: Tokens["projects"], prices: Prices) {
 	return projects.flatMap(({ project, models }) => {
 		if (models === undefined) return [];
 		const { total, without_price } = costs(models, prices);

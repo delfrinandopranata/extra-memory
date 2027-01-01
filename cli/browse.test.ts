@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startBrowse } from "./browse";
 
 const EVIL = `<script>alert(1)</script> & "x" '`;
 const session = { session_id: "s1", project: "shop", machine: "mac", client: "codex", first_ts: "2026-01-01T10:00:00Z", last_ts: "2026-01-01T10:20:00Z", events: 3, first_prompt: EVIL, last_reply: "done", tokens: { input: 1234, output: 56, cache_read: 0, cache_write: 0, models: [EVIL] } };
 const event = { uuid: "e:1", ts: session.first_ts, kind: "prompt", tool: null, text: EVIL };
+const dir = mkdtempSync(join(tmpdir(), "xm-browse-")), prices = join(dir, "prices.json");
 const asked: { path: string; body: any }[] = [];
 let memory: ReturnType<typeof Bun.serve>, app: ReturnType<typeof startBrowse>, cookie = "";
 const origin = () => new URL(app.url).origin;
@@ -55,10 +58,10 @@ beforeAll(() => {
 		return Response.json({ session, total: 120, offset: 50, next_offset: 100, events: [event, { ...event, uuid: "e:2", kind: "tool", tool: EVIL }] });
 	} });
 });
-afterAll(() => memory.stop(true));
+afterAll(async () => { await memory.stop(true); rmSync(dir, { recursive: true }); });
 beforeEach(async () => {
 	await app?.stop();
-	app = startBrowse({ url: `http://127.0.0.1:${memory.port}`, token: "secret-token" });
+	app = startBrowse({ url: `http://127.0.0.1:${memory.port}`, token: "secret-token" }, 0, prices);
 	const first = await fetch(app.url, { redirect: "manual" });
 	expect(first.status).toBe(303);
 	expect(first.headers.get("set-cookie")).toMatch(/HttpOnly; SameSite=Lax/);
@@ -320,6 +323,27 @@ test("a report of a time leads to its sessions, and can be saved", async () => {
 	expect(await markdown.text()).toStartWith("# Work from ");
 	expect((await read("/report?rate=much")).status).toBe(400);
 	expect(await (await read("/report?during=someday")).text()).toContain("<h2>Work from ");
+});
+test("saved prices show what the AI models cost, where it is asked for", async () => {
+	const part = "/report?project=shop&during=last-month";
+	expect(await (await read(`${part}&cost=true`)).text()).not.toMatch(/name="cost"|, for \d/);
+	writeFileSync(prices, JSON.stringify({ "<script>": { input: 1_000, output: 0, cache_read: 1 } }));
+	try {
+		const plain = await (await read(part)).text(), text = await (await read(`${part}&cost=true`)).text();
+		expect(plain).toContain('name="cost" value="true">');
+		expect(plain).not.toMatch(/, for \d/);
+		expect(text).toContain('name="cost" value="true" checked>');
+		expect(text).toContain("AI models read 7.9M tokens and wrote 56, for 9.12.");
+		expect(text).toContain("cost=true&#38;as=html");
+		expect(await (await read(`${part}&cost=true&as=md`)).text()).toContain(", for 9.12");
+		const numbers = await (await read("/stats")).text();
+		expect(numbers).toContain("At your prices they cost 9.12.");
+		expect(numbers).toContain("<caption>Cost per model</caption>");
+		expect(numbers).not.toContain("<script>");
+		writeFileSync(prices, "{");
+		const wrong = await read("/stats");
+		expect([wrong.status, await wrong.text()]).toEqual([400, expect.stringContaining("is no JSON")]);
+	} finally { rmSync(prices); }
 });
 test("numbers are tables with named rows, and a day leads to its work", async () => {
 	const text = await (await read("/stats?project=shop&since=")).text();

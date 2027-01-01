@@ -47,7 +47,7 @@ The memory knows when you worked with an AI tool, on which project and on what. 
    ```
 
    Add `--rate 90` to have the costs in it, and `--prices prices.json` to have those of the AI models. [`tokens`](../reference/cli.md#tokens) shows
-   what that file looks like.
+   what that file looks like, and how to save it, so that `--prices saved` is enough.
 
    "Report" in [`extra-memory browse`](../reference/cli.md#browse) makes the same report without any flags, and saves it.
 
