@@ -25,6 +25,9 @@ interface Ran { command: string; project: string; runs: number; sessions: number
 interface Related { session_id: string; machine: string; client: string | null; last_ts: string; first_prompt: string | null; files_shared: number; files: string[] }
 interface Block { language: string | null; code: string; project: string; times: number; last_ts: string; machine: string; event: string }
 interface Link { url: string; project: string; times: number; sessions: number; last_ts: string; event: string }
+interface Note { session_id: string; project: string; machine: string; ts: string; text: string }
+interface Pinned { session_id: string; project: string; machine: string; client: string | null; last_ts: string; first_prompt: string; until?: string | null }
+interface Asked { prompt: string; times: number; sessions: number; projects: number; last_ts: string; project: string; machine: string; event: string }
 interface Found { session_id: string; project: string; machine: string; client: string | null; last_ts: string; calls: number; changes: number; event: string; first_prompt: string | null }
 
 /** Stored text as one short line. */
@@ -54,13 +57,13 @@ a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:
 form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}label{display:block}input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .6rem;min-height:2.75rem;max-width:100%}
 input[type=checkbox]{min-height:0;width:1.25rem;height:1.25rem;vertical-align:middle}.words{flex:1 1 16rem}.words input{width:100%}ol,ul{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}li p{margin:.25rem 0}
 pre{background:var(--box);border:1px solid var(--line);border-radius:.4rem;padding:.75rem;white-space:pre-wrap;overflow-wrap:anywhere;font:.9rem/1.45 ui-monospace,monospace}pre.said{font:inherit}
-.add,.del{display:block}.add{background:var(--add)}.del{background:var(--del)}.hit pre{border:3px solid var(--link)}nav a{margin-right:1rem}a[aria-current]{font-weight:700;text-decoration:none}`;
+.add,.del{display:block}.add{background:var(--add)}.del{background:var(--del)}.hit pre{border:3px solid var(--link)}nav a{display:inline-block;margin-right:1rem}a[aria-current]{font-weight:700;text-decoration:none}`;
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
 	"Content-Security-Policy": `default-src 'none'; style-src 'sha256-${new Bun.CryptoHasher("sha256").update(STYLE).digest("base64")}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'` };
 
 const page = (title: string, body: Part, status = 200) => new Response(html`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} - extra-memory</title><style>${new Safe(STYLE)}</style></head>
-<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/projects">Projects</a> <a href="/days">Days</a> <a href="/lists">To-do lists</a> <a href="/files">Changed files</a> <a href="/commands">Commands</a> <a href="/code">Code</a> <a href="/links">Web addresses</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
+<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/projects">Projects</a> <a href="/days">Days</a> <a href="/lists">To-do lists</a> <a href="/files">Changed files</a> <a href="/commands">Commands</a> <a href="/code">Code</a> <a href="/links">Web addresses</a> <a href="/notes">Notes and pins</a> <a href="/prompts">Repeated prompts</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
 
 const clock = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
 const when = (ts: string) => html`<time datetime="${new Date(ts).toISOString()}">${clock.format(new Date(ts))}</time>`;
@@ -194,6 +197,27 @@ async function links(get: Get, q: URLSearchParams): Promise<Response> {
 		data.truncated && html`<p>Only the newest 5,000 texts with an address were read.</p>`]);
 }
 
+/** What is pinned, and the notes of your own: of a project or of all. */
+async function notes(get: Get, q: URLSearchParams): Promise<Response> {
+	const project = q.get("project") || undefined, words = q.get("q")?.trim() || undefined;
+	const [{ pinned }, found, { project: projects }] = await Promise.all([words ? { pinned: [] } : get<{ pinned: Pinned[] }>(link("/x/pins", { project })),
+		words ? get<{ results: Note[] }>("/x/search", { query: words, project, client: "note", limit: 50 }).then((d) => d.results) : get<{ events: Note[] }>(link("/x/events", { project, client: "note", limit: 50 })).then((d) => d.events.toReversed()), choices(get, q)]);
+	return page("Notes and pins", [html`<form action="/notes" role="search"><div class="words"><label for="q">Words in the note</label><input id="q" name="q" type="search" value="${words}"></div>${projects}<button type="submit">Show</button></form>`,
+		pinned.length > 0 && html`<h2>Pinned, so every new session of the project sees it</h2>
+<ul>${pinned.map((s) => html`<li><p dir="auto"><a href="${link("/session", { id: s.session_id })}">${label(s.first_prompt, s.session_id)}</a></p><p class="soft">${when(s.last_ts)}, ${place(s)}${s.until && html`, pinned until ${when(s.until)}`}</p></li>`)}</ul>`,
+		html`<h2>${found.length === 0 ? "No note" : found.length === 50 ? "The newest 50 notes" : count(found.length, "note")}</h2>
+<ul>${found.map((n) => html`<li><p class="soft"><a href="${link("/session", { id: n.session_id })}">Note of ${when(n.ts)}</a>, ${n.project}, on ${n.machine}</p><pre class="said" dir="auto">\n${n.text}</pre></li>`)}</ul>`]);
+}
+
+/** What was asked more than once. */
+async function prompts(get: Get, q: URLSearchParams): Promise<Response> {
+	const project = q.get("project") || undefined, since = q.get("since") ? dayStart(q.get("since")!) : undefined, words = q.get("q")?.trim() || undefined;
+	const [data, { project: projects, since: times }] = await Promise.all([get<{ total: number; prompts: Asked[] }>(link("/x/prompts", { query: words, project, since, limit: 50 })), choices(get, q)]);
+	return page("Repeated prompts", [html`<form action="/prompts" role="search"><div class="words"><label for="q">Words in the prompt</label><input id="q" name="q" type="search" value="${words}"></div>${projects}${times}<button type="submit">Show</button></form>`,
+		html`<h2>${data.total === 0 ? "Nothing was asked more than once" : data.total > data.prompts.length ? `The ${data.prompts.length} most often asked of ${data.total} prompts` : count(data.total, "prompt")}</h2>
+<ul>${data.prompts.map((p) => html`<li><pre class="said" dir="auto">\n${p.prompt}</pre><p class="soft">${count(p.times, "time")} in ${count(p.sessions, "session")}${p.projects > 1 && ` of ${p.projects} projects`}. <a href="${link("/session", { around: p.event })}#hit">Last asked on ${when(p.last_ts)}</a>, ${p.project}, on ${p.machine}</p></li>`)}</ul>`]);
+}
+
 /** Where every project stands. */
 async function projects(config: ClientConfig): Promise<Response> {
 	const now = new Date(), { data } = await overview(config, 50, now);
@@ -283,7 +307,7 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 	const key = secret(), cookie = secret();
 	let opened = false;
 	const get: Get = (path, body) => api(config, path, { body, timeoutMs: TIMEOUT_MS });
-	const server = Bun.serve({ hostname: "127.0.0.1", port, async fetch(request): Promise<Response> {
+	const server = Bun.serve({ hostname: "127.0.0.1", port, async fetch(request, server): Promise<Response> {
 		const url = new URL(request.url), name = `extra-memory-${server.port}`;
 		// Another site can point its own name at this address. Such a request carries that name.
 		if (![`127.0.0.1:${server.port}`, `localhost:${server.port}`].includes(request.headers.get("host") ?? "")) return page("Not allowed", "Open the address that the command printed.", 403);
@@ -294,6 +318,8 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 		}
 		const sent = (request.headers.get("cookie") ?? "").split("; ").find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
 		if (!same(sent, cookie)) return page("Not allowed", "This address works once, in one browser. To open another one, run extra-memory browse again.", 403);
+		// Otherwise Bun hangs up after 10 seconds. The questions to the memory end after TIMEOUT_MS.
+		server.timeout(request, 0);
 		try {
 			if (url.pathname === "/") return await home(get, url.searchParams);
 			if (url.pathname === "/session") return await session(get, url.searchParams);
@@ -306,6 +332,8 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 			if (url.pathname === "/related") return await related(get, url.searchParams);
 			if (url.pathname === "/code") return await code(get, url.searchParams);
 			if (url.pathname === "/links") return await links(get, url.searchParams);
+			if (url.pathname === "/notes") return await notes(get, url.searchParams);
+			if (url.pathname === "/prompts") return await prompts(get, url.searchParams);
 			if (url.pathname === "/projects") return await projects(config);
 			if (url.pathname === "/why") return await writer(config, url.searchParams);
 			if (url.pathname === "/text") return await text(config, url.searchParams);

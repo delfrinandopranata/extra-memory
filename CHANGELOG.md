@@ -6,6 +6,18 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.151.0
+
+### Added
+
+- `extra-memory browse` shows your notes and what is pinned.
+- It also shows what was asked more than once, with a link to the last time.
+
+### Fixed
+
+- The memory closed the connection when an answer took more than 10 seconds, such as for `compact`, `machines rename` or a first look at
+  a large memory. It now waits for the answer.
+
 ## 2.150.0
 
 ### Added

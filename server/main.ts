@@ -16,10 +16,12 @@ export function listen(sql: Db, token: string, hostname: string, port: number) {
 	return Bun.serve({
 		hostname, port,
 		maxRequestBodySize: 32 * 1024 * 1024,
-		async fetch(request) {
+		async fetch(request, server) {
 			const { pathname } = new URL(request.url);
 			if (pathname === "/health") return json(200, { ok: true });
 			if (!timingSafeEqual(sha256(request.headers.get("Authorization") ?? ""), authorization)) return json(401, { error: "unauthorized" });
+			// Bun hangs up after 10 seconds without a byte. Renaming, compacting or a first read of a large memory takes longer, and the client has a limit of its own.
+			server.timeout(request, 0);
 			try {
 				return await handleXm(sql, request, pathname);
 			} catch (error) {
