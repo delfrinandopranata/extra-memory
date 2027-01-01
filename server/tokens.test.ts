@@ -23,7 +23,7 @@ describe.each(databases)("token counts on %s", (_name, open) => {
 
 	test("each answer counts once, with its highest output, for sessions that are stored", async () => {
 		expect((await call("/x/tokens", { counts: [count(1, "a", { output: 1 }), count(1, "a"), count(2, "b", { model: null, ts: "2026-05-03T10:00:00Z", input: 3_000_000_000 }), count(3, "unknown")] })).body).toEqual({ stored: 2 });
-		expect((await call("/x/tokens", { counts: [count(1, "a", { output: 4 })] })).body).toEqual({ stored: 0 });
+		expect((await call("/x/tokens", { counts: [count(1, "a", { output: 4, input: 9 })] })).body).toEqual({ stored: 0 });
 		expect((await call("/x/tokens", { counts: [count(1, "a", { output: 12 })] })).body).toEqual({ stored: 1 });
 		const all = await counted();
 		expect(all.totals).toEqual({ sessions: 2, input: 3_000_000_001, output: 22, cache_read: 200, cache_write: 10 });

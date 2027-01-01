@@ -7,6 +7,8 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { projectOf } from "./common";
 import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { vibeTokens } from "./tokens";
+import type { TokenCount } from "../server/event";
 
 export const vibeDir = () => process.env.VIBE_HOME || join(homedir(), ".vibe");
 const unified = () => join(vibeDir(), "logs", "session", "unified");
@@ -30,7 +32,7 @@ export async function vibeChanged(dir: string): Promise<number | null> {
 	const current = await mtime(join(dir, "CURRENT"));
 	if (current === null) return null;
 	const journals = await readdir(join(dir, "journal")).catch(() => []);
-	return Math.max(current, ...await Promise.all(journals.map(async (name) => await mtime(join(dir, "journal", name)) ?? 0)));
+	return Math.max(current, await mtime(join(dir, "meta.json")) ?? 0, ...await Promise.all(journals.map(async (name) => await mtime(join(dir, "journal", name)) ?? 0)));
 }
 
 /** The sessions that changed since `since`, those of subagents included. */
@@ -98,8 +100,8 @@ export function vibeEvent(entry: Entry, meta: { session: string; cwd: string | n
 	return role === "user" ? make("prompt", null, clip(text, MAX_PROMPT)) : make("reply", null, clip(text, MAX_REPLY));
 }
 
-/** The events of a session that changed since `since`, and the time of its newest change. */
-export async function vibeEvents(dir: string, since = 0): Promise<{ events: XmEvent[]; newest: number }> {
+/** The events of a session that changed since `since`, the time of its newest change, and the tokens of the whole session. */
+export async function vibeEvents(dir: string, since = 0): Promise<{ events: XmEvent[]; newest: number; tokens: TokenCount | null }> {
 	// A snapshot can be replaced while it is read.
 	const { entries, root } = await historyOf(dir).catch(() => historyOf(dir));
 	// A subagent's folder does not say where it ran.
@@ -107,5 +109,8 @@ export async function vibeEvents(dir: string, since = 0): Promise<{ events: XmEv
 	const cwd = about?.environment?.working_directory;
 	const meta = { session: root, cwd: typeof cwd === "string" ? cwd : null, subagent: root !== basename(dir) };
 	const times = entries.map((e) => e.updatedAt ?? e.createdAt ?? 0);
-	return { events: entries.filter((_, i) => times[i] >= since).flatMap((entry) => vibeEvent(entry, meta)), newest: Math.max(0, ...times) };
+	const newest = Math.max(0, ...times);
+	let tokens: TokenCount | null = null;
+	try { tokens = vibeTokens(await Bun.file(join(dir, "meta.json")).text(), basename(dir), root, newest); } catch { /* not there, or being written */ }
+	return { events: entries.filter((_, i) => times[i] >= since).flatMap((entry) => vibeEvent(entry, meta)), newest, tokens };
 }

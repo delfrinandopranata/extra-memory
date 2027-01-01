@@ -38,7 +38,7 @@ import { isPiFile, ompSessions, piEvents, piMeta, piSessions } from "./pi";
 import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
 import { isVibeSession, vibeChanged, vibeEvents, vibeSessions } from "./vibe";
 import type { TokenCount } from "../server/event";
-import { claudeTokens, codebuddyTokens, codexTokens, copilotTokens, grokTokens, kimiTokens, piTokens, qwenTokens, sendTokens } from "./tokens";
+import { claudeTokens, codebuddyTokens, codexTokens, copilotTokens, droidTokens, grokTokens, kimiTokens, piTokens, qwenTokens, sendTokens } from "./tokens";
 import { isXumFile, xumEvents, xumFiles } from "./xum";
 import { QUIET_MS, zedEvents, zedRows, zedThreads } from "./zed";
 
@@ -167,6 +167,16 @@ async function counterOf(path: string, model: string | null): Promise<{ count: (
 	return await readerOf(path) === claudeReader ? { count: claudeTokens } : null;
 }
 
+/** droid writes them after the session's own file, so they can be new when that is not. */
+async function sendDroidTokens(config: ClientConfig, path: string, state: State): Promise<void> {
+	const file = path.replace(/\.jsonl$/, ".settings.json"), key = state[path], at = (await stat(file).catch(() => null))?.mtimeMs, meta = await droidMeta(path);
+	if (!key || !at || !meta || key.model === String(at)) return;
+	let counts: TokenCount[];
+	try { counts = droidTokens(await Bun.file(file).text(), meta.session, meta.parent ?? meta.session, at); } catch { return; } // being written
+	await sendTokens(config, counts);
+	key.model = String(at);
+}
+
 /** Sends the new complete lines of one file; returns events sent. State advances only after the API accepted them. */
 export async function ingestFile(config: ClientConfig, path: string, state: State, own = false, account: string | null = null): Promise<number> {
 	if (SKIP_DIRS.test(path)) return 0;
@@ -202,6 +212,7 @@ export async function ingestFile(config: ClientConfig, path: string, state: Stat
 		length = CHUNK_BYTES;
 		state[path] = { offset, size, ...(counter?.model?.() ? { model: counter.model()! } : {}), ...(counter ? { counted } : {}) };
 	}
+	if (isDroidFile(path)) await sendDroidTokens(config, path, state);
 	return sent;
 }
 
@@ -224,8 +235,9 @@ export async function ingestZed(config: ClientConfig, state: State, since: numbe
 export async function ingestVibe(config: ClientConfig, dir: string, state: State, own = false): Promise<number> {
 	const key = `vibe:${basename(dir)}`, changed = await vibeChanged(dir);
 	if (changed === null || state[key]?.size === changed) return 0;
-	const { events, newest } = await vibeEvents(dir, (state[key]?.offset ?? 0) - OVERLAP_MS);
+	const { events, newest, tokens } = await vibeEvents(dir, (state[key]?.offset ?? 0) - OVERLAP_MS);
 	const sent = await sendEvents(config, events, own);
+	if (tokens) await sendTokens(config, [tokens]);
 	state[key] = { offset: Math.max(newest, state[key]?.offset ?? 0), size: changed };
 	return sent;
 }
