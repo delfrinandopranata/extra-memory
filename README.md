@@ -45,6 +45,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | Letta Code | Yes | Yes | Yes, with tool calls |
 | Nanocoder | Yes | Yes | Yes, with tool calls |
 | LLxprt Code | Yes | Yes | Yes, with tool calls |
+| Mastra Code | Yes | Yes | Yes, with tool calls |
 | Hermes Agent | Yes | Yes | Yes, with tool calls |
 | Grok Build | Yes | With the first tool call of an answer | Yes, with tool calls |
 | Cursor | Yes | At the start of a session | Yes, prompts and replies |

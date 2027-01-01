@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { clineDir, clineMcp, clinePlugin } from "../client/cline";
 import { codebuddyDir } from "../client/codebuddy";
 import { aiderConfig } from "../client/aider";
@@ -19,6 +19,7 @@ import { openclawDir, openclawLinked, openclawPluginDir } from "../client/opencl
 import { interpreterDir } from "../client/codex";
 import { lettaDir, lettaMod } from "../client/letta";
 import { llxprtDir, llxprtSettings } from "../client/llxprt";
+import { mastracodeDir, mastracodePlugin, mastracodePlugins } from "../client/mastracode";
 import { nanocoderDir, nanocoderSettings } from "../client/nanocoder";
 import { openhandsDir, openhandsHooks } from "../client/openhands";
 import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
@@ -365,6 +366,17 @@ import { extraMemory } from ${JSON.stringify(join(REPO, "client", "pi-extension.
 export default (pi) => extraMemory(pi, { bun: ${JSON.stringify(BUN)}${name === "pi" ? "" : `, name: ${JSON.stringify(name)}`} });
 `;
 
+/** Mastra Code loads only the plugins in its list. */
+const mastracodeLoader = () => `// Written by ${NAME} install. It loads the plugin from your copy of the repository.
+import { mastraCode } from ${JSON.stringify(join(REPO, "client", "mastracode-plugin.ts"))};
+export default mastraCode({ bun: ${JSON.stringify(BUN)}, hook: ${JSON.stringify(join(REPO, "client", "hook.ts"))} });
+`;
+function withPlugin(settings: Settings): Settings {
+	const { plugins = {}, disabledPlugins = [] } = settings, dir = dirname(mastracodePlugin());
+	if (!isObject(plugins) || !Array.isArray(disabledPlugins)) throw new Error("its list of plugins does not have the expected form. Nothing in it was changed");
+	return { ...settings, plugins: { ...plugins, [NAME]: { enabled: true, source: "local", specifier: dir, path: dir, entry: basename(mastracodePlugin()) } }, disabledPlugins: disabledPlugins.filter((id) => id !== NAME) };
+}
+
 /** Letta Code keeps MCP servers for each agent apart, so its mod offers the search tools too. */
 const lettaLoader = () => `// Written by ${NAME} install. It loads the mod from your copy of the repository.
 import { lettaCode } from ${JSON.stringify(join(REPO, "client", "letta-mod.ts"))};
@@ -544,6 +556,15 @@ export const CLIENTS: Record<string, Client> = {
 		plugin: () => callsUs(piExtension()),
 		install: async (dryRun) => [...await editFile(piExtension(), dryRun, async (file) => ({ text: await readText(file), next: piLoader() })),
 			...await editJson(join(piDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
+	},
+	mastracode: {
+		label: "Mastra Code",
+		found: () => has("mastracode") || existsSync(mastracodeDir()),
+		plugin: () => callsUs(mastracodePlugin()),
+		install: async (dryRun) => [...await editFile(mastracodePlugin(), dryRun, async (file) => ({ text: await readText(file), next: mastracodeLoader() })),
+			...await editFile(join(dirname(mastracodePlugin()), "package.json"), dryRun, async (file) => ({ text: await readText(file), next: `${JSON.stringify({ name: NAME, private: true, type: "module" }, null, 2)}\n` })),
+			...await editJson(mastracodePlugins(), dryRun, withPlugin),
+			...await editJson(join(mastracodeDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", { ...STDIO, env: { XM_CLIENT: "mastracode" } }))],
 	},
 	letta: {
 		label: "Letta Code",

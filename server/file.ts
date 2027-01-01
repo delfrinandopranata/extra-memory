@@ -1,8 +1,8 @@
 /** Which past sessions changed a file, or named it in a tool call. */
 
 /** Tool calls that write a file, by the names that the supported AI tools give them. */
-export const EDIT_TOOLS = ["apply_patch", "ast_edit", "create", "create_file", "delete_file", "delete_line_range", "diff_edit", "edit", "edit_file", "edit_notebook", "editor", "file_edit_insert", "file_edit_replace_lines", "file_edit_replace_string", "file_editor", "insert_at_line", "multiedit", "notebookedit", "patch", "replace",
-	"search_replace", "str_replace", "str_replace_editor", "string_replace", "strreplace", "write", "write_file"];
+export const EDIT_TOOLS = ["apply_patch", "ast_edit", "ast_smart_edit", "create", "create_file", "delete_file", "delete_line_range", "diff_edit", "edit", "edit_file", "edit_notebook", "editor", "file_edit_insert", "file_edit_replace_lines", "file_edit_replace_string", "file_editor", "insert_at_line", "multiedit", "notebookedit", "patch", "replace",
+	"search_replace", "str_replace", "str_replace_editor", "string_replace", "string_replace_lsp", "strreplace", "write", "write_file"];
 
 /** A path as it is compared: forward slashes, no "./" in front, no slash at the end. */
 export const cleanPath = (path: string) => path.trim().replace(/\\+/g, "/").replace(/^(?:\.\/+)+/, "").replace(/\/{2,}/g, "/").replace(/(.)\/+$/, "$1");
