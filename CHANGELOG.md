@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.200.0
+
+### Added
+
+- `extra-memory tag acme --rate 90` saves [what an hour of work for a client costs](docs/reference/cli.md#tag). `hours` and `report` take it with `--tag acme --rate saved`, and `hours --by tag --rate saved` shows every client at its own rate. AI tools give `saved_rate` to `hours`. Exports and backups keep the rates.
+
 ## 2.199.0
 
 ### Added

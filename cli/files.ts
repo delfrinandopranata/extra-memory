@@ -7,6 +7,7 @@ import { passwordFrom } from "../server/encrypt";
 import { type Counts, endsOf, isSetting, type Page, type Part, readExport, writeExport } from "../server/transfer";
 import { APPS, hasChats, isChatExport, readChats, type Source } from "./chats";
 import { importMarkdown, markdownIn } from "./markdown";
+import { savedRates } from "./rates";
 import { projectTags } from "./tag";
 import { OldMemoryError, UsageError } from "./usage";
 
@@ -37,7 +38,7 @@ export async function exportTo(config: ClientConfig, file: string, force: boolea
 	const hidden = await api<{ folders: string[] }>(config, "/x/private", { timeoutMs: TIMEOUT_MS }).catch(orNone({ folders: [] }));
 	const { pinned } = await api<{ pinned: { session_id: string; until?: string | null }[] }>(config, "/x/pins", { timeoutMs: TIMEOUT_MS }).catch(orNone({ pinned: [] }));
 	const counts = await writeExport(file, (part, after) =>
-		api<Page>(config, `/x/export?${new URLSearchParams({ part, ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS }), folders, password, hidden.folders, pinned.map((s) => s.session_id).reverse(), endsOf(pinned), await newTagsOf(config));
+		api<Page>(config, `/x/export?${new URLSearchParams({ part, ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS }), folders, password, hidden.folders, pinned.map((s) => s.session_id).reverse(), endsOf(pinned), await newTagsOf(config), [...await savedRates(config)].map(([tag, rate]) => `${tag} ${rate}`));
 	return { data: { file, encrypted: password !== undefined, ...counts }, text: `Saved ${words(counts)} to ${file}\n${howSafe(password !== undefined)}` };
 }
 
@@ -125,12 +126,13 @@ export async function importFrom(config: ClientConfig, file: string, passwordFil
 		throw new FileError(`${file}: ${(error as Error).message}\nNothing was imported.`);
 	}
 	if (dryRun) return { data: { file, dry_run: true, read: holds, added }, text: `The file is valid. It holds ${words(holds)}. Nothing was imported.` };
-	let pinned: string[] = [], newTags: string[] = [];
+	let pinned: string[] = [], newTags: string[] = [], rates: string[] = [];
 	const ends = new Map<string, string>();
 	try {
 		for await (const { part, rows } of readExport(file, passwordFile)) {
 			if (part === "pinned_sessions") { pinned = rows; continue; }
 			if (part === "project_tags") { newTags = rows; continue; }
+			if (part === "tag_rates") { rates = rows; continue; }
 			if (part === "pin_ends") { for (const row of rows) { const [until, ...id] = row.split(" "); ends.set(id.join(" "), until); } continue; }
 			if (part === "project_folders" || part === "private_folders") {
 				const path = part === "project_folders" ? "/x/projects" : "/x/private";
@@ -145,6 +147,9 @@ export async function importFrom(config: ClientConfig, file: string, passwordFil
 		}
 		// After the events: a session of the file keeps the tags that it has there.
 		for (const row of newTags) { const at = row.indexOf(" "); await api(config, "/x/project/tags", { body: { project: row.slice(at + 1), add: [row.slice(0, at)] }, timeoutMs: TIMEOUT_MS }); }
+		// A rate that is set here stays as it is.
+		const known = rates.length > 0 ? await savedRates(config) : new Map<string, number>();
+		for (const row of rates) { const [tag, rate] = row.split(" "); if (!known.has(tag)) await api(config, "/x/tags/rates", { body: { tag, rate: Number(rate) }, timeoutMs: TIMEOUT_MS }); }
 		// After the events: only a stored session can be pinned. One that was deleted here stays away.
 		for (const id of pinned) {
 			const until = ends.get(id);

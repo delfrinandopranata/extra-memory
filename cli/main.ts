@@ -18,7 +18,7 @@ import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { aroundOf, withAround } from "./around";
-import { budgetOf, comparedHours, GROUPINGS, hours, hoursBy, pauseOf, PERIODS, rateOf, withBudget } from "./hours";
+import { budgetOf, comparedHours, GROUPINGS, hours, hoursBy, pauseOf, PERIODS, withBudget } from "./hours";
 import { idleOf, overview } from "./overview";
 import { report } from "./report";
 import { sessionScript } from "./script";
@@ -39,6 +39,7 @@ import { lostFiles, recover, recoverInto } from "./recover";
 import { changedFiles, checkTag, codeGiven, fileHistory, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
 import { FileError, exportName, exportProject, exportSessions, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
+import { rateFor, savedRates, saveRate } from "./rates";
 import { pick, resume, resumeCommand, resumeIn } from "./resume";
 import { csvOf, everyPage, type Page } from "./sessions";
 import { transcript, withoutTags } from "./transcript";
@@ -548,9 +549,9 @@ export const COMMANDS: Record<string, Command> = {
 		summary: "Sum up the work of a week or a month as one text to send",
 		usage: "report",
 		examples: ["report", "report --project shop --during 2026-12 > december.md", "report --since 30d --html > report.html   (to print, or save as PDF)", "report --tag acme --since 30d   (one client, over several projects)", "report --tag acme --since 30d --rate 90   (with what it costs)", "report --since 30d --prices prices.json   (with what the AI models took and cost)"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", tokens: "Also show how many tokens the AI models read and wrote", prices: "The same, with their cost at the prices in this JSON file", html: "Print a web page instead of Markdown" },
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until, rate: "Also show what the time costs, at this amount for an hour, or at the saved one of the tag: saved", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", tokens: "Also show how many tokens the AI models read and wrote", prices: "The same, with their cost at the prices in this JSON file", html: "Print a web page instead of Markdown" },
 		args: [0, 0],
-		run: (config, _args, values) => report(config, { tokens: values.tokens, prices: values.prices, pause: values.pause === undefined ? undefined : pauseOf(values.pause), rate: values.rate === undefined ? undefined : rateOf(values.rate), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
+		run: async (config, _args, values) => report(config, { tokens: values.tokens, prices: values.prices, pause: values.pause === undefined ? undefined : pauseOf(values.pause), rate: await rateFor(config, values.rate, values.tag), project: values.project === "*" ? undefined : values.project, tag: values.tag, since: values.since, until: values.until }, values.html === true),
 	},
 	overview: {
 		summary: "Show where every project stands: the last work and what is open",
@@ -579,22 +580,22 @@ export const COMMANDS: Record<string, Command> = {
 	hours: {
 		summary: "Show how long was worked on each day and project",
 		usage: "hours",
-		examples: ["hours", "hours --during last-month", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --tag acme --during this-month --budget 40   (how much of 40 agreed hours is used)", "hours --by tag --during last-month --rate 90   (every client at once)", "hours --by session --during last-week   (what took the most time)", "hours --pause 30   (a pause of up to 30 minutes still counts)", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour", compare: "Also show how much more or less it is than in the time just before, as long as this one", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", budget: "Also show how much of this many agreed hours is used, and what is left", by: "Show one line for each tag, client (AI tool), machine or session (the 100 longest), in place of the days", csv: "Print a table for a spreadsheet, as comma-separated values" },
+		examples: ["hours", "hours --during last-month", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --tag acme --during this-month --budget 40   (how much of 40 agreed hours is used)", "hours --by tag --during last-month --rate saved   (every client at once, each at its own rate)", "hours --by session --during last-week   (what took the most time)", "hours --pause 30   (a pause of up to 30 minutes still counts)", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour, or at the saved one of the tag: saved", compare: "Also show how much more or less it is than in the time just before, as long as this one", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", budget: "Also show how much of this many agreed hours is used, and what is left", by: "Show one line for each tag, client (AI tool), machine or session (the 100 longest), in place of the days", csv: "Print a table for a spreadsheet, as comma-separated values" },
 		args: [0, 0],
-		run(config, _args, values) {
+		async run(config, _args, values) {
 			if (values.csv && values.json) throw new UsageError("give --csv or --json, not both");
 			const per = perOf(values);
 			if (values.compare && values.csv) throw new UsageError("--csv prints the days as they are, so --compare does not apply");
-			const filter = { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until, pause: values.pause === undefined ? undefined : pauseOf(values.pause) }, rate = values.rate === undefined ? undefined : rateOf(values.rate);
+			const filter = { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until, pause: values.pause === undefined ? undefined : pauseOf(values.pause) };
 			if (values.by !== undefined) {
 				const by = GROUPINGS.find((g) => g === values.by);
 				if (by === undefined) throw new UsageError(`--by must be ${GROUPINGS.slice(0, -1).join(", ")} or ${GROUPINGS.at(-1)}, not "${values.by}"`);
 				if (values.per !== undefined || values.compare || values.budget !== undefined) throw new UsageError("--by shows no days, so --per, --compare and --budget do not apply");
-				return hoursBy(config, filter, by, values.csv ?? false, rate);
+				return hoursBy(config, filter, by, values.csv ?? false, by === "tag" && values.rate === "saved" ? await savedRates(config) : await rateFor(config, values.rate, values.tag));
 			}
 			if (values.budget !== undefined && values.csv) throw new UsageError("--csv prints the days as they are, so --budget does not apply");
-			const budget = values.budget === undefined ? undefined : budgetOf(values.budget), result = values.compare ? comparedHours(config, filter, per, rate) : hours(config, filter, values.csv ?? false, per, rate);
+			const budget = values.budget === undefined ? undefined : budgetOf(values.budget), rate = await rateFor(config, values.rate, values.tag), result = values.compare ? comparedHours(config, filter, per, rate) : hours(config, filter, values.csv ?? false, per, rate);
 			return budget === undefined ? result : result.then((r) => withBudget(r, budget));
 		},
 	},
@@ -616,16 +617,21 @@ export const COMMANDS: Record<string, Command> = {
 	},
 	tag: {
 		summary: "Give a session tags, to find related work again, or list the tags",
-		usage: "tag [<id> <tags...> | <tags...> --project <name> | <tag> --to <new tag>]",
-		examples: ["tag", "tag 0b9c2f6e release billing", "tag 0b9c2f6e billing --remove", "tag acme --project shop --since 2026-12-01   (every session of a project)", "tag acme --project shop --new   (and every new one from now on)", "tag relase --to release   (in every session)", "sessions --tag release --project '*'"],
-		flags: { project: "With tags and no id: every session of this project, or of all with '*'. Alone: list only tags of this project", since: "With --project: only sessions active from this time, such as 7d or 2026-12-01", until: "With --project: only sessions from before this time", new: "With --project: give the tags to new sessions from now on, and change nothing that is stored", "dry-run": "With --project: say how many sessions it would be, and change nothing", remove: "Take these tags off, or all of them", to: "Give this tag another name, in every session that has it" },
+		usage: "tag [<id> <tags...> | <tags...> --project <name> | <tag> --to <new tag> | <tag> --rate <amount>]",
+		examples: ["tag", "tag 0b9c2f6e release billing", "tag 0b9c2f6e billing --remove", "tag acme --project shop --since 2026-12-01   (every session of a project)", "tag acme --project shop --new   (and every new one from now on)", "tag relase --to release   (in every session)", "tag acme --rate 90   (what an hour costs, for hours and report with --rate saved)", "sessions --tag release --project '*'"],
+		flags: { project: "With tags and no id: every session of this project, or of all with '*'. Alone: list only tags of this project", since: "With --project: only sessions active from this time, such as 7d or 2026-12-01", until: "With --project: only sessions from before this time", new: "With --project: give the tags to new sessions from now on, and change nothing that is stored", "dry-run": "With --project: say how many sessions it would be, and change nothing", remove: "Take these tags off, or all of them", to: "Give this tag another name, in every session that has it", rate: "Save what an hour of work with this tag costs, or none to take that off" },
 		args: [0, Infinity],
 		run(config, [id, ...words], values) {
 			if (id === undefined) {
 				if (values.remove) throw new UsageError("say of which session: tag <id> --remove");
 				if (values.to !== undefined) throw new UsageError("say which tag: tag <old tag> --to <new tag>");
+				if (values.rate !== undefined) throw new UsageError("say which tag: tag <tag> --rate <amount>");
 				if (values.since !== undefined || values.until !== undefined || values["dry-run"] || values.new) throw new UsageError("say which tag: tag <tag> --project <name>");
 				return tags(config, values.project === "*" ? undefined : values.project);
+			}
+			if (values.rate !== undefined) {
+				if (words.length > 0 || Object.keys(values).some((flag) => flag !== "rate" && flag !== "json")) throw new UsageError("usage: extra-memory tag <tag> --rate <amount>");
+				return saveRate(config, id, values.rate);
 			}
 			if (values.project !== undefined && values.to === undefined) {
 				if (values.project.trim() === "") throw new UsageError("--project must name a project");
