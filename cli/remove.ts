@@ -74,17 +74,17 @@ function ofProject(project: string): Kind {
 		} };
 }
 
-interface OldCounts { project: string | null; before: string; sessions: number; events: number; pinned: number }
+interface OldCounts { project: string | null; before: string; sessions: number; events: number; pinned: number; notes?: number }
 
 function ofOld(filter: Record<"before" | "project" | "machine" | "client", string | undefined>): Kind {
 	const pathOf = (before: string) => `/x/sessions?${new URLSearchParams(Object.entries({ ...filter, before }).filter((e): e is [string, string] => e[1] !== undefined))}`;
 	const only = [filter.machine && ` on ${filter.machine}`, filter.client && ` in ${filter.client}`].filter(Boolean).join("");
 	const counts = (d: OldCounts) => `${d.sessions} sessions (${d.events} events) of ${d.project === null ? "every project" : `project ${d.project}`}${only} without work since ${d.before.slice(0, 16).replace("T", " ")} UTC`;
-	const pinned = (d: OldCounts) => (d.pinned > 0 ? `\n${d.pinned} more are pinned, and stay.` : "");
-	return { path: pathOf(filter.before!), done: (d) => `Deleted ${counts(d)}. Their transcripts and existing backups still hold them.${pinned(d)}`,
+	const stay = (d: OldCounts) => `${d.pinned > 0 ? `\n${d.pinned} more are pinned, and stay.` : ""}${d.notes ? `\n${d.notes} more are your own notes, and stay. To delete those: --client note` : ""}`;
+	return { path: pathOf(filter.before!), done: (d) => `Deleted ${counts(d)}. Their transcripts and existing backups still hold them.${stay(d)}`,
 		async look(call) {
 			const data = await call<OldCounts>(`${pathOf(filter.before!)}&dry_run=true`, "DELETE");
 			// The time as it was shown: 365d ago is later by the time that the question is answered.
-			return { data, full: pathOf(data.before), text: `${counts(data)}${pinned(data)}` };
+			return { data, full: pathOf(data.before), text: `${counts(data)}${stay(data)}` };
 		} };
 }

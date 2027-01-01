@@ -471,7 +471,7 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 	test("old sessions are deleted by their last event, except pinned ones, and do not come back", async () => {
 		const mine = `${project}-old-ones`, of = (n: number, session: string, ts: string, over = {}) => event(8100 + n, { project: mine, session_id: `${session}-${run}`, ts, ...over });
 		const events = [of(1, "old", "2025-01-01T00:00:00Z"), of(2, "old", "2025-01-02T00:00:00Z"), of(3, "went-on", "2025-01-01T00:00:00Z"), of(4, "went-on", "2026-06-01T00:00:00Z"),
-			of(5, "pin", "2025-01-01T00:00:00Z"), of(6, "box", "2025-01-01T00:00:00Z", { machine: "box" }), of(7, "beside", "2025-01-01T00:00:00Z", { project: `${mine}-2` })];
+			of(5, "pin", "2025-01-01T00:00:00Z"), of(6, "box", "2025-01-01T00:00:00Z", { machine: "box" }), of(7, "beside", "2025-01-01T00:00:00Z", { project: `${mine}-2` }), of(8, "note", "2025-01-01T00:00:00Z", { client: "note" })];
 		await call("/x/ingest", { events });
 		await call("/x/pins", { id: `pin-${run}` });
 		const remove = async (query: string) => {
@@ -480,11 +480,13 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		};
 		const left = async () => (await call(`/x/sessions?project=${mine}`)).body.sessions.map((s: any) => s.session_id.replace(`-${run}`, "")).sort();
 		for (const wrong of ["", `project=${mine}`, "before=2026-01-01", `project=${mine}&before=soon`]) expect((await remove(wrong)).status).toBe(400);
-		const counts = { project: mine, before: "2026-01-01T00:00:00.000Z", sessions: 2, events: 3, pinned: 1 };
+		const counts = { project: mine, before: "2026-01-01T00:00:00.000Z", sessions: 2, events: 3, pinned: 1, notes: 1 };
 		expect((await remove(`project=${mine}&before=2026-01-01&dry_run=true`)).body).toEqual({ ...counts, dry_run: true });
-		expect(await left()).toEqual(["box", "old", "pin", "went-on"]);
+		expect(await left()).toEqual(["box", "note", "old", "pin", "went-on"]);
 		expect((await remove(`project=${mine}&before=2026-01-01&machine=box`)).body).toMatchObject({ sessions: 1, pinned: 0 });
 		expect((await remove(`project=${mine}&before=2026-01-01`)).body).toEqual({ ...counts, sessions: 1, events: 2, dry_run: false });
+		expect(await left()).toEqual(["note", "pin", "went-on"]);
+		expect((await remove(`project=${mine}&before=2026-01-01&client=note`)).body).toMatchObject({ sessions: 1, notes: 0 });
 		expect(await left()).toEqual(["pin", "went-on"]);
 		expect((await call("/x/ingest", { events })).body).toEqual({ inserted: 0 });
 		expect((await call(`/x/sessions?project=${mine}-2`)).body.sessions).toHaveLength(1);

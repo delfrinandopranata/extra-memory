@@ -61,6 +61,19 @@ const LABELLED: [string, RegExp][] = [
 	["value", /(\b[A-Z0-9_]{0,100}(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY|PRIVATE_KEY)[A-Z0-9_]{0,100}\\?["']?\s?[=:]\s?\\?["']?)(?=[A-Za-z+/_=~-]{0,200}\d)(?=[\d+/_=~-]{0,200}[A-Za-z])[A-Za-z0-9+/_=~-]{12,}/g],
 ];
 
+/**
+ * Removes one chosen text, in each way that it can be written: as it is, and as JSON writes it inside the input of a tool call.
+ * There a quote, a backslash or a line break is escaped, also twice when JSON holds JSON, and some tools write ö as \\u00f6.
+ */
+export function textRemover(chosen: string): (text: string) => string {
+	const json = (s: string) => JSON.stringify(s).slice(1, -1);
+	const ascii = (s: string) => s.replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+	const once = json(chosen);
+	// The longest first: a shorter one can be a part of it, and would leave the rest.
+	const forms = [...new Set([chosen, once, ascii(once), json(once), json(ascii(once))])].sort((a, b) => b.length - a.length);
+	return (text) => forms.reduce((out, form) => out.replaceAll(form, () => "[removed]"), text);
+}
+
 export function redact(text: string): string {
 	let out = text;
 	for (const [kind, pattern] of TOKENS) out = out.replace(pattern, mark(kind));

@@ -11,7 +11,7 @@ import { type IngestEvent, validEvent } from "./event";
 import { codeBlocks, languageOf } from "./code";
 import { cleanPath, EDIT_TOOLS, editedPaths, editPattern, pathInProject } from "./file";
 import { isAutomatic, isPrivate, privateFolder, projectFolder, projectOf } from "./project";
-import { redact } from "./redact";
+import { redact, textRemover } from "./redact";
 import { exportPage, importRows, PARTS, type Part } from "./transfer";
 
 export const XM_SCHEMA = `
@@ -793,23 +793,24 @@ async function deleteProject(sql: Db, url: URL): Promise<Response> {
 
 /**
  * Removes the sessions whose last event is older than `before`, of one project or, with `*`, of all. Pinned sessions stay:
- * someone chose to keep them. So do lists, which have no age of their own.
+ * someone chose to keep them. So do notes, which a person wrote to keep, unless `client` asks for them, and lists, which have no age of their own.
  */
 async function removeOld(sql: Db, { project = "*", before, machine = null, client = null, dry_run = false }: { project?: string; before: string; machine?: string | null; client?: string | null; dry_run?: boolean }) {
 	return sql.begin(async (tx) => {
 		await tx`SELECT pg_advisory_xact_lock(${DELETE_LOCK})`;
-		const old: { session_id: string; pinned: boolean; events: number }[] = await tx`SELECT session_id, events, EXISTS (SELECT 1 FROM xm.settings WHERE key = 'pinned_sessions' AND value ? session_id) AS pinned
+		const old: { session_id: string; pinned: boolean; note: boolean; events: number }[] = await tx`SELECT session_id, events, client IS NOT DISTINCT FROM 'note' AS note, EXISTS (SELECT 1 FROM xm.settings WHERE key = 'pinned_sessions' AND value ? session_id) AS pinned
 			FROM xm.sessions WHERE last_ts < ${before}::timestamptz
 			  AND (${project} = '*' OR project = ${project})
 			  AND (${machine}::text IS NULL OR machine = ${machine})
 			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))`;
-		const gone = old.filter((s) => !s.pinned), ids = JSON.stringify(gone.map((s) => s.session_id));
+		const notesToo = client?.toLowerCase() === "note", notes = old.filter((s) => s.note && !s.pinned && !notesToo).length;
+		const gone = old.filter((s) => !s.pinned && (notesToo || !s.note)), ids = JSON.stringify(gone.map((s) => s.session_id));
 		if (!dry_run && gone.length > 0) {
 			await tx`INSERT INTO xm.deleted_sessions (session_id) SELECT jsonb_array_elements_text(${ids}::text::jsonb) ON CONFLICT DO NOTHING`;
 			await tx`DELETE FROM xm.events WHERE session_id IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))`;
 			await tx`DELETE FROM xm.sessions WHERE session_id IN (SELECT jsonb_array_elements_text(${ids}::text::jsonb))`;
 		}
-		return { project: project === "*" ? null : project, before, sessions: gone.length, events: gone.reduce((n, s) => n + s.events, 0), pinned: old.length - gone.length, dry_run };
+		return { project: project === "*" ? null : project, before, sessions: gone.length, events: gone.reduce((n, s) => n + s.events, 0), pinned: old.length - gone.length - notes, notes, dry_run };
 	});
 }
 
@@ -849,7 +850,7 @@ async function redactStored(sql: Db, body: Record<string, unknown>): Promise<Res
 	if (body.dry_run !== undefined && typeof body.dry_run !== "boolean") throw new BadRequest("dry_run must be true or false");
 	const write = body.dry_run === false, chosen = body.text;
 	if (chosen !== undefined && (typeof chosen !== "string" || chosen.trim().length < 4 || chosen.length > 20_000)) throw new BadRequest("text must have 4 to 20,000 characters");
-	const cut = typeof chosen === "string" ? (text: string) => text.replaceAll(chosen, () => "[removed]") : redact;
+	const cut = typeof chosen === "string" ? textRemover(chosen) : redact;
 	return sql.begin(async (tx) => {
 		const rows: { uuid: string; session_id: string; text: string }[] = await tx`SELECT uuid, session_id, text FROM xm.events
 			WHERE ${after}::text IS NULL OR uuid > ${after} ORDER BY uuid LIMIT ${REDACT_BATCH}`;

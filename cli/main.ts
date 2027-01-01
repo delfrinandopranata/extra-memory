@@ -508,7 +508,7 @@ export const COMMANDS: Record<string, Command> = {
 	machines: {
 		summary: "List the machines, and rename one",
 		usage: "machines [rename <name> <new name>]",
-		examples: ["machines", "machines rename MacBook-Pro-2 MacBook-Pro"],
+		examples: ["machines", "machines rename laptop-2 laptop"],
 		flags: { "dry-run": "With rename: say what would change, and change nothing", force: "With rename: do not ask when the new name has work already" },
 		args: [0, 3],
 		run: (config, args, values) => machines(config, args, { dryRun: values["dry-run"] === true, force: values.force === true }),

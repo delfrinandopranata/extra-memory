@@ -6,6 +6,18 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.112.1
+
+### Security
+
+- `extra-memory redact <text>` also removes a text with a quote, a backslash or a line break from tool calls, and one with
+  letters such as ö from tools that write them as a code. These stayed stored before, while the command said that the text
+  was removed. If you removed such a text, run the command again.
+
+### Fixed
+
+- `extra-memory keep <time>` and `delete --before` no longer delete your own notes. `delete --before <time> --client note` does.
+
 ## 2.112.0
 
 ### Added

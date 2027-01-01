@@ -3,12 +3,12 @@ import { api, type ClientConfig } from "../client/common";
 import { warn } from "./print";
 import { UsageError } from "./usage";
 
-interface Counts { sessions: number; events: number; pinned: number; before: string }
+interface Counts { sessions: number; events: number; pinned: number; notes?: number; before: string }
 /** Deleting takes a while in a large memory. */
 const TIMEOUT_MS = 120_000;
 const DAYS: Record<string, number> = { d: 1, w: 7, y: 365 };
 const counts = (d: Counts) => `${d.sessions} sessions (${d.events} events)`;
-const pinned = (d: Counts) => (d.pinned > 0 ? ` ${d.pinned} older ones are pinned, and stay.` : "");
+const stay = (d: Counts) => `${d.pinned > 0 ? ` ${d.pinned} older ones are pinned, and stay.` : ""}${d.notes ? ` ${d.notes} older ones are your own notes, and stay.` : ""}`;
 
 export async function keep(config: ClientConfig, given: string | undefined, { dryRun, force }: { dryRun: boolean; force: boolean }): Promise<{ data: unknown; text: string }> {
 	const call = <T>(path: string, body?: unknown, method?: string) => api<T>(config, path, { body, method, timeoutMs: TIMEOUT_MS });
@@ -27,11 +27,11 @@ export async function keep(config: ClientConfig, given: string | undefined, { dr
 	if (dryRun || !force) {
 		await call("/x/keep"); // an older memory has no such setting: say so before anyone answers a question
 		const old = await call<Counts>(`/x/sessions?${new URLSearchParams({ project: "*", before: `${days}d`, dry_run: "true" })}`, undefined, "DELETE");
-		const text = `${counts(old)} of every project had no work in the last ${days} days.${pinned(old)}`;
+		const text = `${counts(old)} of every project had no work in the last ${days} days.${stay(old)}`;
 		if (dryRun) return { data: { days, dry_run: true, ...old }, text: `Would delete, now and then every hour, what is older than ${days} days.\n${text}` };
 		warn(text);
 		if (!confirm(`Delete them for good, and from now on every session ${days} days after its last work? This cannot be undone.`)) return { data: { days: null, deleted: null }, text: "Nothing was changed." };
 	}
 	const data = await call<{ days: number; deleted: Counts }>("/x/keep", { days });
-	return { data, text: `Sessions are deleted ${days} days after their last work, from now on. Deleted now: ${counts(data.deleted)}.${pinned(data.deleted)}\nTheir transcripts and existing backups still hold them. To stop this: extra-memory keep forever` };
+	return { data, text: `Sessions are deleted ${days} days after their last work, from now on. Deleted now: ${counts(data.deleted)}.${stay(data.deleted)}\nTheir transcripts and existing backups still hold them. To stop this: extra-memory keep forever` };
 }

@@ -74,7 +74,7 @@ bun cli/main.ts delete --before 365d --project '*' --dry-run
 bun cli/main.ts delete --before 365d --project '*'
 ```
 
-[Pinned](keep-something-in-view.md) sessions and to-do lists stay. Steps 3 to 5 above apply here too.
+[Pinned](keep-something-in-view.md) sessions, your own notes and to-do lists stay. Steps 3 to 5 above apply here too.
 
 To let this happen by itself from now on, choose for how long sessions are kept: `bun cli/main.ts keep 365d`. See
 [`keep`](../reference/cli.md#keep).
