@@ -600,6 +600,7 @@ partly in this one: these stay.
 | `--due <day>` | With `add` or `start`: the day by which the item is due, as `today`, `tomorrow`, `3d`, `2w` or `2027-01-31`. `none` takes it off |
 | `--due <day>` | Without an action: only open items that are due by that day, or overdue |
 | `--markdown` | Without an action: print the items with check boxes, as Markdown |
+| `--calendar` | Without an action: print the open items with a due day as a calendar file |
 | `--dry-run` | With `import`: say what would change, and change nothing |
 
 Items that are due first come first, here and in what a new AI session sees.
@@ -607,6 +608,10 @@ Items that are due first come first, here and in what a new AI session sees.
 `extra-memory lists import <list> <file>` brings a list up to date with the check boxes of a Markdown file, such as a `TODO.md`, or of standard
 input with `-`. `[ ]` is to do, `[/]` in progress, `[x]` done and `[-]` dropped, and ` (due 2027-01-31)` at the end is the day. Items that the file does
 not have stay as they are. Finished ones that the list does not have are passed over. `lists --markdown` writes the same form.
+
+`extra-memory lists --calendar --project '*' > due.ics` writes a calendar file ([iCalendar](https://www.rfc-editor.org/rfc/rfc5545)) with one
+all-day event for each open item that has a due day. Open it with a calendar app to add them. An item keeps its identity, so an app that goes by it
+changes the event when you add a newer file. An event of a finished item is not taken away.
 
 ## start
 

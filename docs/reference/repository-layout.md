@@ -56,6 +56,7 @@
 | `cli/name.ts` | Names a session |
 | `cli/move.ts` | Puts a session in another project |
 | `cli/keep.ts` | For how long sessions are kept |
+| `cli/calendar.ts` | To-do items with a due day as a calendar file |
 | `cli/changes.ts` | What a session changed in the files, as a diff |
 | `cli/why.ts` | Which session wrote a line of a file, and what was asked there |
 | `cli/recover.ts` | The text of a file, put together from its stored changes |
