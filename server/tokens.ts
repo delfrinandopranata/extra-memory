@@ -74,7 +74,7 @@ export async function countTokens(sql: Db, f: Asked) {
 			GROUP BY 1, 2, 3, 4, 5, 6),
 		sums AS (SELECT GROUPING(day, model, project, client, machine) AS of, day, model, project, client, machine, count(DISTINCT session_id)::int AS sessions,
 				coalesce(sum(input), 0) AS input, coalesce(sum(output), 0) AS output, coalesce(sum(cache_read), 0) AS cache_read, coalesce(sum(cache_write), 0) AS cache_write
-			FROM e GROUP BY GROUPING SETS ((), (day), (model), (project), (client), (machine))),
+			FROM e GROUP BY GROUPING SETS ((), (day), (model), (project), (client), (machine), (project, model))),
 		most AS (SELECT session_id, sum(input) AS input, sum(output) AS output, sum(cache_read) AS cache_read, sum(cache_write) AS cache_write
 			FROM e GROUP BY 1 ORDER BY sum(output) DESC, session_id LIMIT 10)
 		SELECT coalesce(json_agg(s ORDER BY output DESC, input DESC, coalesce(model, project, client, machine)), '[]') AS sums,
@@ -83,9 +83,13 @@ export async function countTokens(sql: Db, f: Asked) {
 			, (SELECT json_agg(p ORDER BY start DESC) FROM (SELECT left(to_char(date_trunc(coalesce(${f.per ?? null}::text, 'week'), day::timestamp), 'YYYY-MM-DD'), CASE ${f.per ?? null}::text WHEN 'month' THEN 7 ELSE 10 END) AS start, count(DISTINCT session_id)::int AS sessions,
 				sum(input) AS input, sum(output) AS output, sum(cache_read) AS cache_read, sum(cache_write) AS cache_write FROM e WHERE ${f.per ?? null}::text IS NOT NULL GROUP BY 1) p) AS periods
 		FROM sums s`;
-	const of = (name: string) => (row.sums as Record<string, unknown>[]).filter((s) => s[name] !== null)
+	// GROUPING has a bit for each column that a sum is not about.
+	const ALL = 31, BITS: Record<string, number> = { day: 16, model: 8, project: 4, client: 2, machine: 1 };
+	const of = (name: string) => (row.sums as Record<string, unknown>[]).filter((s) => s.of === ALL - BITS[name]! && s[name] !== null)
 		.map((s) => ({ [name]: s[name], sessions: s.sessions, input: s.input, output: s.output, cache_read: s.cache_read, cache_write: s.cache_write })) as unknown as ({ sessions: number } & Record<typeof NUMBERS[number], number> & Record<string, unknown>)[];
-	const { sessions, input, output, cache_read, cache_write } = (row.sums as any[]).find((s) => s.of === 31);
+	const { sessions, input, output, cache_read, cache_write } = (row.sums as any[]).find((s) => s.of === ALL);
 	const days = of("day").sort((a, b) => (String(a.day) < String(b.day) ? 1 : -1));
-	return { totals: { sessions, input, output, cache_read, cache_write }, days: days.slice(0, 31), day_count: days.length, ...(f.per ? { per: f.per, periods: row.periods ?? [] } : {}), models: of("model"), projects: of("project").slice(0, 20), clients: of("client"), machines: of("machine"), sessions: row.sessions };
+	const both = Map.groupBy((row.sums as any[]).filter((s) => s.of === ALL - BITS.project! - BITS.model!), (s) => s.project);
+	const projects = of("project").slice(0, 20).map((p) => ({ ...p, models: (both.get(p.project) ?? []).map((m) => ({ model: m.model, sessions: m.sessions, input: m.input, output: m.output, cache_read: m.cache_read, cache_write: m.cache_write })) }));
+	return { totals: { sessions, input, output, cache_read, cache_write }, days: days.slice(0, 31), day_count: days.length, ...(f.per ? { per: f.per, periods: row.periods ?? [] } : {}), models: of("model"), projects, clients: of("client"), machines: of("machine"), sessions: row.sessions };
 }

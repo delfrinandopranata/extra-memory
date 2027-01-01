@@ -536,7 +536,7 @@ export const COMMANDS: Record<string, Command> = {
 		summary: "Show how many tokens the AI tools used, per model, day and project",
 		usage: "tokens",
 		examples: ["tokens", "tokens --since 30d", "tokens --project shop --since 2026-12-01 --until 2027-01-01", "tokens --since 30d --csv > tokens.csv", "tokens --since 30d --prices prices.json   (with what they cost)", "tokens --during 2026 --per month", "tokens --during last-month --compare   (with the month before)"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Show weeks or months in place of days: week or month", compare: "Also show how much more or less it is than in the time just before, as long as this one", csv: "Print the days as comma-separated values", prices: "Also show the cost of each model, at the prices in this JSON file" },
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Show weeks or months in place of days: week or month", compare: "Also show how much more or less it is than in the time just before, as long as this one", csv: "Print the days as comma-separated values", prices: "Also show the cost of each model and project, at the prices in this JSON file" },
 		args: [0, 0],
 		run: (config, _args, values) => {
 			const per = perOf(values), filter = { project: values.project === "*" ? undefined : values.project, tag: values.tag, machine: values.machine, client: values.client, since: values.since, until: values.until };

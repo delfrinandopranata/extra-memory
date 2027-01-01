@@ -31,6 +31,7 @@ describe.each(databases)("token counts on %s", (_name, open) => {
 		expect(all.sessions.map((s: any) => [s.session_id, s.first_prompt, s.client, s.output, s.input])).toEqual([[`${run}-a`, "hi", "claude-code", 12, 1], [`${run}-b`, "hi", "codex", 10, 3_000_000_000]]);
 		expect(all.days.map((d: any) => [d.day, d.sessions])).toEqual([["2026-05-03", 1], ["2026-05-01", 1]]);
 		expect([all.clients.map((c: any) => c.client), all.machines.map((m: any) => m.machine), all.projects.map((p: any) => p.project)]).toEqual([["claude-code", "codex"], ["mac", "box"], [project]]);
+		expect(all.projects[0]).toMatchObject({ sessions: 2, output: 22, models: [{ model: "opus", sessions: 1, output: 12 }, { model: "unknown", sessions: 1, output: 10 }] });
 	});
 	test("days follow the time zone, and filters leave out the rest", async () => {
 		expect((await counted("&timezone=Asia/Singapore&client=Claude-Code")).days.map((d: any) => d.day)).toEqual(["2026-05-02"]);

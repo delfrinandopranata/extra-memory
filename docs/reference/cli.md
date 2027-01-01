@@ -497,7 +497,7 @@ It leaves out replies, file paths, machines and ids. First prompts and to-do ite
 [`hours`](#hours) counts it.
 
 `extra-memory report --tokens` also has how many tokens the AI models read, from the cache too, and wrote: in total, and for the 20 projects with
-most. With `--prices prices.json`, a file as for [`tokens`](#tokens), it has their cost in total too. It names the models that have no price there.
+most. With `--prices prices.json`, a file as for [`tokens`](#tokens), it has their cost too. It names the models that have no price there.
 
 | Flag | Meaning |
 |---|---|
@@ -600,7 +600,7 @@ left out. Of Letta Code it counts the conversations on your machine, without the
 | `from cache` | What it read from the cache of the provider, which costs less |
 | `to cache` | What it read and put in the cache |
 
-It knows no prices, as they change and differ per plan. `extra-memory tokens --prices prices.json` shows what each model cost at the prices
+It knows no prices, as they change and differ per plan. `extra-memory tokens --prices prices.json` shows what each model and project cost at the prices
 in your own file, each for a million tokens:
 
 ```json
@@ -633,7 +633,7 @@ counted from version 2.171.0 on. Files that the AI tool has deleted since then c
 | `--per <period>` | Show weeks or months in place of days: `week` or `month` |
 | `--compare` | Also show how much more or less it is than in the time just before, as long as this one. Not with `--csv` |
 | `--csv` | Print the days as comma-separated values |
-| `--prices <file>` | Also show the cost of each model, at the prices in this JSON file. Not with `--csv` |
+| `--prices <file>` | Also show the cost of each model and project, at the prices in this JSON file. Not with `--csv` |
 
 ## private
 
