@@ -2,7 +2,7 @@
 import { plain } from "./print";
 import type { Entry } from "./transcript";
 
-const escape = (text: unknown) => plain(String(text ?? "")).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const escape = (text: unknown) => plain(String(text ?? "")).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const line = (text: unknown, max: number) => {
 	const one = String(text ?? "").replace(/\s+/g, " ").trim();
 	return escape(one.length > max ? `${one.slice(0, max)}…` : one);
@@ -23,11 +23,14 @@ function entry(e: Entry): string {
 	return `<section class="${e.kind === "prompt" ? "prompt" : "reply"}"><h2>${e.kind === "prompt" ? "Prompt" : "Reply"} ${minute(e.ts)}</h2><p class="said" dir="auto">${escape(e.text.trim())}</p></section>`;
 }
 
+/** A whole page. `title` and `body` are HTML. */
+export const page = (title: string, body: string, style = "") => `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${title}</title><style>${STYLE}${style}</style></head>
+<body><main>${body}
+</main></body></html>`;
+
 export function webPage(session: Record<string, any>, events: Entry[]): string {
 	const title = line(session.first_prompt ?? session.session_id, 80);
-	return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${title}</title><style>${STYLE}</style></head>
-<body><main><h1 dir="auto">${title}</h1><p class="soft">${escape(session.project)}, on ${escape(session.machine)}${session.client ? ` (${escape(session.client)})` : ""}, ${minute(session.first_ts)} to ${minute(session.last_ts)} UTC</p>
-${events.map(entry).join("\n")}
-</main></body></html>`;
+	return page(title, `<h1 dir="auto">${title}</h1><p class="soft">${escape(session.project)}, on ${escape(session.machine)}${session.client ? ` (${escape(session.client)})` : ""}, ${minute(session.first_ts)} to ${minute(session.last_ts)} UTC</p>
+${events.map(entry).join("\n")}`);
 }

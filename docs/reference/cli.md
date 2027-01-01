@@ -437,10 +437,13 @@ what is open. An earlier time, one that ends with `--until`, has no open items. 
 It leaves out replies, file paths, machines and ids. First prompts and to-do items are your own words, so read it before you send it.
 [`name`](#name) gives a session a better title.
 
+`extra-memory report --html > report.html` writes it as a web page without scripts. Open it in a browser to print it, or to save it as PDF.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project. Default: every project |
 | `--since <time>`, `--until <time>` | As for [`recap`](#recap). Default: today and the 6 days before |
+| `--html` | Print a web page instead of Markdown |
 
 ## overview
 
