@@ -1046,20 +1046,27 @@ async function hours(sql: Db, url: URL): Promise<Response> {
 	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client"), tag = oneTag(param("tag"));
 	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until");
 	const zone = timeZone(param("timezone")) ?? "UTC";
-	const rows = await sql`WITH e AS MATERIALIZED (SELECT session_id, project, kind, ts, (ts AT TIME ZONE ${zone})::date AS day FROM xm.events
+	// Inside one stretch as long as a pause, every gap counts, so its first and last moment say as much as all its events. That leaves few rows to sort.
+	const pause = PAUSE_MINUTES * 60;
+	const rows = await sql`WITH e AS MATERIALIZED (SELECT project, (ts AT TIME ZONE ${zone})::date AS day, floor(extract(epoch FROM ts) / ${pause}::int) AS part, session_id,
+				min(ts) AS first, max(ts) AS last, count(*) FILTER (WHERE kind = 'prompt') AS prompts FROM xm.events
 			WHERE ts >= ${since}::timestamptz AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
 			  AND client IS DISTINCT FROM 'note' AND coalesce(tool, '') NOT IN (SELECT jsonb_array_elements_text(${ABOUT}::text::jsonb))
 			  AND (${project}::text IS NULL OR project = ${project}) AND (${machine}::text IS NULL OR machine = ${machine})
 			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
-			  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))),
-		gaps AS (SELECT *, ts - lag(ts) OVER (PARTITION BY project ORDER BY ts) AS own, ts - lag(ts) OVER (ORDER BY ts) AS any_project FROM e)
-		SELECT to_char(day, 'YYYY-MM-DD') AS day, project, count(DISTINCT session_id)::int AS sessions, (count(*) FILTER (WHERE kind = 'prompt'))::int AS prompts,
-			coalesce(round(extract(epoch FROM sum(own) FILTER (WHERE own <= ${PAUSE_MINUTES}::int * interval '1 minute'))), 0)::int AS seconds,
-			coalesce(round(extract(epoch FROM sum(any_project) FILTER (WHERE any_project <= ${PAUSE_MINUTES}::int * interval '1 minute'))), 0)::int AS together
-		FROM gaps GROUP BY 1, 2 ORDER BY 1 DESC, seconds DESC, 2`;
+			  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
+			GROUP BY 1, 2, 3, 4),
+		own AS (SELECT day, project, last - first AS inside, first - lag(last) OVER (PARTITION BY project ORDER BY first) AS gap
+			FROM (SELECT day, project, part, min(first) AS first, max(last) AS last FROM e GROUP BY 1, 2, 3) p),
+		every AS (SELECT day, last - first AS inside, first - lag(last) OVER (ORDER BY first) AS gap FROM (SELECT day, part, min(first) AS first, max(last) AS last FROM e GROUP BY 1, 2) p),
+		worked AS (SELECT day, project, sum(inside + CASE WHEN gap <= ${pause}::int * interval '1 second' THEN gap ELSE interval '0' END) AS time FROM own GROUP BY 1, 2),
+		together AS (SELECT day, sum(inside + CASE WHEN gap <= ${pause}::int * interval '1 second' THEN gap ELSE interval '0' END) AS time FROM every GROUP BY 1),
+		counts AS (SELECT day, project, count(DISTINCT session_id)::int AS sessions, sum(prompts)::int AS prompts FROM e GROUP BY 1, 2)
+		SELECT to_char(day, 'YYYY-MM-DD') AS day, project, sessions, prompts, round(extract(epoch FROM w.time))::int AS seconds, round(extract(epoch FROM t.time))::int AS together
+		FROM counts JOIN worked w USING (day, project) JOIN together t USING (day) ORDER BY 1 DESC, seconds DESC, 2`;
 	const days = new Map<string, number>(), projects = new Map<string, number>();
 	for (const r of rows) {
-		days.set(r.day, (days.get(r.day) ?? 0) + r.together);
+		days.set(r.day, r.together);
 		projects.set(r.project, (projects.get(r.project) ?? 0) + r.seconds);
 	}
 	return json(200, { ...(tag === null ? {} : { tag }), since, until, timezone: zone, pause_minutes: PAUSE_MINUTES, seconds: [...days.values()].reduce((a, b) => a + b, 0),

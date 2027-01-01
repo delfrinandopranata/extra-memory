@@ -6,6 +6,17 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.143.0
+
+### Changed
+
+- `hours` and `report` answer faster with a large memory. With a million events, the hours of a whole year take 1.3 seconds instead of 3.5, and those
+  of one project 0.06 instead of 0.18.
+
+### Fixed
+
+- The hours of a day with several projects could be a second or two off, because the time of each project was rounded before it was added up.
+
 ## 2.142.0
 
 ### Added

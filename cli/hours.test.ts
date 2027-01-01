@@ -55,3 +55,23 @@ test("adds the days of a week or a month up", async () => {
 	expect(shop.text).toBe("month,project,hours,prompts\n2026-01,shop,0.67,4");
 	expect((await hours(config, { since: "2030-01-01" }, false, "month")).text).toBe("No work is stored in that time.");
 });
+test("gives the same time as adding up every gap, whatever the events and the time zone", async () => {
+	// Gaps of a few seconds up to an hour, many near 15 minutes, in three projects at once. The numbers look random and are the same in every run.
+	let n = 7, at = Date.parse("2026-03-01T20:00:00Z");
+	const next = (max: number) => (n = (n * 48271) % 2147483647) % max, PAUSE = 900_000;
+	const events = Array.from({ length: 1500 }, (_, i) => ({ uuid: `g-${i}`, session_id: `g-${next(40)}`, project: `gap-${next(3)}`, ts: new Date(at += next(5) ? next(200_000) : 850_000 + next(100_000) * (next(4) ? 1 : 30)).toISOString(), kind: "reply", text: "x", machine: "gaps", client: "gaps" }));
+	expect((await fetch(`${config.url}/x/ingest`, { method: "POST", body: JSON.stringify({ events }) })).ok).toBe(true);
+	for (const [zone, offset] of [["UTC", 0], ["Asia/Kathmandu", 345]] as const) {
+		const day = (ts: string) => new Date(Date.parse(ts) + offset * 60_000).toISOString().slice(0, 10), together = new Map<string, number>(), own = new Map<string, number>(), last = new Map<string, number>();
+		for (const e of events) for (const [sums, key, line] of [[together, day(e.ts), ""], [own, `${day(e.ts)} ${e.project}`, e.project]] as const) {
+			const now = Date.parse(e.ts), gap = now - (last.get(line) ?? Number.NEGATIVE_INFINITY);
+			sums.set(key, (sums.get(key) ?? 0) + (gap <= PAUSE ? gap : 0));
+			last.set(line, now);
+		}
+		const data = await get(`client=gaps&timezone=${zone}`);
+		const rounded = (sums: Map<string, number>) => Object.fromEntries([...sums].map(([k, ms]) => [k, Math.round(ms / 1000)]).sort());
+		expect(Object.fromEntries(data.days.map((d: any) => [d.day, d.seconds]).sort())).toEqual(rounded(together));
+		expect(Object.fromEntries(data.entries.map((e: any) => [`${e.day} ${e.project}`, e.seconds]).sort())).toEqual(rounded(own));
+		expect(data.days.length).toBeGreaterThan(3);
+	}
+}, 30_000);
