@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.163.0
+
+### Changed
+
+- On a Postgres server, `extra-memory search --exact` and a search for Chinese, Japanese or Thai words take about 0.3 instead of 1.3 to 2.4 seconds with 1,000,000 events when they have to read everything. They no longer write up to 1.5 GB to the disk of the database for it.
+
 ## 2.162.0
 
 ### Added

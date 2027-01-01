@@ -6,7 +6,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 export interface Query { (strings: TemplateStringsArray, ...values: unknown[]): Promise<any[]>; unsafe(text: string): Promise<unknown> }
-export interface Db extends Query { begin<T>(run: (tx: Query) => Promise<T>): Promise<T>; close(): Promise<void> }
+export interface Db extends Query { begin<T>(run: (tx: Query) => Promise<T>): Promise<T>; close(): Promise<void>; /** Runs in this process, which reads alone. */ builtIn?: true }
 
 /**
  * Without JIT: compiling a query takes Postgres up to half a second, longer than it saves here. And with a plan for each set of values: after a
@@ -82,6 +82,7 @@ export async function openLocked(dir: string): Promise<Db> {
 	const reusing = setInterval(() => reuseSpace(sql).catch((error) => console.error("freeing room in the database failed:", error)), 600_000);
 	for (const timer of [trimming, reusing]) timer.unref();
 	return Object.assign(sql, {
+		builtIn: true as const,
 		begin: <T>(run: (tx: Query) => Promise<T>) => pg.transaction((tx) => run(query(tx))) as Promise<T>,
 		close: async () => { clearInterval(trimming); clearInterval(reusing); await pg.close(); },
 	});
