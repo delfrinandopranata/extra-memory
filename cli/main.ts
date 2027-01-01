@@ -533,10 +533,10 @@ export const COMMANDS: Record<string, Command> = {
 	standup: {
 		summary: "Sum up the last day with work, and what is in progress or due",
 		usage: "standup",
-		examples: ["standup", "standup --project shop"],
-		flags: { project: "Only this project (default: every project)" },
+		examples: ["standup", "standup --project shop", "standup --tag acme"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag. To-do items have no tag, so they are left out" },
 		args: [0, 0],
-		run: (config, _args, values) => standup(config, values.project === "*" ? undefined : values.project),
+		run: (config, _args, values) => standup(config, values.project === "*" ? undefined : values.project, values.tag),
 	},
 	when: {
 		summary: "Show in which days, weeks or months something came up",

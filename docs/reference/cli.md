@@ -454,6 +454,7 @@ is Markdown, and days start at midnight of this machine. It is put together with
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project. Default: every project |
+| `--tag <tag>` | Only sessions with this [tag](#tag). To-do items have no tag, so they are left out |
 
 ## report
 

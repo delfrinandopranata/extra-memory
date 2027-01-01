@@ -77,7 +77,7 @@ const TOOLS = [
 			line: { ...str, description: "The whole text of one line of the file, not its number. Of the others, only `project` then counts" },
 			recover: { type: "boolean", description: "Give the text of the file, default false. With `until`: as it was before that time. Read `notes` before you write it back: they say which copy it is and what is missing" },
 			changed: { type: "boolean", description: "Only sessions that changed it, default false" },
-			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
+			tag: { ...str, description: "Only sessions that the user gave this tag" }, project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			limit: { type: "number", description: "1-100, default 20" },
 		} },
 	},
@@ -86,7 +86,7 @@ const TOOLS = [
 		description: "Which files edit tools changed, latest first unless sort is often, with the number of changes and sessions. Use it to see what a session or a day touched. Pass a `path` to `file` for its history.",
 		inputSchema: { type: "object", properties: {
 			query: { ...str, description: "Words or parts of words that must all be in the path" },
-			project: PROJECT, session: { ...str, description: "Only this session, in any project. The start of its id is enough" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
+			tag: { ...str, description: "Only sessions that the user gave this tag" }, project: PROJECT, session: { ...str, description: "Only this session, in any project. The start of its id is enough" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			sort: { type: "string", enum: ["recent", "often"], description: "default recent" },
 			limit: { type: "number", description: "1-100, default 20" },
 		} },
@@ -96,7 +96,7 @@ const TOOLS = [
 		description: "Which shell commands were run, latest first unless sort is often, each once with its number of runs. Use it to find how something was built, tested, deployed or fixed before.",
 		inputSchema: { type: "object", properties: {
 			query: { ...str, description: "Words or parts of words that must all be in the command" },
-			project: PROJECT, session: { ...str, description: "Only this session, in any project. The start of its id is enough" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
+			tag: { ...str, description: "Only sessions that the user gave this tag" }, project: PROJECT, session: { ...str, description: "Only this session, in any project. The start of its id is enough" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			sort: { type: "string", enum: ["recent", "often"], description: "default recent" },
 			limit: { type: "number", description: "1-100, default 20" },
 		} },
@@ -104,7 +104,7 @@ const TOOLS = [
 	{
 		name: "stats",
 		description: "How much work is stored since a time (default 7d): sessions and events per project, machine and AI tool, and the most used tool calls.",
-		inputSchema: { type: "object", properties: { project: { ...str, description: "Defaults to every project" }, since: SINCE } },
+		inputSchema: { type: "object", properties: { tag: { ...str, description: "Only sessions that the user gave this tag" }, project: { ...str, description: "Defaults to every project" }, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL } },
 	},
 	{
 		name: "recap",
@@ -318,25 +318,33 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			return found;
 		}
 		case "file": {
-			const { path, line, changed, machine, client, since, until, limit } = args;
+			const { path, line, changed, tag, machine, client, since, until, limit } = args;
 			if (line !== undefined) return wroteLine(config, String(path ?? ""), String(line), projectFilter(args));
 			if (args.recover === true) return fileText(config, String(path ?? ""), { ...projectFilter(args), machine: machine as string | undefined, client: client as string | undefined, until: until as string | undefined });
-			return api(config, `/x/file?${queryOf({ path, changed, ...projectFilter(args), machine, client, since, until, limit })}`);
+			const found = await api<{ tag?: string }>(config, `/x/file?${queryOf({ path, changed, tag, ...projectFilter(args), machine, client, since, until, limit })}`);
+			if (tag && !found.tag) throw new Error("The memory is too old for tags. On the host, run: extra-memory update");
+			return found;
 		}
 		case "files": {
-			const { query, session, machine, client, since, until, sort, limit } = args;
-			const found = await api<{ sort?: string }>(config, `/x/files?${queryOf({ query, session, ...(session ? {} : projectFilter(args)), machine, client, since, until, sort, limit })}`);
+			const { query, session, tag, machine, client, since, until, sort, limit } = args;
+			const found = await api<{ sort?: string; tag?: string }>(config, `/x/files?${queryOf({ query, session, tag, ...(session ? {} : projectFilter(args)), machine, client, since, until, sort, limit })}`);
+			if (tag && !found.tag) throw new Error("The memory is too old for tags. On the host, run: extra-memory update");
 			if ((sort === "often" || query) && !found.sort) throw new Error("The memory is too old for this list. On the host, run: extra-memory update");
 			return found;
 		}
 		case "commands": {
-			const { query, session, machine, client, since, until, sort, limit } = args;
-			const found = await api<{ sort?: string }>(config, `/x/commands?${queryOf({ query, session, ...(session ? {} : projectFilter(args)), machine, client, since, until, sort, limit })}`);
+			const { query, session, tag, machine, client, since, until, sort, limit } = args;
+			const found = await api<{ sort?: string; tag?: string }>(config, `/x/commands?${queryOf({ query, session, tag, ...(session ? {} : projectFilter(args)), machine, client, since, until, sort, limit })}`);
+			if (tag && !found.tag) throw new Error("The memory is too old for tags. On the host, run: extra-memory update");
 			if (sort === "often" && !found.sort) throw new Error("The memory is too old for this list. On the host, run: extra-memory update");
 			return found;
 		}
-		case "stats":
-			return api(config, `/x/stats?${queryOf({ project: args.project === "*" ? undefined : args.project, since: args.since })}`);
+		case "stats": {
+			const { tag, machine, client, since, until } = args;
+			const found = await api<{ tag?: string }>(config, `/x/stats?${queryOf({ tag, project: args.project === "*" ? undefined : args.project, machine, client, since, until })}`);
+			if (tag && !found.tag) throw new Error("The memory is too old for tags. On the host, run: extra-memory update");
+			return found;
+		}
 		case "recap": {
 			const { tag, machine, client, since, until } = args;
 			const timezone = args.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;

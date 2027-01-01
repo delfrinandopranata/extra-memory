@@ -6,6 +6,17 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.170.0
+
+### Added
+
+- AI tools can ask for the work of one [tag](docs/reference/cli.md#tag) in `file`, `files`, `commands` and `stats` too. `stats` also takes `machine`, `client` and `until`. See [the MCP tools](docs/reference/mcp-tools.md).
+- `extra-memory standup --tag acme` sums up only the sessions with that tag.
+
+### Fixed
+
+- `recover`, `changes` and `file --diff` took more than a second for each stored change to a file of one long line, such as minified code. They now take milliseconds.
+
 ## 2.169.0
 
 ### Added
