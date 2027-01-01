@@ -64,6 +64,7 @@ reads the texts themselves, so it is slower in a large memory.
 | `--tool <name>` | Only calls of this tool, such as `Bash` or `WebFetch`. `extra-memory stats` names those that are used most |
 | `--exact` | Find the words as one text, with its punctuation and capitals |
 | `--relevance` | Best match first, not newest first |
+| `--oldest` | Oldest first, to see when something first came up |
 | `-n`, `--limit <n>` | 1 to 50 results, default 20 |
 
 ## show
