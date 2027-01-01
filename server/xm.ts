@@ -1125,6 +1125,8 @@ async function hours(sql: Db, url: URL): Promise<Response> {
 	const since = parseTime(param("since") ?? "7d", "since"), until = parseTime(param("until"), "until");
 	const zone = timeZone(param("timezone")) ?? "UTC";
 	// Inside one stretch as long as a pause, every gap counts, so its first and last moment say as much as all its events. That leaves few rows to sort.
+	const by = param("by");
+	if (by !== null && !["tag", "client", "machine"].includes(by)) throw new BadRequest("by must be tag, client or machine");
 	const asked = param("pause"), minutes = asked === null ? PAUSE_MINUTES : Number(asked);
 	if (asked !== null && (!/^\d{1,3}$/.test(asked) || minutes < 1 || minutes > MAX_PAUSE_MINUTES)) throw new BadRequest(`pause must be a whole number of minutes from 1 to ${MAX_PAUSE_MINUTES}`);
 	const pause = minutes * 60;
@@ -1144,12 +1146,27 @@ async function hours(sql: Db, url: URL): Promise<Response> {
 		counts AS (SELECT day, project, count(DISTINCT session_id)::int AS sessions, sum(prompts)::int AS prompts FROM e GROUP BY 1, 2)
 		SELECT to_char(day, 'YYYY-MM-DD') AS day, project, sessions, prompts, round(extract(epoch FROM w.time))::int AS seconds, round(extract(epoch FROM t.time))::int AS together
 		FROM counts JOIN worked w USING (day, project) JOIN together t USING (day) ORDER BY 1 DESC, seconds DESC, 2`;
+	// Work with two tags counts for both, so these can add up to more than the whole.
+	const groups = by === null ? [] : await sql`WITH e AS MATERIALIZED (SELECT session_id, client, machine, floor(extract(epoch FROM ts) / ${pause}::int) AS part, min(ts) AS first, max(ts) AS last, count(*) FILTER (WHERE kind = 'prompt') AS prompts FROM xm.events
+			WHERE ts >= ${since}::timestamptz AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)
+			  AND client IS DISTINCT FROM 'note' AND coalesce(tool, '') NOT IN (SELECT jsonb_array_elements_text(${ABOUT}::text::jsonb))
+			  AND (${project}::text IS NULL OR project = ${project}) AND (${machine}::text IS NULL OR machine = ${machine})
+			  AND (${client}::text IS NULL OR lower(client) = lower(${client}))
+			  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
+			GROUP BY 1, 2, 3, 4),
+		tags AS (SELECT DISTINCT session_id, text AS tag FROM xm.events WHERE ${by}::text = 'tag' AND tool = 'session_tag'),
+		named AS (SELECT CASE ${by}::text WHEN 'tag' THEN t.tag WHEN 'client' THEN e.client ELSE e.machine END AS name, e.* FROM e LEFT JOIN tags t USING (session_id)),
+		parts AS (SELECT name, part, min(first) AS first, max(last) AS last FROM named GROUP BY 1, 2),
+		steps AS (SELECT name, last - first AS inside, first - lag(last) OVER (PARTITION BY name ORDER BY first) AS gap FROM parts),
+		worked AS (SELECT name, sum(inside + CASE WHEN gap <= ${pause}::int * interval '1 second' THEN gap ELSE interval '0' END) AS time FROM steps GROUP BY 1),
+		counts AS (SELECT name, count(DISTINCT session_id)::int AS sessions, sum(prompts)::int AS prompts FROM named GROUP BY 1)
+		SELECT w.name, round(extract(epoch FROM w.time))::int AS seconds, sessions, prompts FROM worked w JOIN counts c ON c.name IS NOT DISTINCT FROM w.name ORDER BY w.name IS NULL, seconds DESC, 1`;
 	const days = new Map<string, number>(), projects = new Map<string, number>();
 	for (const r of rows) {
 		days.set(r.day, r.together);
 		projects.set(r.project, (projects.get(r.project) ?? 0) + r.seconds);
 	}
-	return json(200, { ...(tag === null ? {} : { tag }), since, until, timezone: zone, pause_minutes: minutes, seconds: [...days.values()].reduce((a, b) => a + b, 0),
+	return json(200, { ...(tag === null ? {} : { tag }), ...(by === null ? {} : { by, groups }), since, until, timezone: zone, pause_minutes: minutes, seconds: [...days.values()].reduce((a, b) => a + b, 0),
 		days: [...days].map(([day, seconds]) => ({ day, seconds })), projects: [...projects].map(([name, seconds]) => ({ project: name, seconds })).sort((a, b) => b.seconds - a.seconds),
 		entries: rows.map(({ together: _, ...r }: Record<string, unknown>) => r) });
 }

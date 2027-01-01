@@ -5,7 +5,7 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathInRepository } from "../cli/history";
-import { budgetOf, comparedHours, hours, pauseOf, PERIODS, rateOf, withBudget } from "../cli/hours";
+import { budgetOf, comparedHours, GROUPINGS, hours, hoursBy, pauseOf, PERIODS, rateOf, withBudget } from "../cli/hours";
 import { recover } from "../cli/recover";
 import { report } from "../cli/report";
 import { standup } from "../cli/standup";
@@ -128,6 +128,7 @@ const TOOLS = [
 			compare: { type: "boolean", description: "Also say how much more or less it is than in the time just before, as long as this one, default false" },
 			pause: { type: "integer", minimum: 1, maximum: 240, description: "The longest pause that still counts as work, in minutes. Default 15" },
 			budget: { type: "number", description: "Also say how much of this many agreed hours is used, and what is left" },
+			by: { ...str, enum: [...GROUPINGS], description: "Show one line for each tag, client (AI tool) or machine in place of the days. Not with per, compare or budget" },
 		} },
 	},
 	{
@@ -367,6 +368,12 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			if (text(args.per) !== undefined && per === undefined) throw new Error(`per must be ${PERIODS.join(" or ")}`);
 			const filter = { project: args.project === "*" ? undefined : text(args.project), tag: text(args.tag), machine: text(args.machine), client: text(args.client), since: text(args.since), until: text(args.until), pause: text(args.pause) === undefined ? undefined : pauseOf(text(args.pause)!) };
 			const rate = text(args.rate) === undefined ? undefined : rateOf(text(args.rate)!);
+			if (text(args.by) !== undefined) {
+				const by = GROUPINGS.find((g) => g === args.by);
+				if (by === undefined) throw new Error(`by must be one of ${GROUPINGS.join(", ")}`);
+				if (per !== undefined || args.compare === true || text(args.budget) !== undefined) throw new Error("by shows no days, so per, compare and budget do not apply");
+				return { hours: (await hoursBy(config, filter, by, false, rate)).text };
+			}
 			const budget = text(args.budget) === undefined ? undefined : budgetOf(text(args.budget)!);
 			const result = args.compare === true ? await comparedHours(config, filter, per, rate) : await hours(config, filter, false, per, rate);
 			return { hours: (budget === undefined ? result : withBudget(result, budget)).text };

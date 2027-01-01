@@ -2,7 +2,8 @@
 import { api, type ClientConfig } from "../client/common";
 import { OldMemoryError, UsageError } from "./usage";
 
-interface Hours { tag?: string; since: string; until?: string | null; pause_minutes: number; seconds: number; days: { day: string; seconds: number }[]; projects: { project: string; seconds: number }[];
+interface Group { name: string | null; seconds: number; sessions: number; prompts: number }
+interface Hours { tag?: string; by?: string; groups?: Group[]; since: string; until?: string | null; pause_minutes: number; seconds: number; days: { day: string; seconds: number }[]; projects: { project: string; seconds: number }[];
 	entries: { day: string; project: string; seconds: number; sessions: number; prompts: number }[] }
 
 /** Rounded to the minute, as 2h 05m. */
@@ -60,6 +61,24 @@ export function budgetOf(text: string): number {
 export function withBudget<T extends { data: { seconds: number }; text: string }>(result: T, hours: number) {
 	const agreed = Math.round(hours * 60), used = Math.round(result.data.seconds / 60), left = agreed - used;
 	return { data: { ...result.data, budget: { hours, seconds_left: left * 60 } }, text: `${length(used * 60)} of ${length(agreed * 60)} used (${Math.floor((used * 100) / agreed)}%), ${left < 0 ? `${length(-left * 60)} over` : `${length(left * 60)} left`}\n\n${result.text}` };
+}
+
+export const GROUPINGS = ["tag", "client", "machine"] as const;
+export type By = (typeof GROUPINGS)[number];
+
+/** The hours of each tag, AI tool or machine, for a look over all clients at once. */
+export async function hoursBy(config: ClientConfig, filter: Record<string, string | undefined>, by: By, csv: boolean, rate?: number) {
+	const query = new URLSearchParams(Object.entries({ ...filter, by } as Record<string, string | undefined>).filter((e): e is [string, string] => e[1] !== undefined));
+	const given = await api<Hours>(config, `/x/hours?${query}`, { timeoutMs: 60_000 });
+	if (!given.groups || (filter.tag?.trim() && !given.tag) || (filter.pause !== undefined && given.pause_minutes !== Number(filter.pause))) throw new OldMemoryError();
+	const groups = given.groups.map((g) => (rate === undefined ? g : { ...g, amount: Number(amount(g.seconds, rate)) })), price = (seconds: number) => (rate === undefined ? "" : amount(seconds, rate));
+	const data = { by, since: given.since, until: given.until ?? null, pause_minutes: given.pause_minutes, seconds: given.seconds, ...(given.tag ? { tag: given.tag } : {}), ...(rate === undefined ? {} : { rate }), groups };
+	if (csv) return { data, text: [`${by},hours,sessions,prompts${rate === undefined ? "" : ",amount"}`, ...groups.map((g) => [cell(g.name ?? ""), (g.seconds / 3600).toFixed(2), g.sessions, g.prompts, ...(rate === undefined ? [] : [price(g.seconds)])].join(","))].join("\n") };
+	if (groups.length === 0) return { data, text: "No work is stored in that time." };
+	const none = { tag: "without a tag", client: "unknown AI tool", machine: "unknown machine" }[by];
+	return { data, text: [`${length(given.seconds)} in all${rate === undefined ? "" : `, ${price(given.seconds)} at ${rate} an hour`}. Pauses of more than ${given.pause_minutes} minutes are not counted.`, "",
+		...groups.map((g) => `  ${length(g.seconds)}${rate === undefined ? "" : `  ${price(g.seconds)}`}  ${g.name === null ? none : by === "tag" ? `#${g.name}` : g.name}  ${count(g.sessions, "session")}, ${count(g.prompts, "prompt")}`),
+		...(groups.length > 1 ? ["", `Work at the same time${by === "tag" ? ", or with two tags," : ""} counts for each, so they can add up to more.`] : [])].join("\n") };
 }
 
 /** The time just before one, and as long. Before whole months, of UTC or of this machine, come as many whole months, also when those have fewer days. */

@@ -17,7 +17,7 @@ import { demo } from "./demo";
 import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
-import { budgetOf, comparedHours, hours, pauseOf, PERIODS, rateOf, withBudget } from "./hours";
+import { budgetOf, comparedHours, GROUPINGS, hours, hoursBy, pauseOf, PERIODS, rateOf, withBudget } from "./hours";
 import { overview } from "./overview";
 import { report } from "./report";
 import { sessionScript } from "./script";
@@ -87,6 +87,7 @@ const OPTIONS = {
 	pause: { type: "string" },
 	during: { type: "string" },
 	budget: { type: "string" },
+	by: { type: "string" },
 	new: { type: "boolean" },
 	often: { type: "boolean" },
 	pick: { type: "boolean" },
@@ -560,8 +561,8 @@ export const COMMANDS: Record<string, Command> = {
 	hours: {
 		summary: "Show how long was worked on each day and project",
 		usage: "hours",
-		examples: ["hours", "hours --during last-month", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --tag acme --during this-month --budget 40   (how much of 40 agreed hours is used)", "hours --pause 30   (a pause of up to 30 minutes still counts)", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour", compare: "Also show how much more or less it is than in the time just before, as long as this one", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", budget: "Also show how much of this many agreed hours is used, and what is left", csv: "Print a table for a spreadsheet, as comma-separated values" },
+		examples: ["hours", "hours --during last-month", "hours --since 2026-01-01 --per month", "hours --compare   (with the 7 days before)", "hours --tag acme --since 30d", "hours --tag acme --during this-month --budget 40   (how much of 40 agreed hours is used)", "hours --by tag --during last-month --rate 90   (every client at once)", "hours --pause 30   (a pause of up to 30 minutes still counts)", "hours --tag acme --per month --since 60d --rate 90", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, per: "Add the days up: week or month", rate: "Also show what the time costs, at this amount for an hour", compare: "Also show how much more or less it is than in the time just before, as long as this one", pause: "The longest pause that still counts as work, in minutes, from 1 to 240 (default 15)", budget: "Also show how much of this many agreed hours is used, and what is left", by: "Show one line for each tag, client (AI tool) or machine, in place of the days", csv: "Print a table for a spreadsheet, as comma-separated values" },
 		args: [0, 0],
 		run(config, _args, values) {
 			if (values.csv && values.json) throw new UsageError("give --csv or --json, not both");
@@ -569,6 +570,12 @@ export const COMMANDS: Record<string, Command> = {
 			if (values.per !== undefined && per === undefined) throw new UsageError(`--per must be ${PERIODS.join(" or ")}, not "${values.per}"`);
 			if (values.compare && values.csv) throw new UsageError("--csv prints the days as they are, so --compare does not apply");
 			const filter = { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, tag: values.tag, since: values.since, until: values.until, pause: values.pause === undefined ? undefined : pauseOf(values.pause) }, rate = values.rate === undefined ? undefined : rateOf(values.rate);
+			if (values.by !== undefined) {
+				const by = GROUPINGS.find((g) => g === values.by);
+				if (by === undefined) throw new UsageError(`--by must be ${GROUPINGS.slice(0, -1).join(", ")} or ${GROUPINGS.at(-1)}, not "${values.by}"`);
+				if (values.per !== undefined || values.compare || values.budget !== undefined) throw new UsageError("--by shows no days, so --per, --compare and --budget do not apply");
+				return hoursBy(config, filter, by, values.csv ?? false, rate);
+			}
 			if (values.budget !== undefined && values.csv) throw new UsageError("--csv prints the days as they are, so --budget does not apply");
 			const budget = values.budget === undefined ? undefined : budgetOf(values.budget), result = values.compare ? comparedHours(config, filter, per, rate) : hours(config, filter, values.csv ?? false, per, rate);
 			return budget === undefined ? result : result.then((r) => withBudget(r, budget));

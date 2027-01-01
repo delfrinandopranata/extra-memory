@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { amount, budgetOf, comparedHours, hours, length, pauseOf, periodOf, rateOf, timeBefore, withBudget } from "./hours";
+import { amount, budgetOf, comparedHours, hours, hoursBy, length, pauseOf, periodOf, rateOf, timeBefore, withBudget } from "./hours";
 
 let dir: string, sql: Db;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
@@ -126,4 +126,17 @@ test("says how much of an agreed time is used", async () => {
 	expect(first(0.5)).toBe("0h 40m of 0h 30m used (133%), 0h 10m over");
 	expect(withBudget(result, 1)).toMatchObject({ data: { seconds: 2400, budget: { hours: 1, seconds_left: 1200 } }, text: expect.stringContaining(`left\n\n${result.text}`) });
 	expect(first(0.01)).toBe("0h 40m of 0h 01m used (4000%), 0h 39m over");
+});
+test("shows the hours of each tag, AI tool or machine", async () => {
+	for (const [id, add] of [["a", ["acme"]], ["b", ["acme", "urgent"]]] as const) await fetch(`${config.url}/x/session/tag`, { method: "POST", body: JSON.stringify({ id, add }) });
+	const range = { since: "2026-01-05", until: "2026-01-06" };
+	const { data, text } = await hoursBy(config, range, "tag", false, 90);
+	expect(data).toMatchObject({ by: "tag", seconds: 2400, groups: [{ name: "acme", seconds: 1800, sessions: 2, prompts: 3, amount: 45 }, { name: "urgent", seconds: 900, sessions: 1, prompts: 1 }, { name: null, seconds: 1200, sessions: 1, prompts: 1 }] });
+	expect(text).toBe("0h 40m in all, 60.00 at 90 an hour. Pauses of more than 15 minutes are not counted.\n\n  0h 30m  45.00  #acme  2 sessions, 3 prompts\n  0h 15m  22.50  #urgent  1 session, 1 prompt\n  0h 20m  30.00  without a tag  1 session, 1 prompt\n\nWork at the same time, or with two tags, counts for each, so they can add up to more.");
+	expect((await hoursBy(config, range, "tag", true)).text).toBe("tag,hours,sessions,prompts\nacme,0.50,2,3\nurgent,0.25,1,1\n,0.33,1,1");
+	expect((await hoursBy(config, range, "machine", false)).data.groups).toEqual([{ name: "m", seconds: 2400, sessions: 3, prompts: 4 }]);
+	expect((await hoursBy(config, range, "client", false)).data.groups.map((g) => g.name)).toContain("codex");
+	expect((await hoursBy(config, { ...range, project: "shop", pause: "40" }, "tag", false)).data.groups[0]).toMatchObject({ name: "acme", seconds: 70 * 60 });
+	expect((await hoursBy(config, { since: "2030-01-01" }, "tag", false)).text).toBe("No work is stored in that time.");
+	expect((await get("by=mood")).error).toContain("by must be");
 });
