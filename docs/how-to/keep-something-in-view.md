@@ -2,7 +2,7 @@
 
 [![Documentation type: how-to guide](https://img.shields.io/badge/docs-how--to_guide-0b5fa5)](https://diataxis.fr/how-to-guides/)
 
-A new session sees the 6 newest sessions of its project. Use a pin for something older that every session must know, such
+A new session sees the 6 newest sessions of its project, or [as many as you choose](../reference/cli.md#start). Use a pin for something older that every session must know, such
 as a decision or a rule.
 
 - To write it down now, in the folder of the project:
