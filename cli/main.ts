@@ -35,7 +35,7 @@ import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
 import { lostFiles, recover, recoverInto } from "./recover";
 import { changedFiles, codeGiven, fileHistory, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
-import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
+import { FileError, exportName, exportProject, exportTag, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
 import { pick, resume, resumeCommand, resumeIn } from "./resume";
 import { transcript } from "./transcript";
@@ -811,22 +811,25 @@ export const COMMANDS: Record<string, Command> = {
 		run: async () => { await serve(); return { data: { ok: true }, text: "Stopped." }; },
 	},
 	export: {
-		summary: "Save the whole memory, or one project, to one file",
+		summary: "Save the whole memory, one project or the sessions with one tag, to one file",
 		usage: "export [file]",
-		examples: ["export", "export ~/memory.jsonl.gz", "export --project shop", "export ~/Documents/memory --markdown", "export --password-file ~/memory-password"],
-		flags: { project: "Only this project (default: the whole memory)", markdown: "Write each session as a Markdown file into a folder, to read or search elsewhere", force: "Replace the file if it exists. With --markdown: write every file again", "password-file": "Encrypt with the password in this file" },
+		examples: ["export", "export ~/memory.jsonl.gz", "export --project shop", "export --tag acme acme.jsonl.gz", "export ~/Documents/memory --markdown", "export --password-file ~/memory-password"],
+		flags: { project: "Only this project (default: the whole memory)", tag: "Only sessions with this tag, without to-do lists and pins", markdown: "Write each session as a Markdown file into a folder, to read or search elsewhere", force: "Replace the file if it exists. With --markdown: write every file again", "password-file": "Encrypt with the password in this file" },
 		args: [0, 1],
 		run(config, [given], values) {
+			const tag = values.tag?.trim();
+			if (tag === "") throw new UsageError("--tag must name a tag");
 			if (values.markdown) {
 				if (!given?.trim()) throw new UsageError("--markdown needs a folder: extra-memory export <folder> --markdown");
 				if (values["password-file"] !== undefined) throw new UsageError("--markdown writes files that can be read, so --password-file does not apply");
 				const only = values.project?.trim();
 				if (only === "") throw new UsageError("--project must name a project");
-				return exportMarkdown(config, given, only === "*" ? undefined : only, values.force === true);
+				return exportMarkdown(config, given, only === "*" ? undefined : only, values.force === true, tag);
 			}
 			const file = given ?? `${exportName()}${passwordFile(values) ? ".enc" : ""}`, { project } = values;
+			if (project?.trim() === "") throw new UsageError("--project must name a project");
+			if (tag !== undefined) return exportTag(config, tag, project === "*" ? undefined : project?.trim(), file, values.force === true, passwordFile(values));
 			if (project === undefined || project === "*") return exportTo(config, file, values.force === true, passwordFile(values));
-			if (project.trim() === "") throw new UsageError("--project must name a project");
 			return exportProject(config, project.trim(), file, values.force === true, passwordFile(values));
 		},
 	},

@@ -58,6 +58,23 @@ export async function exportProject(config: ClientConfig, project: string, file:
 	return { data: { file, project, encrypted: password !== undefined, events, lists }, text: `Saved project ${project}, ${events} events and ${lists} list entries, to ${file}\n${howSafe(password !== undefined)}` };
 }
 
+/** Only the sessions with one tag, of every project or of one, for example for a client. Lists, pins and settings have no tag, so there are none. */
+export async function exportTag(config: ClientConfig, tag: string, project: string | undefined, file: string, force: boolean, passwordFile?: string) {
+	const password = passwordFile ? await passwordOf(passwordFile) : undefined;
+	if (!force && existsSync(file)) throw new FileError(`${file} exists. Add --force to replace it.`);
+	let known = "";
+	const page = async (part: Part, after: string | null): Promise<Page> => {
+		const found = await api<Page & { tag?: string }>(config, `/x/export?${new URLSearchParams({ part, tag, ...(project === undefined ? {} : { project }), ...(after === null ? {} : { after }) })}`, { timeoutMs: TIMEOUT_MS });
+		// A memory from before 2.162.0 passes over the tag, and gives everything.
+		if (!found.tag) throw new OldMemoryError();
+		known = found.tag;
+		return found;
+	};
+	if ((await page("events", null)).rows.length === 0) throw new FileError(`No session ${project === undefined ? "" : `of project ${project} `}has the tag #${known}, so there is no file.\nSee all tags with: extra-memory tag`);
+	const { events } = await writeExport(file, page, [], password);
+	return { data: { file, tag: known, ...(project === undefined ? {} : { project }), encrypted: password !== undefined, events }, text: `Saved the sessions with #${known}, ${events} events, to ${file}\n${howSafe(password !== undefined)}` };
+}
+
 const BATCH = 1000;
 
 /** The chats of an AI app. Like a memory file, it is read to its end before anything is sent. */

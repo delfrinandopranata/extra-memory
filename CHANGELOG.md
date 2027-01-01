@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.162.0
+
+### Added
+
+- `extra-memory export --tag acme` saves only the sessions [with one tag](docs/reference/cli.md#export), for example all work for one client, also with `--markdown`.
+
 ## 2.161.0
 
 ### Added
