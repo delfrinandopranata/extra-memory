@@ -281,9 +281,9 @@ export async function ingestNanocoder(config: ClientConfig, file: string, state:
 /** Sends one chat of gptme when it changed. gptme can write the whole file again, so it is read from its start. */
 export async function ingestGptme(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
 	const { mtimeMs } = await stat(file);
-	if (state[file]?.size === mtimeMs) return 0;
+	if (countedState(state, file)?.size === mtimeMs) return 0;
 	const sent = await sendEvents(config, gptmeEvents(file), own);
-	state[file] = { offset: 0, size: mtimeMs };
+	state[file] = { offset: 0, size: mtimeMs, counted: true };
 	return sent;
 }
 
@@ -332,9 +332,9 @@ export async function ingestNanobot(config: ClientConfig, file: string, state: S
 
 /** Sends what is new in the database of Deep Agents Code. */
 export async function ingestDeepagents(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
-	const before = state[file]?.offset ?? 0, { events, newest } = deepagentsMessages(file, before - OVERLAP_MS);
+	const before = countedState(state, file)?.offset ?? 0, { events, newest } = deepagentsMessages(file, before - OVERLAP_MS);
 	const sent = await sendEvents(config, events, own);
-	state[file] = { offset: Math.max(before, newest), size: 0 };
+	state[file] = { offset: Math.max(before, newest), size: 0, counted: true };
 	return sent;
 }
 

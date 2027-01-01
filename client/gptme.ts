@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { projectOf } from "./common";
 import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { countsFor, gptmeCount } from "./tokens";
 
 /** Also on a Mac. */
 export const gptmeDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "gptme");
@@ -120,7 +121,7 @@ export function gptmeEvents(file: string, raw = readFileSync(file, "utf8")): XmE
 	let top = dir;
 	for (let up = sub, n = 0; up && n < 20; up = parentOf(top), n++) top = up.dir;
 	const cwd = workspaceOf(top) ?? workspaceOf(dir), base = { session_id: basename(top), project: projectOf(cwd), cwd, machine: MACHINE, client: "gptme" };
-	const events: XmEvent[] = [];
+	const events: XmEvent[] = [], count = countsFor(events);
 	for (const line of raw.split("\n")) {
 		let m: Message;
 		try { m = JSON.parse(line) as Message; } catch { continue; } // the last line can be half written
@@ -138,6 +139,7 @@ export function gptmeEvents(file: string, raw = readFileSync(file, "utf8")): XmE
 				else if (sub) add(n, "tool", "subagent", clip(part.text, MAX_REPLY));
 				else add(n, "reply", null, clip(part.text, MAX_REPLY));
 			}
+			count(gptmeCount({ id: `gptme:${hash}`, at, model: m.metadata?.served_model ?? m.metadata?.model }, m.metadata?.usage));
 		}
 	}
 	return events;

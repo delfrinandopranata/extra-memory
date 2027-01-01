@@ -155,6 +155,19 @@ export function clineCount(answer: Answer, metrics: unknown): EventCount | null 
 	return counted(answer, { input: Math.max(0, number(inputTokens) - cache_read - cache_write), output: number(outputTokens), cache_read, cache_write });
 }
 
+/** gptme. */
+export function gptmeCount(answer: Answer, usage: unknown): EventCount | null {
+	const { input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens } = (usage ?? {}) as Record<string, unknown>;
+	return counted(answer, { input: number(input_tokens), output: number(output_tokens), cache_read: number(cache_read_tokens), cache_write: number(cache_creation_tokens) });
+}
+
+/** Deep Agents Code, in the form of LangChain. The input holds what the cache gave and took. */
+export function langchainCount(answer: Answer, usage: unknown): EventCount | null {
+	const { input_tokens, output_tokens, input_token_details: details } = (usage ?? {}) as { input_tokens?: unknown; output_tokens?: unknown; input_token_details?: { cache_read?: unknown; cache_creation?: unknown } };
+	const cache_read = number(details?.cache_read), cache_write = number(details?.cache_creation);
+	return counted(answer, { input: Math.max(0, number(input_tokens) - cache_read - cache_write), output: number(output_tokens), cache_read, cache_write });
+}
+
 /** OpenClaw, which is built on Pi, and Hermes Agent. */
 export function openclawCount(answer: Answer, usage: unknown): EventCount | null {
 	const { input, output, cacheRead, cacheWrite } = (usage ?? {}) as Record<string, unknown>;

@@ -57,6 +57,13 @@ test("prompts, replies and tool calls of a chat, at the time when they were comp
 	expect(said(START + 62_000)).toEqual([["a", "reply", null, "Done."]]);
 	expect([isDeepagentsFile(file), deepagentsFiles(0), deepagentsFiles(Date.now() + 60_000)]).toEqual([true, [file], []]);
 });
+test("an answer has its tokens, with what the cache gave and took apart", () => {
+	const usage = { input_tokens: 105, output_tokens: 7, total_tokens: 112, input_token_details: { cache_read: 60, cache_creation: 5 } };
+	step("a", 0, [human("h1", "fix it")]);
+	step("a", 1, [new Message("AIMessage", { id: "m1", content: "I look.", tool_calls: [{ name: "ls", args: {} }], usage_metadata: usage, response_metadata: { model_name: "m" } })]);
+	step("a", 2); step("a", 3, [ai("m2", "Done.")]);
+	expect(deepagentsMessages(file, 0).events.map((e) => e.tokens)).toEqual([undefined, undefined, [{ uuid: "deepagents:m1", ts: new Date(START + 2000).toISOString(), model: "m", input: 40, output: 7, cache_read: 60, cache_write: 5 }], undefined]);
+});
 test("the work of a subagent belongs to its chat, without its copy of the chat", () => {
 	step("a", 0, [human("h1", "ask the helper")], "", { workspace: { cwd: "/w/shop" } });
 	step("a", 1, [ai("m1", "I ask.", ["task", { description: "count" }])], "", { workspace: { cwd: "/w/shop" } });
