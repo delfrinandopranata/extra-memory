@@ -4,10 +4,10 @@ import { cleanPath, EDIT_TOOLS, pathInProject } from "../server/file";
 import { type Entry, transcript } from "./transcript";
 
 export interface Change { path: string; lines: string[] }
-type Input = Record<string, unknown>;
+export type Input = Record<string, unknown>;
 
 /** The clients cut the input of a tool and end it with this. */
-const CUT = /…$/;
+export const CUT = /…$/;
 const CONTEXT = 3, MAX_CELLS = 4_000_000;
 
 /** JSON that stops anywhere, read as far as it goes. */
@@ -72,7 +72,7 @@ function patchChanges(patch: string): Change[] {
 	return changes;
 }
 
-const textOf = (input: Input, ...names: string[]): string | undefined => {
+export const textOf = (input: Input, ...names: string[]): string | undefined => {
 	for (const name of names) {
 		const value = input[name];
 		if (typeof value === "string") return value;

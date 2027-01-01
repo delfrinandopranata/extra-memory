@@ -29,6 +29,7 @@ import { webPage } from "./page";
 import { name } from "./name";
 import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
+import { recover } from "./recover";
 import { changedFiles, codeGiven, fileHistory, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
@@ -324,6 +325,19 @@ export const COMMANDS: Record<string, Command> = {
 		args: [1, 1],
 		run: (config, [path], values) => fileHistory(config, path, { ...projectFilter(values), changed: values.changed || values.diff ? "true" : undefined,
 			machine: values.machine, client: values.client, since: values.since, until: values.until, limit: String(limitOf(values, values.diff ? 5 : 20, 100)) }, values.diff),
+	},
+	recover: {
+		summary: "Print a file as the AI tools left it, also when it is gone",
+		usage: "recover <path>",
+		examples: ["recover src/main.ts", "recover src/main.ts > src/main.ts.old", "recover src/main.ts --until yesterday", "recover notes.md --project '*' --machine laptop"],
+		flags: { project: `${PROJECT_HELP}; '*' looks in every project`, until: "As it was before this time: today, yesterday, 12h, 7d or 2w ago, or a UTC date such as 2026-12-01", machine: "Only the file on this machine", client: RANGE_FLAGS.client },
+		args: [1, 1],
+		async run(config, [path], values) {
+			const { data, text, notes } = await recover(config, path, { ...projectFilter(values), until: values.until, machine: values.machine, client: values.client });
+			// Beside the text, so that the text alone goes into a file.
+			if (!values.json) warn(notes.join("\n"));
+			return { data, text };
+		},
 	},
 	files: {
 		summary: "List the files that were changed, latest first",
@@ -837,7 +851,7 @@ const COMMON_FLAGS = [flagLine("json", "Print JSON"), flagLine("help", "Show thi
 /** The commands by what someone wants to do. One that stands in no group is shown last. */
 export const GROUPS: Record<string, string[]> = {
 	"Find past work": ["search", "show", "session", "sessions", "related", "brief", "browse", "follow"],
-	"See what was done": ["recap", "standup", "when", "hours", "stats", "file", "files", "changes", "why", "commands", "code", "links", "prompts"],
+	"See what was done": ["recap", "standup", "when", "hours", "stats", "file", "files", "changes", "why", "recover", "commands", "code", "links", "prompts"],
 	"Go on with work": ["resume", "context", "start", "recall", "lists"],
 	"Write down and put in order": ["note", "notes", "pin", "name", "tag", "move", "projects", "machines"],
 	"Delete and protect": ["delete", "keep", "redact", "private", "space", "compact"],
