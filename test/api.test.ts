@@ -390,6 +390,13 @@ describe.each(databases)("memory API on %s", (_name, open) => {
 		expect(await pinned()).toEqual([id(1), id(3), id(2)]);
 		expect((await call(`/x/context?project=${mine}&limit=1`)).body.pinned[0]).toMatchObject({ session_id: id(1), first_prompt: "event number901" });
 		expect(await pinned(`${mine}-other`)).toEqual([]);
+		// A note from an imported file is not recent work, but can be pinned.
+		const file = { project: `${mine}-file`, session_id: `note:file:${run}`, client: "note" };
+		await call("/x/ingest", { events: [event(905, file)] });
+		expect((await call(`/x/context?project=${file.project}`)).body).toMatchObject({ sessions: [], pinned: [] });
+		await call("/x/pins", { id: file.session_id });
+		expect((await call(`/x/context?project=${file.project}`)).body).toMatchObject({ sessions: [], pinned: [{ session_id: file.session_id }] });
+		await call("/x/pins", { id: file.session_id, pinned: false });
 		for (const body of [{}, { id: id(1), pinned: "no" }, { id: id(4) }]) expect((await call("/x/pins", body)).status).toBe(400);
 		expect((await call("/x/pins", { id: `none-${run}` })).status).toBe(404);
 		expect((await call("/x/pins", { id: id(3), pinned: false })).body.pinned).toBe(false);

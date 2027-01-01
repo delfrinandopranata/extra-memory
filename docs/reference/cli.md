@@ -649,9 +649,12 @@ sessions stay deleted.
 It also reads the data export of ChatGPT, Claude, the Gemini app (Google Takeout), Grok and DeepSeek: the zip file, the unpacked
 folder or the JSON file in it. See [Add your chats](../how-to/add-chatgpt-and-claude-chats.md).
 
+A folder with Markdown files, or one such file, becomes notes: one for each file, with the name of the file on top. See
+[Add your Markdown files](../how-to/add-markdown-files.md).
+
 | Flag | Meaning |
 |---|---|
-| `-p`, `--project <name>` | Store the chats of an AI app under this project. Default: `chatgpt`, `claude-ai`, `gemini-app`, `grok` or `deepseek` |
+| `-p`, `--project <name>` | Store the notes or the chats under this project. Default for Markdown files: the project of their folder. Default for chats: `chatgpt`, `claude-ai`, `gemini-app`, `grok` or `deepseek` |
 | `--dry-run` | Check the file, and import nothing |
 | `--password-file <file>` | The file with the password, for an encrypted file. Default: the file in `XM_BACKUP_PASSWORD_FILE` |
 

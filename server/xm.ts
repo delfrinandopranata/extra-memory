@@ -1055,9 +1055,10 @@ async function context(sql: Db, url: URL): Promise<Response> {
 	const project = await projectParam(sql, url.searchParams.get("project"), url.searchParams.get("cwd"));
 	if (!project) return json(400, { error: "project is required" });
 	const limit = clampLimit(url.searchParams.get("limit"), 8, 30);
+	// Imported files come by the hundred, and would leave no place for the recent work.
 	const sessions = await sql`SELECT session_id, machine, account, client, first_ts, last_ts, left(coalesce(title, first_prompt), 240) AS first_prompt,
 			left(last_reply, 400) AS last_reply, events
-		FROM xm.sessions WHERE project = ${project} AND first_prompt IS NOT NULL
+		FROM xm.sessions WHERE project = ${project} AND first_prompt IS NOT NULL AND session_id NOT LIKE 'note:file:%'
 		ORDER BY last_ts DESC LIMIT ${limit}`;
 	const edits: { session_id: string; cwd: string | null; project: string; text: string }[] = await sql`SELECT session_id, cwd, project, text FROM xm.events
 		WHERE session_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(sessions.map((s: { session_id: string }) => s.session_id))}::text::jsonb))

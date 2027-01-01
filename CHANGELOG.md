@@ -18,6 +18,13 @@ is the command line, the MCP tools, the HTTP API, the hooks and the configuratio
 
 - `extra-memory keep <time>` and `delete --before` no longer delete your own notes. `delete --before <time> --client note` does.
 
+## 2.112.0
+
+### Added
+
+- `extra-memory import <folder>` adds the [Markdown files](docs/how-to/add-markdown-files.md) of a folder as notes, such as
+  decisions, runbooks or an Obsidian vault. Another import brings the notes up to date.
+
 ## 2.111.0
 
 ### Added
