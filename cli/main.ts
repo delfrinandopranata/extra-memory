@@ -46,6 +46,7 @@ import { redactStored } from "./redact";
 import { recap } from "./recap";
 import { newToken, removeSetup, serve, setup, whyStopped } from "./service";
 import { update } from "./update";
+import { why } from "./why";
 
 const DOCS = "https://github.com/delfrinandopranata/extra-memory/blob/main/docs/reference/cli.md";
 const TIMEOUT_MS = 10_000;
@@ -252,6 +253,14 @@ export const COMMANDS: Record<string, Command> = {
 			if (given !== undefined && values.project !== undefined) throw new UsageError("give a session id or --project, not both");
 			return sessionChanges(config, given ?? await newestSession(config, values), words);
 		},
+	},
+	why: {
+		summary: "Show which session wrote a line of a file, and what was asked there",
+		usage: "why <file>:<line> | why <file> <text>",
+		examples: ["why src/main.ts:42", "why src/main.ts 'timeout: 30_000'   (the whole line, without the spaces around it)", "why src/main.ts:42 --project '*'"],
+		flags: { project: `${PROJECT_HELP}; '*' looks in every project` },
+		args: [1, Infinity],
+		run: (config, [file, ...text], values) => why(config, file, text.join(" "), projectFilter(values)),
 	},
 	related: {
 		summary: "Show the sessions that changed the same files as one",
@@ -793,7 +802,7 @@ const COMMON_FLAGS = [flagLine("json", "Print JSON"), flagLine("help", "Show thi
 /** The commands by what someone wants to do. One that stands in no group is shown last. */
 export const GROUPS: Record<string, string[]> = {
 	"Find past work": ["search", "show", "session", "sessions", "related", "brief", "browse", "follow"],
-	"See what was done": ["recap", "when", "hours", "stats", "file", "files", "changes", "commands", "code", "links", "prompts"],
+	"See what was done": ["recap", "when", "hours", "stats", "file", "files", "changes", "why", "commands", "code", "links", "prompts"],
 	"Go on with work": ["resume", "context", "start", "recall", "lists"],
 	"Write down and put in order": ["note", "notes", "pin", "name", "tag", "move", "projects", "machines"],
 	"Delete and protect": ["delete", "keep", "redact", "private", "space", "compact"],

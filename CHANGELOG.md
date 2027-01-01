@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.117.0
+
+### Added
+
+- `extra-memory why src/main.ts:42` shows which session wrote a line of a file, in any AI tool and on any machine, with what was asked
+  there and what the AI answered.
+- An AI can ask which session wrote a line of a file, and why: the [`file`](docs/reference/mcp-tools.md) tool takes `line`, the text of the line.
+
 ## 2.116.0
 
 ### Added
