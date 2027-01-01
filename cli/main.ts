@@ -15,6 +15,7 @@ import { demo } from "./demo";
 import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
 import { compact } from "./compact";
+import { hours } from "./hours";
 import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
@@ -68,6 +69,7 @@ const OPTIONS = {
 	changed: { type: "boolean" },
 	unfinished: { type: "boolean" },
 	diff: { type: "boolean" },
+	csv: { type: "boolean" },
 	markdown: { type: "boolean" },
 	html: { type: "boolean" },
 	offset: { type: "string" },
@@ -400,6 +402,17 @@ export const COMMANDS: Record<string, Command> = {
 				...rows("AI tools", (data.clients ?? []).map((c) => `${c.client}: ${c.sessions} sessions, ${c.events} events`)),
 				...rows("Most used tools", data.tools.map((t) => `${t.tool}: ${t.calls}`)),
 				...(data.database_bytes === undefined ? [] : ["", `The whole database takes ${(data.database_bytes / 1e6).toFixed(1)} MB.`])].join("\n") };
+		},
+	},
+	hours: {
+		summary: "Show how long was worked on each day and project",
+		usage: "hours",
+		examples: ["hours", "hours --since 30d", "hours --project shop --since 2026-12-01 --until 2027-01-01 --csv > december.csv"],
+		flags: { project: "Only this project (default: every project)", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, csv: "Print a table for a spreadsheet, as comma-separated values" },
+		args: [0, 0],
+		run(config, _args, values) {
+			if (values.csv && values.json) throw new UsageError("give --csv or --json, not both");
+			return hours(config, { project: values.project === "*" ? undefined : values.project, machine: values.machine, client: values.client, since: values.since, until: values.until }, values.csv ?? false);
 		},
 	},
 	projects: {
