@@ -592,7 +592,7 @@ day is rounded on its own, and the sums and amounts are those of the rounded tim
 
 ## tokens
 
-`extra-memory tokens` shows how many tokens the AI tools used, per model, day, project, AI tool and machine, and which 10 sessions
+`extra-memory tokens` shows how many tokens the AI tools used, per model, day, project, [tag](#tag), AI tool and machine, and which 10 sessions
 had the most output. Days start at midnight of this machine, and the newest 31 with work are shown. It counts sessions of Claude Code,
 Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Deep Agents Code, Factory droid, Gemini CLI, gptme, Grok Build, Hermes Agent, Kilo Code,
 Kimi Code, Letta Code, Mastra Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, opencode, OpenHands CLI, Pi and Qwen Code, which say how many each answer took. Copilot CLI says it only when it ends.
@@ -606,7 +606,7 @@ left out. Of Letta Code it counts the conversations on your machine, without the
 | `from cache` | What it read from the cache of the provider, which costs less |
 | `to cache` | What it read and put in the cache |
 
-It knows no prices, as they change and differ per plan. `extra-memory tokens --prices prices.json` shows what each model and project cost at the prices
+It knows no prices, as they change and differ per plan. `extra-memory tokens --prices prices.json` shows what each model, project and tag cost at the prices
 in your own file, each for a million tokens:
 
 ```json
@@ -618,6 +618,7 @@ in your own file, each for a million tokens:
 
 The numbers above are examples, so put in those of your provider. A name stands for every model that starts with it, and the longest one that
 fits counts. A model is named apart, without a cost, when a price that it needs is missing.
+A session with two tags counts for each, so the tags can add up to more than the whole.
 
 `extra-memory tokens --prices prices.json --save` also keeps the prices on this machine, in `~/.extra-memory/prices.json`. From then on `tokens` shows
 the cost without `--prices`, and [`browse`](#browse) has it under "Numbers" and, if you tick it, under "Report". Save again after a change, or
@@ -646,7 +647,7 @@ counted from version 2.171.0 on. Files that the AI tool has deleted since then c
 | `--per <period>` | Show weeks or months in place of days: `week` or `month` |
 | `--compare` | Also show how much more or less it is than in the time just before, as long as this one. Not with `--csv` |
 | `--csv` | Print the days as comma-separated values |
-| `--prices <file>` | Also show the cost of each model and project, at the prices in this JSON file. Default: the saved prices, if any. Not with `--csv` |
+| `--prices <file>` | Also show the cost of each model, project and tag, at the prices in this JSON file. Default: the saved prices, if any. Not with `--csv` |
 | `--budget <amount>` | Also show how much of this amount is used at your prices, and what is left. Needs `--prices` or saved prices. Not with `--csv` |
 | `--save` | Keep the prices of `--prices` on this machine, for the next times |
 
