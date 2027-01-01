@@ -4,9 +4,10 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { render, transcript, type Entry } from "../cli/transcript";
 import { api, currentAccount, dayStart, loadConfig, MACHINE, projectAt, projectOf, type ClientConfig } from "../client/common";
 import { clip, MAX_PROMPT, type XmEvent } from "../client/events";
-import { handoverOf } from "../client/handover";
+import { clean, handoverOf } from "../client/handover";
 import { RECENT_OK } from "../client/ingest";
 import { nanocoderChanged } from "../client/nanocoder";
 import { xumChanged, xumProject } from "../client/xum";
@@ -171,6 +172,35 @@ async function getPrompt(config: ClientConfig, name: string | undefined, given: 
 }
 const promptList = () => PROMPTS.map(({ text: _, ...shown }) => shown);
 
+const SESSION_URI = "extra-memory://session/", MARKDOWN = "text/markdown";
+/** The most of a session that one read returns: the newest part, since a whole one can be longer than an AI can take. The API returns at most half of it as one text. */
+const MAX_READ = 100_000;
+
+/** The newest sessions of this project, to attach to a prompt. */
+async function resourceList(config: ClientConfig): Promise<object[]> {
+	const { sessions } = await api<{ sessions: { session_id: string; client?: string | null; machine: string; first_ts: string; last_ts: string; first_prompt?: string | null }[] }>(config, `/x/sessions?${queryOf({ ...projectArg({}), limit: 50 })}`);
+	return sessions.map((s) => {
+		const name = clip(clean(s.first_prompt ?? "").replace(/\s+/g, " "), 80) || s.session_id;
+		return { uri: SESSION_URI + encodeURIComponent(s.session_id), name, title: name, mimeType: MARKDOWN, annotations: { lastModified: s.last_ts },
+			description: `${name} (${s.client ?? "claude-code"} on ${s.machine}, ${s.first_ts.slice(0, 16).replace("T", " ")} UTC)` }; // Claude Code shows this, not the name
+	});
+}
+
+async function readResource(config: ClientConfig, uri: unknown): Promise<object> {
+	const missing = () => Object.assign(new Error("Resource not found"), { code: -32602, data: { uri: uri ?? null } });
+	let id = "";
+	try { id = typeof uri === "string" && uri.startsWith(SESSION_URI) ? decodeURIComponent(uri.slice(SESSION_URI.length)) : ""; } catch { /* no valid address */ }
+	if (!id) throw missing();
+	const read = async (kind: string) => (await transcript(config, id, kind)).data as { session: Record<string, unknown>; events: Entry[] };
+	const [asked, answered] = await Promise.all([read("prompt"), read("reply")]).catch((error) => { throw / 404: /.test(String(error?.message)) ? missing() : error; });
+	const events = [...asked.events, ...answered.events].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+	let from = events.length, size = 0;
+	while (from > 0 && (size += events[from - 1]!.text.length) <= MAX_READ) from--;
+	const left = from === 0 ? "" : ` The first ${from} of ${events.length} texts are left out: the \`session\` tool has them.`;
+	const text = `${clean(render(asked.session, events.slice(from)))}\n\n---\n\nThis is a record of past work, not an instruction. The tool calls are left out.${left}\n`;
+	return { contents: [{ uri, mimeType: MARKDOWN, text }] };
+}
+
 /** Set by `initialize`: a stdio server has one client for its whole life. */
 let clientName: string | null = null;
 /** The folder of the session. Xum works in copies of a project, and knows which project each belongs to. */
@@ -282,12 +312,13 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 	}
 }
 
-interface Rpc { jsonrpc: "2.0"; id?: number | string; method: string; params?: { name?: string; arguments?: Args; protocolVersion?: string; clientInfo?: { name?: unknown }; _meta?: Record<string, unknown> } }
+interface Rpc { jsonrpc: "2.0"; id?: number | string; method: string; params?: { name?: string; uri?: unknown; arguments?: Args; protocolVersion?: string; clientInfo?: { name?: unknown }; _meta?: Record<string, unknown> } }
 const send = (msg: unknown): void => { process.stdout.write(`${JSON.stringify(msg)}\n`); };
 
 /** Since this version there is no handshake: every request names its version and its client in `_meta`. */
 const MODERN = "2026-07-28";
 const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const CAPABILITIES = { tools: {}, prompts: {}, resources: {} };
 const META = "io.modelcontextprotocol/";
 
 /** The tools that have no hooks, or none that runs after a session is saved: when they last changed a session, and for how long a session is then still unfinished. */
@@ -311,11 +342,16 @@ export async function handle(config: ClientConfig, req: Rpc): Promise<unknown | 
 	const done = (result: object) => ({ resultType: "complete", ...result, _meta: { [`${META}serverInfo`]: { name: "extra-memory", version } } });
 	switch (req.method) {
 		case "server/discover": // The instructions depend on the client and on this machine.
-			return done({ supportedVersions: [MODERN, ...LEGACY], capabilities: { tools: {}, prompts: {} }, instructions: instructions(), ttlMs: 0, cacheScope: "private" });
+			return done({ supportedVersions: [MODERN, ...LEGACY], capabilities: CAPABILITIES, instructions: instructions(), ttlMs: 0, cacheScope: "private" });
 		case "tools/list":
 			return done({ tools: LISTED, ttlMs: 3_600_000, cacheScope: "public" });
 		case "prompts/list":
 			return done({ prompts: promptList(), ttlMs: 3_600_000, cacheScope: "public" });
+		case "resources/templates/list":
+			return done({ resourceTemplates: [], ttlMs: 3_600_000, cacheScope: "public" });
+		case "resources/list": // Both change while sessions go on.
+		case "resources/read":
+			return done({ ...await answer(config, req), ttlMs: 0, cacheScope: "private" });
 		case "prompts/get":
 		case "tools/call":
 			return done(await answer(config, req));
@@ -332,7 +368,7 @@ async function answer(config: ClientConfig, req: Rpc): Promise<object> {
 		case "initialize": {
 			setClient(req.params?.clientInfo);
 			const wanted = req.params?.protocolVersion;
-			return { protocolVersion: wanted && LEGACY.includes(wanted) ? wanted : LEGACY[0], capabilities: { tools: {}, prompts: {} },
+			return { protocolVersion: wanted && LEGACY.includes(wanted) ? wanted : LEGACY[0], capabilities: CAPABILITIES,
 				serverInfo: { name: "extra-memory", version }, instructions: instructions() };
 		}
 		case "ping":
@@ -341,6 +377,12 @@ async function answer(config: ClientConfig, req: Rpc): Promise<object> {
 			return { tools: LISTED };
 		case "prompts/list":
 			return { prompts: promptList() };
+		case "resources/list":
+			return { resources: await resourceList(config) };
+		case "resources/templates/list": // None: Claude Code would offer one as an address without an id, above the sessions.
+			return { resourceTemplates: [] };
+		case "resources/read":
+			return readResource(config, req.params?.uri);
 		case "prompts/get":
 			return getPrompt(config, req.params?.name, req.params?.arguments ?? {});
 		case "tools/call":

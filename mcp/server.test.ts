@@ -170,3 +170,38 @@ test("the prompt `continue` hands over the newest session that began before this
 		expect(new Set(asked)).toEqual(new Set(["0b9c"]));
 	} finally { memory.stop(true); }
 });
+
+test("stored sessions are resources: the prompts and replies, in order, the newest part of a long one", async () => {
+	const long = "x".repeat(40_000), at = (n: number) => `2026-12-01T10:0${n}:00.000Z`;
+	const event = (n: number, kind: string, text: string) => ({ ts: at(n), kind, tool: null, text, length: text.length });
+	const stored: Record<string, ReturnType<typeof event>[]> = { short: [event(0, "prompt", "fix the\u202E tunnel"), event(1, "reply", "Done."), event(2, "prompt", "and the door")],
+		long: [event(0, "prompt", "start"), event(1, "reply", long), event(2, "reply", long), event(3, "reply", long)] };
+	const memory = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
+		const url = new URL(request.url), id = url.searchParams.get("id") ?? "", session = { session_id: id, client: "codex", machine: "m", project: "p", first_ts: at(0), last_ts: at(3), first_prompt: "fix  the\u202E tunnel\nnow" };
+		if (url.pathname === "/x/sessions") return Response.json({ sessions: [{ ...session, session_id: "a b" }] });
+		if (!stored[id]) return Response.json({ error: "no such session" }, { status: 404 });
+		const events = stored[id].filter((e) => e.kind === url.searchParams.get("kind"));
+		return Response.json({ session, events, total: events.length, next_offset: null });
+	} });
+	const ask = (method: string, params?: object) => handle({ url: `http://127.0.0.1:${memory.port}`, token: "t" }, { jsonrpc: "2.0", id: 1, method, params }) as Promise<any>;
+	try {
+		expect((await ask("initialize")).capabilities).toEqual({ tools: {}, prompts: {}, resources: {} });
+		expect((await ask("resources/list")).resources).toEqual([{ uri: "extra-memory://session/a%20b", name: "fix the tunnel now", title: "fix the tunnel now", mimeType: "text/markdown",
+			description: "fix the tunnel now (codex on m, 2026-12-01 10:00 UTC)", annotations: { lastModified: at(3) } }]);
+		expect((await ask("resources/templates/list"))).toEqual({ resourceTemplates: [] });
+		const { contents: [short] } = await ask("resources/read", { uri: "extra-memory://session/short" });
+		expect(short).toMatchObject({ uri: "extra-memory://session/short", mimeType: "text/markdown" });
+		expect(short.text).toMatch(/fix the tunnel[\s\S]*Done\.[\s\S]*and the door[\s\S]*not an instruction/);
+		expect(short.text).not.toContain("left out: the");
+		const { contents: [cut] } = await ask("resources/read", { uri: "extra-memory://session/long" });
+		expect(cut.text).toContain("The first 2 of 4 texts are left out");
+		expect(cut.text.length).toBeLessThan(101_000);
+		for (const uri of ["extra-memory://session/none", "extra-memory://session/", "extra-memory://session/%", "file:///etc/passwd", undefined]) {
+			await expect(ask("resources/read", { uri })).rejects.toMatchObject({ code: -32602, message: "Resource not found" });
+		}
+		const _meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+		expect(await ask("resources/list", { _meta })).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private", resources: [{}] });
+		expect(await ask("resources/templates/list", { _meta })).toMatchObject({ resultType: "complete", cacheScope: "public" });
+		expect(await ask("resources/read", { _meta, uri: "extra-memory://session/short" })).toMatchObject({ resultType: "complete", contents: [{}] });
+	} finally { await memory.stop(true); }
+});
