@@ -443,7 +443,7 @@ To move the work of a whole project, use [`projects rename`](#projects).
 
 `extra-memory keep 365d` deletes the sessions of every project that had no work in the last 365 days, and from then on each
 session 365 days after its last work. It shows how many there are now, and asks first. A time is a number of days (`365d`), weeks (`52w`) or years
-(`2y`). [Pinned](#pin) sessions and to-do lists stay. `extra-memory keep forever` stops it. What was deleted does not come back.
+(`2y`). [Pinned](#pin) sessions, your own [notes](#note) and to-do lists stay. `extra-memory keep forever` stops it. What was deleted does not come back.
 
 | Flag | Meaning |
 |---|---|
@@ -491,7 +491,7 @@ deletes every session that began in a project, and its lists. It names sessions 
 partly in this one: these stay.
 
 `extra-memory delete --before <time> --project <name>` deletes the sessions of a project without work since that time, and with
-`--project '*'` those of every project. Pinned sessions and to-do lists stay.
+`--project '*'` those of every project. Pinned sessions, your own notes and to-do lists stay. Add `--client note` to delete old notes.
 
 | Flag | Meaning |
 |---|---|
@@ -590,7 +590,8 @@ be pinned. [Keep something in view](../how-to/keep-something-in-view.md) says wh
 New text is cleaned when it arrives. It counts first, then asks.
 
 `extra-memory redact <text...>` removes that text instead, such as a name or a password without a known form, and puts
-`[removed]` in its place. It must be written exactly as it is stored, with at least 4 characters. New work that contains it is
+`[removed]` in its place. Write it as it was in the prompt, reply or command, with at least 4 characters. Where a
+tool call holds it with escaped quotes, backslashes or line breaks, it is found too. New work that contains it is
 stored again. `redact -` reads the text from standard input, so that it is not in your shell's history. It then needs
 `--force` or `--dry-run`. Names of projects, machines, lists and folders do not change.
 

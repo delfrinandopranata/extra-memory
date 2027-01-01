@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { redact } from "./redact";
+import { redact, textRemover } from "./redact";
 
 // Built from parts so that no secret scanner mistakes this file for a leak.
 const A = "aB3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6";
@@ -57,4 +57,15 @@ describe("redact", () => {
 		for (const s of ["A_TOKEN", "TOKEN=", "TOKEN=1", "sk-", "sk-a", "a://", "eyJ", "-----BEGIN PRIVATE KEY", "A", "x:", "x-api-key: ", "x-api-key:a", "SG.a", "tskey-a", "https://hooks.slack.com/", "1", "sb_secret_", "glrt-", "glrt-a", "vcp_", "hvs.a", "dp.st.a.", "dp.st.", "ATATT3", "xapp-1-A", "dapi0"]) redact(s.repeat(200_000 / s.length));
 		expect(performance.now() - started).toBeLessThan(1000);
 	});
+});
+
+test("a chosen text goes in every way that a tool call can write it", () => {
+	const chosen = 'pa"ss\\wö\nrd$&', remove = textRemover(chosen), json = JSON.stringify({ command: `login '${chosen}'` });
+	const ascii = json.replace("ö", "\\u00f6");
+	expect(remove(`${chosen} x ${chosen}`)).toBe("[removed] x [removed]");
+	for (const text of [json, ascii]) {
+		expect(remove(text)).toBe(`{"command":"login '[removed]'"}`);
+		expect(remove(JSON.stringify({ input: text }))).toBe(JSON.stringify({ input: `{"command":"login '[removed]'"}` }));
+	}
+	expect(remove("pa ss")).toBe("pa ss");
 });
