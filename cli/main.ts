@@ -19,6 +19,7 @@ import { changedLine } from "../client/hook";
 import { compact } from "./compact";
 import { hours, PERIODS } from "./hours";
 import { overview } from "./overview";
+import { report } from "./report";
 import { sessionScript } from "./script";
 import { standup } from "./standup";
 import { when } from "./when";
@@ -488,6 +489,14 @@ export const COMMANDS: Record<string, Command> = {
 				...(data.database_bytes === undefined ? [] : ["", `The whole database takes ${(data.database_bytes / 1e6).toFixed(1)} MB.`])].join("\n") };
 		},
 	},
+	report: {
+		summary: "Sum up the work of a week or a month as one text to send",
+		usage: "report",
+		examples: ["report", "report --project shop --since 2026-12-01 --until 2027-01-01 > december.md"],
+		flags: { project: "Only this project (default: every project)", since: `${SINCE_HELP} (default: today and the 6 days before)`, until: RANGE_FLAGS.until },
+		args: [0, 0],
+		run: (config, _args, values) => report(config, { project: values.project === "*" ? undefined : values.project, since: values.since, until: values.until }),
+	},
 	overview: {
 		summary: "Show where every project stands: the last work and what is open",
 		usage: "overview",
@@ -887,7 +896,7 @@ const COMMON_FLAGS = [flagLine("json", "Print JSON"), flagLine("help", "Show thi
 /** The commands by what someone wants to do. One that stands in no group is shown last. */
 export const GROUPS: Record<string, string[]> = {
 	"Find past work": ["search", "show", "session", "sessions", "related", "brief", "browse", "follow"],
-	"See what was done": ["recap", "standup", "overview", "when", "hours", "stats", "file", "files", "changes", "why", "recover", "commands", "code", "links", "prompts"],
+	"See what was done": ["recap", "standup", "report", "overview", "when", "hours", "stats", "file", "files", "changes", "why", "recover", "commands", "code", "links", "prompts"],
 	"Go on with work": ["resume", "context", "start", "recall", "lists"],
 	"Write down and put in order": ["note", "notes", "pin", "name", "tag", "move", "projects", "machines"],
 	"Delete and protect": ["delete", "keep", "redact", "private", "space", "compact"],

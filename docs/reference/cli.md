@@ -15,7 +15,7 @@ lists the commands that have to do with it.
 | To | Commands |
 |---|---|
 | Find past work | [`search`](#search), [`show`](#show), [`session`](#session), [`sessions`](#sessions), [`related`](#related), [`brief`](#brief), [`browse`](#browse), [`follow`](#follow) |
-| See what was done | [`recap`](#recap), [`standup`](#standup), [`overview`](#overview), [`when`](#when), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`why`](#why), [`recover`](#recover), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
+| See what was done | [`recap`](#recap), [`standup`](#standup), [`report`](#report), [`overview`](#overview), [`when`](#when), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`why`](#why), [`recover`](#recover), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
 | Go on with work | [`resume`](#resume), [`context`](#context), [`start`](#start), [`recall`](#recall), [`lists`](#lists) |
 | Write down and put in order | [`note`](#note), [`notes`](#notes), [`pin`](#pin), [`name`](#name), [`tag`](#tag), [`move`](#move), [`projects`](#projects), [`machines`](#machines) |
 | Delete and protect | [`delete`](#delete), [`keep`](#keep), [`redact`](#redact), [`private`](#private), [`space`](#space), [`compact`](#compact) |
@@ -426,6 +426,20 @@ is Markdown, and days start at midnight of this machine. It is put together with
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project. Default: every project |
+
+## report
+
+`extra-memory report` sums up the work of a time as one short Markdown text, for a client or a colleague. For each project, the longest first,
+it has the time worked, as [`hours`](#hours) counts it, the to-do items that were finished, the first prompt or the name of each session, and
+what is open. An earlier time, one that ends with `--until`, has no open items. It is put together without AI.
+
+It leaves out replies, file paths, machines and ids. First prompts and to-do items are your own words, so read it before you send it.
+[`name`](#name) gives a session a better title.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Only this project. Default: every project |
+| `--since <time>`, `--until <time>` | As for [`recap`](#recap). Default: today and the 6 days before |
 
 ## overview
 
