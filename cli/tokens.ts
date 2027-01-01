@@ -64,7 +64,7 @@ export async function tokens(config: ClientConfig, filter: Record<string, string
 	const cost = prices && costs(counted.models, prices), data = { ...counted, ...(cost && { cost }) };
 	if (csv) return { data, text: ["day,input,output,cache_read,cache_write", ...data.days.map((d) => [d.day, d.input, d.output, d.cache_read, d.cache_write].join(","))].join("\n") };
 	const since = `Since ${data.since.slice(0, 16).replace("T", " ")} UTC${filter.until === undefined ? "" : `, until ${filter.until}`}`;
-	if (data.totals.sessions === 0) return { data, text: `${since}: no tokens are stored. Only sessions of Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Factory droid, Gemini CLI, Grok Build, Kilo Code, Kimi Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, opencode, Pi and Qwen Code have them.\nRead those of earlier sessions on each machine with: bun client/ingest.ts --all` };
+	if (data.totals.sessions === 0) return { data, text: `${since}: no tokens are stored. Only sessions of Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Factory droid, Gemini CLI, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, opencode, Pi and Qwen Code have them.\nRead those of earlier sessions on each machine with: bun client/ingest.ts --all` };
 	const { totals } = data, older = data.day_count - data.days.length;
 	return { data, text: [`${since}: ${totals.sessions} session${totals.sessions === 1 ? "" : "s"}`, ...table("all", [["together", totals]]),
 		...(cost ? ["", `  ${"cost".padStart(10)}  at your prices`, ...[...cost.models, { model: "together", cost: cost.total }].map((m) => `  ${m.cost.toFixed(2).padStart(10)}  ${m.model}`),

@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.185.0
+
+### Added
+
+- [`extra-memory tokens`](docs/reference/cli.md#tokens) also counts Hermes Agent, with its earlier sessions. It keeps only the sum of a session, so it counts on the day of its last change.
+
 ## 2.184.0
 
 ### Added

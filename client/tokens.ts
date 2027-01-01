@@ -155,7 +155,7 @@ export function clineCount(answer: Answer, metrics: unknown): EventCount | null 
 	return counted(answer, { input: Math.max(0, number(inputTokens) - cache_read - cache_write), output: number(outputTokens), cache_read, cache_write });
 }
 
-/** OpenClaw, which is built on Pi. */
+/** OpenClaw, which is built on Pi, and Hermes Agent. */
 export function openclawCount(answer: Answer, usage: unknown): EventCount | null {
 	const { input, output, cacheRead, cacheWrite } = (usage ?? {}) as Record<string, unknown>;
 	return counted(answer, { input: number(input), output: number(output), cache_read: number(cacheRead), cache_write: number(cacheWrite) });
