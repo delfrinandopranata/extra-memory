@@ -1001,6 +1001,38 @@ async function space(sql: Db, url: URL): Promise<Response> {
 const PAUSE_MINUTES = 15;
 
 /** How long was worked per day and project: the time between events that follow each other, without the pauses. Sessions at the same time count once. */
+/** In which days, weeks or months something came up. The time from the first match to the last one chooses which. */
+async function when(sql: Db, url: URL): Promise<Response> {
+	const param = (name: string) => optional(url.searchParams.get(name), name);
+	const query = param("query")?.slice(0, MAX_QUERY).trimEnd();
+	if (!query) throw new BadRequest("query is required");
+	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client"), tag = oneTag(param("tag")), kind = kindOf(param("kind"));
+	const since = parseTime(param("since"), "since"), until = parseTime(param("until"), "until"), zone = timeZone(param("timezone")) ?? "UTC";
+	const unspaced = unspacedQuery(query);
+	// The index cannot find a part of a run of letters without spaces, so there every text is looked through.
+	const found = unspaced ? null : await sql`SELECT regexp_replace(websearch_to_tsquery('simple', ${toWebQuery(query)})::text, ${STAR_END}, ${BEGINS}, 'g') AS terms`;
+	const terms: string | null = found?.[0]?.terms ?? null, wants = JSON.stringify(unspaced ?? []);
+	const [row] = await sql`WITH hit AS MATERIALIZED (
+			SELECT session_id, project, ts, (ts AT TIME ZONE ${zone})::timestamp AS at FROM xm.events e
+			WHERE CASE WHEN ${terms}::text IS NULL THEN EXISTS (SELECT 1 FROM jsonb_to_recordset(${wants}::text::jsonb) AS g(web text, has jsonb, "not" jsonb)
+				WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.has) w WHERE strpos(lower(e.text), w) = 0)
+				  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(g."not") w WHERE strpos(lower(e.text), w) > 0)
+				  AND (g.web = '' OR e.fts @@ regexp_replace(websearch_to_tsquery('simple', g.web)::text, ${STAR_END}, ${BEGINS}, 'g')::tsquery)) ELSE true END
+			  AND (${terms}::text IS NULL OR fts @@ ${terms}::text::tsquery)
+			  AND (${project}::text IS NULL OR project = ${project}) AND (${machine}::text IS NULL OR machine = ${machine})
+			  AND (${client}::text IS NULL OR lower(client) = lower(${client})) AND (${kind}::text IS NULL OR kind = ${kind})
+			  AND (${tag}::text IS NULL OR session_id IN (SELECT session_id FROM xm.events WHERE tool = 'session_tag' AND text = ${tag}))
+			  AND (${since}::timestamptz IS NULL OR ts >= ${since}::timestamptz) AND (${until}::timestamptz IS NULL OR ts < ${until}::timestamptz)),
+		span AS (SELECT CASE WHEN max(at) - min(at) < interval '15 days' THEN 'day' WHEN max(at) - min(at) < interval '120 days' THEN 'week' ELSE 'month' END AS unit FROM hit),
+		part AS (SELECT to_char(date_trunc(unit, at), 'YYYY-MM-DD') AS start, count(*)::int AS matches, count(DISTINCT session_id)::int AS sessions FROM hit, span GROUP BY 1),
+		named AS (SELECT project, count(*)::int AS matches, count(DISTINCT session_id)::int AS sessions FROM hit GROUP BY 1 ORDER BY 3 DESC, 2 DESC, 1 LIMIT 10)
+		SELECT (SELECT unit FROM span) AS unit, (SELECT count(*)::int FROM hit) AS matches, (SELECT count(DISTINCT session_id)::int FROM hit) AS sessions,
+			(SELECT json_build_object('ts', ts, 'session_id', session_id, 'project', project) FROM hit ORDER BY ts LIMIT 1) AS first,
+			(SELECT json_build_object('ts', ts, 'session_id', session_id, 'project', project) FROM hit ORDER BY ts DESC LIMIT 1) AS last,
+			coalesce((SELECT json_agg(part ORDER BY start) FROM part), '[]') AS periods, coalesce((SELECT json_agg(named) FROM named), '[]') AS projects`;
+	return json(200, { query, project, timezone: zone, ...row });
+}
+
 async function hours(sql: Db, url: URL): Promise<Response> {
 	const param = (name: string) => optional(url.searchParams.get(name), name);
 	const project = await projectParam(sql, param("project"), param("cwd")), machine = param("machine"), client = param("client"), tag = oneTag(param("tag"));
@@ -1457,6 +1489,7 @@ async function route(sql: Db, request: Request, pathname: string): Promise<Respo
 	if (pathname === "/x/commands" && request.method === "GET") return commands(sql, url);
 	if (pathname === "/x/stats" && request.method === "GET") return stats(sql, url);
 	if (pathname === "/x/space" && request.method === "GET") return space(sql, url);
+	if (pathname === "/x/when" && request.method === "GET") return when(sql, url);
 	if (pathname === "/x/hours" && request.method === "GET") return hours(sql, url);
 	if (pathname === "/x/recap" && request.method === "GET") return recap(sql, url);
 	if (pathname === "/x/context" && request.method === "GET") return context(sql, url);
