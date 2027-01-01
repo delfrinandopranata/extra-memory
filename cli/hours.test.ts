@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { amount, budgetOf, comparedHours, hours, hoursBy, length, pauseOf, periodOf, rateOf, timeBefore, withBudget } from "./hours";
+import { amount, budgetOf, comparedHours, hours, hoursBy, length, pauseOf, periodOf, rateOf, rounded, roundOf, timeBefore, withBudget } from "./hours";
 
 let dir: string, sql: Db;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handleXm(sql, request, new URL(request.url).pathname) });
@@ -34,6 +34,17 @@ test("days start at midnight of the given time zone, and filters apply", async (
 	expect((await get("project=shop")).days).toEqual([{ day: "2026-01-07", seconds: 600 }, { day: "2026-01-06", seconds: 0 }, { day: "2026-01-05", seconds: 1800 }]);
 	expect((await get("client=CODEX")).entries).toHaveLength(1);
 	expect((await get("timezone=%2B08")).error).toContain("timezone");
+});
+test("rounds each day up to whole steps, and adds those up", async () => {
+	const range = { since: "2026-01-05T00:00:00Z", until: "2026-01-08T00:00:00Z" }, { data, text } = await hours(config, range, false, undefined, 60, 25);
+	// The time over midnight depends on the time zone here: one day of 10 minutes, or none on the first.
+	expect(data).toMatchObject({ round_minutes: 25, seconds: 75 * 60, amount: 75, projects: [{ project: "shop", seconds: 75 * 60 }, { project: 'blog, "new"', seconds: 25 * 60 }] });
+	expect(text).toStartWith("1h 15m on ");
+	expect(text).toContain("Each day is rounded up to steps of 25 minutes.\n");
+	expect((await comparedHours(config, { since: "2026-01-06T12:00:00Z", until: "2026-01-08T00:00:00Z" }, undefined, undefined, undefined, 15)).data).toMatchObject({ seconds: 15 * 60, compared: { seconds: 45 * 60 } });
+	const given = (seconds: number) => rounded({ seconds, days: [{ day: "x", seconds }], projects: [{ project: "p", seconds }], entries: [{ project: "p", seconds }] }, 15).seconds / 60;
+	expect([0, 29, 31, 900, 929, 931, 3900].map(given)).toEqual([0, 0, 15, 15, 15, 30, 75]);
+	for (const wrong of ["0", "61", "1.5", "x"]) expect(() => roundOf(wrong)).toThrow("from 1 to 60");
 });
 test("a longer or shorter pause can count as work", async () => {
 	const seconds = async (pause: string) => (await get(`until=2026-01-06&project=shop&pause=${pause}`)).seconds / 60;

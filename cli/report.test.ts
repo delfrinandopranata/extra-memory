@@ -14,7 +14,8 @@ test("sums the work of a time up per project, the longest first", async () => {
 		queries.push(`${pathname} ${searchParams.get("project")}`);
 		const since = searchParams.get("since")!, until = searchParams.get("until");
 		if (pathname === "/x/recap") return Response.json({ since, until, truncated: false, entries: empty ? [] : [entry(9, "shop", "s1", "fix # the <b>cart"), entry(8, "blog", "s2", "write"), entry(7, "shop", "s1", "fix # the <b>cart"), entry(7, "shop", "n", "a note", "note")] });
-		if (pathname === "/x/hours") return Response.json({ since, seconds: empty ? 0 : 5400, days: empty ? [] : [{ day: "a" }, { day: "b" }], projects: empty ? [] : [{ project: "shop", seconds: 3600 }, { project: "blog", seconds: 1800 }] });
+		if (pathname === "/x/hours") return Response.json({ since, seconds: empty ? 0 : 5400, days: empty ? [] : [{ day: "a", seconds: 3000 }, { day: "b", seconds: 2400 }], projects: empty ? [] : [{ project: "shop", seconds: 3600 }, { project: "blog", seconds: 1800 }],
+			entries: empty ? [] : [{ project: "shop", seconds: 3000 }, { project: "shop", seconds: 600 }, { project: "blog", seconds: 1800 }] });
 		return Response.json({ project: null, lists: empty ? [] : [{ project: "shop", list: "l", state: {}, items: [{ task: "Ship", status: "done", updated: at(8) }, { task: "Long ago", status: "done", updated: new Date(2026, 0, 1).toISOString() }, { task: "Test", status: "doing", updated: at(8) }, { task: "Call", status: "todo", due: "2027-01-09", updated: at(8) }] },
 			{ project: "other", list: "l", state: {}, items: [{ task: "not worked on", status: "todo", updated: at(8) }] }] });
 	} });
@@ -36,6 +37,7 @@ test("sums the work of a time up per project, the longest first", async () => {
 		expect(priced.text).toContain("\n1h 30m on 2 days, 135.00 at 90 an hour, 2 sessions, 1 to-do item finished\n\n## shop, 1h 00m, 90.00\n");
 		expect(priced.data).toMatchObject({ rate: 90, amount: 135, projects: [{ project: "shop", amount: 90 }, { project: "blog", amount: 45 }] });
 		expect((await report(config, { rate: 90 }, true, now)).text).toContain('blog <span class="soft">0h 30m, 45.00</span>');
+		expect((await report(config, { rate: 90, round: 15 }, false, now)).text).toContain("\n1h 45m on 2 days, 157.50 at 90 an hour (each day rounded up to steps of 15 minutes), 2 sessions, 1 to-do item finished\n\n## shop, 1h 15m, 112.50\n");
 		empty = true;
 		expect((await report(config, {}, false, now)).text).toBe("No work is stored from 2027-01-04 to 2027-01-10.");
 	} finally { server.stop(true); }
