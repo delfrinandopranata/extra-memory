@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changedLine, renderContext } from "./hook";
+import { changedLine, output, renderContext } from "./hook";
 
 const session = (id: string, over = {}) => ({ session_id: id, machine: "mac", account: null, client: "codex", last_ts: "2026-12-01T10:00:00Z", first_prompt: `ask ${id}`, last_reply: `answer ${id}`, ...over });
 const context = (pinned: ReturnType<typeof session>[] | undefined, sessions = [session("a"), session("b")]) => renderContext({ project: "shop", pinned, sessions, work_state: [] });
@@ -22,4 +22,8 @@ test("a recent session names the files it changed, as many as fit in a short lin
 	expect(changedLine(["x".repeat(200)], 1)).toBe("changed 1 file");
 	expect(changedLine([], 0)).toBeNull();
 	expect(changedLine()).toBeNull();
+});
+test("Hermes Agent gets its text as JSON of its own, and nothing when there is none", () => {
+	expect(output("hermes", "prompt", "pre_llm_call", "past work")).toBe('{"context":"past work"}');
+	expect(output("hermes", "stop", "on_session_end", null)).toBeNull();
 });

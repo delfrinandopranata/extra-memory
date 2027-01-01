@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmod, lstat, mkdtemp, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLIENTS, type Settings, addToCommented, shellPath, withHooks, withTomlHooks, withYamlServer } from "./install";
+import { CLIENTS, type Settings, addToCommented, shellPath, withHermes, withHooks, withTomlHooks, withYamlServer } from "./install";
 
 const SET = { hooks: { SessionStart: "session-start", UserPromptSubmit: "prompt", Stop: "stop" }, timeout: 5 } as const;
 const command = (event: string, s: any) => s.hooks[event].flatMap((g: any) => g.hooks.map((h: any) => h.command));
@@ -52,7 +52,7 @@ const bare = (value: any): any => (value === null || typeof value !== "object" |
 	.filter(([key]) => key !== "extra-memory" && key !== "claude-extra-mem").map(([key, v]) => [key, bare(v)]).filter(([key, v]) => key !== "version" && !(typeof v === "object" && v !== null && Object.keys(v).length === 0))));
 const run = async (args: string[], env: Record<string, string> = {}, command = "install") => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), command, ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", XUM_ROOT: "", MUX_ROOT: "", NANOCODER_CONFIG_DIR: "", NANOCODER_DATA_DIR: "", XDG_DATA_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", HERMES_HOME: "", XUM_ROOT: "", MUX_ROOT: "", NANOCODER_CONFIG_DIR: "", NANOCODER_DATA_DIR: "", XDG_DATA_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -93,6 +93,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".openhands/hooks.json"), '{"pre_tool_use":[{"matcher":"terminal","hooks":[{"command":"./x.sh"}]}]}');
 	await Bun.write(file(".openhands/mcp.json"), '{"mcpServers":{"extra-memory":{"command":"old","env":{"XM_URL":"u"}}}}');
 	await Bun.write(file(".config/goose/config.yaml"), "GOOSE_MODEL: m # mine\nextensions:\n  developer:\n    enabled: true\n");
+	await Bun.write(file(".hermes/config.yaml"), "model: m # mine\nhooks:\n  on_session_end:\n  - command: ./x.sh\nmcp_servers: {}\n");
 	const nanocoder = process.platform === "darwin" ? "Library/Preferences/nanocoder" : ".config/nanocoder";
 	await Bun.write(file(`${nanocoder}/agents.config.json`), '{"nanocoder":{"providers":[{"name":"p"}],"hooks":{"session-end":[{"command":"./x.sh"}]}}}');
 	await Bun.write(file(".cursor/keep"), "");
@@ -163,6 +164,10 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((Bun.YAML.parse(goose) as any).extensions).toMatchObject({ developer: { enabled: true }, "extra-memory": { enabled: true, type: "stdio", cmd: process.execPath } });
 	expect((await file(".agents/plugins/extra-memory/hooks/hooks.json").json()).hooks.Stop[0].hooks[0]).toMatchObject({ type: "command", timeout: 5, command: expect.stringContaining("stop --client goose") });
 	expect(await file(".agents/plugins/extra-memory/plugin.json").json()).toMatchObject({ name: "extra-memory" });
+	const hermes = await file(".hermes/config.yaml").text(), hooksThere = { on_session_end: [{ command: "./x.sh" }, { timeout: 5, command: expect.stringMatching(/^"\/.*" "\/.*hook\.ts" stop --client hermes$/) }], pre_llm_call: [{ command: expect.stringContaining("prompt --client hermes") }] };
+	expect(hermes).toStartWith("model: m # mine\n");
+	expect(Bun.YAML.parse(hermes)).toMatchObject({ model: "m", hooks: hooksThere, mcp_servers: { "extra-memory": { command: process.execPath, env: { XM_CLIENT: "hermes" } } } });
+	expect((await run(["hermes"])).out).toContain("config.yaml is already right");
 	const ours = (await file(`${nanocoder}/agents.config.json`).json()).nanocoder;
 	expect(ours).toMatchObject({ providers: [{ name: "p" }], hooks: { "session-end": [{ command: "./x.sh" }, { timeout: 5000, command: expect.stringContaining("stop --client nanocoder") }] } });
 	expect(Object.keys(ours.hooks).sort()).toEqual(["pre-compact", "session-end", "session-start", "user-prompt-submit"]);
@@ -199,7 +204,7 @@ test("without names, every tool that is found is connected, and other settings s
 	}
 	expect(Object.keys(before).filter((path) => after[path] === undefined)).toEqual([]);
 	for (const path of [".config/zed/settings.json", ".config/kilo/kilo.jsonc", ".xum/mcp.jsonc"]) for (const note of before[path].match(/\/\/.*/g)!) expect(after[path]).toContain(note);
-	for (const path of [".kimi-code/config.toml", ".vibe/hooks.toml", ".grok/config.toml", ".config/goose/config.yaml"]) expect(after[path]).toBe(before[path]);
+	for (const path of [".kimi-code/config.toml", ".vibe/hooks.toml", ".grok/config.toml", ".config/goose/config.yaml", ".hermes/config.yaml"]) expect(after[path]).toBe(before[path]);
 	expect(Object.keys(after).filter((path) => path.includes("plugins/extra-memory") || path.includes("extensions/extra-memory") || path.includes("openclaw-plugin/"))).toEqual([]);
 	const calls = await file("calls").text();
 	for (const call of ["claude mcp remove --scope user extra-memory", "vibe mcp remove extra-memory", "openclaw plugins uninstall --force --keep-files extra-memory", "openclaw mcp unset extra-memory"]) expect(calls.trimEnd().split("\n").slice(-8)).toContain(call);
@@ -211,6 +216,15 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((await run(["gemini", "copilot"])).code).toBe(0);
 	expect(await off()).toEqual(names.filter((name) => !["gemini", "copilot", "vscode"].includes(name)).sort());
 	expect((await run([])).out).toContain("Left out, as you disconnected them: Claude Code, ");
+});
+test("the hooks of Hermes Agent move with the repository, and another server with our name stays", () => {
+	const set = { hooks: { pre_llm_call: "prompt" as const }, client: "hermes" as const, timeout: 5 }, put = (text: string, repo: string) => withHermes(text, "config.yaml", set, "/b/bun", repo);
+	const first = put("# mine\na: 1\n", "/r/extra-memory");
+	expect(put(first, "/r/extra-memory")).toBe(first);
+	expect(() => put(first, "/new/extra-memory")).toThrow("another MCP server");
+	expect(put(first.slice(0, first.indexOf("mcp_servers")), "/new/extra-memory")).toBe(first.replaceAll("/r/", "/new/"));
+	expect(() => put("hooks: 1\n", "/r/extra-memory")).toThrow("expected form");
+	expect(() => put("a: [\n", "/r/extra-memory")).toThrow("not a YAML file");
 });
 test("VS Code gets the hooks that its Copilot agent shares with Copilot CLI", async () => {
 	const home = await mkdtemp(join(tmpdir(), "xm-vscode-")), hooks = Bun.file(join(home, "copilot/hooks/extra-memory.json"));

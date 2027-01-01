@@ -17,6 +17,7 @@ test("each tool has its own command, in the folder of the session", () => {
 	expect(resumeCommand({ ...s, client: "codebuddy" })).toBe("cd /home/me/app && codebuddy --resume 0b9c-1");
 	expect(resumeCommand({ ...s, client: "droid" })).toBe("cd /home/me/app && droid --resume 0b9c-1");
 	expect(resumeCommand({ ...s, client: "crush" })).toBe("cd /home/me/app && crush --session 0b9c-1");
+	expect(resumeCommand({ ...s, session_id: "20270101_014146_eb235b", client: "hermes" })).toBe("cd /home/me/app && hermes --resume 20270101_014146_eb235b");
 	expect(resumeCommand({ ...s, session_id: "20261231_1-0a1b2c3d", client: "goose" })).toBe("cd /home/me/app && goose session --resume --session-id 20261231_1");
 	expect(resumeCommand({ ...s, session_id: "01a2-b", client: "grok-build" })).toBe("cd /home/me/app && grok --resume 01a2-b");
 	expect(resumeCommand({ ...s, session_id: "local-conv-3-764b7c29", client: "letta" })).toBe("cd /home/me/app && letta --conv local-conv-3");
