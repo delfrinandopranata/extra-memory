@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { short, tokenLine, tokens } from "./tokens";
+import { costs, readPrices, short, tokenLine, tokens } from "./tokens";
 
 test("shows the tokens per model, day and project", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "xm-tokens-")), sql = await openBuiltIn(join(dir, "db"));
@@ -25,6 +25,12 @@ test("shows the tokens per model, day and project", async () => {
 		await post("/x/ingest", { events: [{ uuid: "b", session_id: "0123456789", project: "shop", ts: "2026-05-01T12:00:00Z", kind: "prompt", text: "fix\nthe  tunnel", machine: "m", client: "codex" }] });
 		await post("/x/tokens", { counts: [{ uuid: "2", session_id: "0123456789", ts: "2026-04-01T12:00:00Z", model: "gpt-x", input: 1, output: 560, cache_read: 0, cache_write: 0 }] });
 		expect((await tokens(config, filter, false)).text).toMatch(/session with most output\n +1 +560 +0 +0  shop  fix the tunnel  0123456789\n +1\.2k +56 .* shop  hi  a$/);
+		const prices = join(dir, "prices.json");
+		await writeFile(prices, '{"gpt": {"input": 2, "output": 10, "cache_read": 0.5}}');
+		const priced = await tokens(config, filter, false, prices);
+		expect(priced.text).toContain("\n\n        cost  at your prices\n        3.95  gpt-x\n        3.95  together\n\n");
+		expect(priced.data).toMatchObject({ cost: { models: [{ model: "gpt-x" }], without_price: [] } });
+		expect(tokens(config, filter, true, prices)).rejects.toThrow("--csv");
 		expect((await tokens(config, filter, true)).text).toBe("day,input,output,cache_read,cache_write\n2026-05-01,1234,56,7890000,0\n2026-04-01,1,560,0,0");
 	} finally { await server.stop(true); await sql.close(); await rm(dir, { recursive: true }); }
 }, 30_000);
@@ -34,3 +40,18 @@ test("an older memory says so", async () => {
 });
 test("one session fits in a line", () => { expect(tokenLine({ input: 1234, output: 56, cache_read: 7_890_000, cache_write: 0, models: ["a", "b"] })).toBe("1.2k new input, 56 output, 7.9M from cache, 0 to cache (a, b)"); });
 test("numbers are short", () => { expect([0, 999, 1000, 1234, 99_949, 99_951, 999_700, 1_250_000, 250_000_000, 3_100_000_000].map(short)).toEqual(["0", "999", "1.0k", "1.2k", "99.9k", "100k", "1.0M", "1.3M", "250M", "3.1B"]); });
+test("the longest name gives the price, and a missing one is told", () => {
+	const m = (model: string, cache_write = 0) => ({ model, sessions: 1, input: 1_000_000, output: 2_000_000, cache_read: 0, cache_write });
+	const prices = { claude: { input: 1, output: 1 }, "Claude-Opus": { input: 5, output: 25 } };
+	expect(costs([m("claude-haiku"), m("claude-opus-5"), m("claude-x", 1), m("gpt")], prices)).toEqual({ total: 58, models: [{ model: "claude-opus-5", cost: 55 }, { model: "claude-haiku", cost: 3 }], without_price: ["claude-x", "gpt"] });
+});
+test("a wrong file of prices says what is wrong", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "xm-prices-")), path = join(dir, "p.json");
+	try {
+		expect(readPrices(path)).rejects.toThrow("can't be read (ENOENT)");
+		for (const [text, why] of [["{", "is no JSON"], ["[]", "names no model"], ["{}", "names no model"], ['{"a": 1}', "has no prices for a"], ['{"a": {"in": 1}}', 'has a wrong "in" for a'], ['{"a": {"input": -1}}', 'has a wrong "input" for a'], ['{"a": {"input": "1"}}', 'has a wrong "input" for a']]) {
+			await writeFile(path, text);
+			await expect(readPrices(path)).rejects.toThrow(why);
+		}
+	} finally { await rm(dir, { recursive: true }); }
+});

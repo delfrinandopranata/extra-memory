@@ -83,6 +83,7 @@ const OPTIONS = {
 	per: { type: "string" },
 	rate: { type: "string" },
 	compare: { type: "boolean" },
+	prices: { type: "string" },
 	new: { type: "boolean" },
 	often: { type: "boolean" },
 	pick: { type: "boolean" },
@@ -516,10 +517,10 @@ export const COMMANDS: Record<string, Command> = {
 	tokens: {
 		summary: "Show how many tokens the AI tools used, per model, day and project",
 		usage: "tokens",
-		examples: ["tokens", "tokens --since 30d", "tokens --project shop --since 2026-12-01 --until 2027-01-01", "tokens --since 30d --csv > tokens.csv"],
-		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, csv: "Print the days as comma-separated values" },
+		examples: ["tokens", "tokens --since 30d", "tokens --project shop --since 2026-12-01 --until 2027-01-01", "tokens --since 30d --csv > tokens.csv", "tokens --since 30d --prices prices.json   (with what they cost)"],
+		flags: { project: "Only this project (default: every project)", tag: "Only sessions with this tag", ...RANGE_FLAGS, since: `${SINCE_HELP} (default 7d)`, csv: "Print the days as comma-separated values", prices: "Also show the cost of each model, at the prices in this JSON file" },
 		args: [0, 0],
-		run: (config, _args, values) => tokens(config, { project: values.project === "*" ? undefined : values.project, tag: values.tag, machine: values.machine, client: values.client, since: values.since, until: values.until }, values.csv === true),
+		run: (config, _args, values) => tokens(config, { project: values.project === "*" ? undefined : values.project, tag: values.tag, machine: values.machine, client: values.client, since: values.since, until: values.until }, values.csv === true, values.prices),
 	},
 	report: {
 		summary: "Sum up the work of a week or a month as one text to send",

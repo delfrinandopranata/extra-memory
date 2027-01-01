@@ -553,7 +553,20 @@ droid and Mistral Vibe keep only the sum of a session, which counts on the day o
 | `from cache` | What it read from the cache of the provider, which costs less |
 | `to cache` | What it read and put in the cache |
 
-It shows no prices, as they change and differ per plan. `extra-memory tokens --csv` prints the days with exact numbers, for a spreadsheet.
+It knows no prices, as they change and differ per plan. `extra-memory tokens --prices prices.json` shows what each model cost at the prices
+in your own file, each for a million tokens:
+
+```json
+{
+  "claude-opus": { "input": 5, "output": 25, "cache_read": 0.5, "cache_write": 6.25 },
+  "gpt": { "input": 2, "output": 10, "cache_read": 0.2 }
+}
+```
+
+The numbers above are examples, so put in those of your provider. A name stands for every model that starts with it, and the longest one that
+fits counts. A model is named apart, without a cost, when a price that it needs is missing.
+
+`extra-memory tokens --csv` prints the days with exact numbers, for a spreadsheet.
 
 Sessions from before version 2.177.0 are counted when their files are read again: run `bun client/ingest.ts --all` once on each machine. Those of
 Gemini CLI, Kilo Code and opencode are counted from version 2.171.0 on. Files that
@@ -567,6 +580,7 @@ the AI tool has deleted since then can't be counted.
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions`, default from `7d` ago |
 | `--csv` | Print the days as comma-separated values |
+| `--prices <file>` | Also show the cost of each model, at the prices in this JSON file. Not with `--csv` |
 
 ## private
 
