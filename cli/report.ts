@@ -1,7 +1,7 @@
 /** `extra-memory report`: the work of a week or a month as one short Markdown text or web page, to send to someone. Without AI, and without replies, paths, machines or ids. */
 import { api, type ClientConfig } from "../client/common";
 import { byDue, dayOf, dueNote } from "../client/due";
-import { length } from "./hours";
+import { amount, length } from "./hours";
 import type { List } from "./lists";
 import { escape, page } from "./page";
 import { OldMemoryError } from "./usage";
@@ -16,14 +16,16 @@ const TIMEOUT_MS = 60_000;
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const isOpen = (i: Record<string, unknown>) => !["done", "dropped"].includes(String(i.status ?? "").toLowerCase());
 
-interface Report { from: string; to: string; seconds: number; days: number; truncated: boolean; projects: { project: string; seconds: number; finished: Item[]; sessions: { title: string; days: string[] }[]; next: Open[] }[] }
+interface Report { from: string; to: string; rate?: number; amount?: number; seconds: number; days: number; truncated: boolean; projects: { project: string; seconds: number; amount?: number; finished: Item[]; sessions: { title: string; days: string[] }[]; next: Open[] }[] }
 
 const MORE = "There is more. Use --since, --until or --project to see less at once.";
+/** The time of a part, and what it costs when the report has a rate. */
+const time = (seconds: number, rate?: number) => `${length(seconds)}${rate === undefined ? "" : `, ${amount(seconds, rate)}`}`;
 const during = (days: string[]) => `${days[0]}${days.length > 1 ? ` to ${days.at(-1)}` : ""}`;
 
 function totals(r: Report): string {
 	const sessions = r.projects.reduce((n, p) => n + p.sessions.length, 0), finished = r.projects.reduce((n, p) => n + p.finished.length, 0);
-	return `${length(r.seconds)} on ${count(r.days, "day")}, ${count(sessions, "session")}${finished > 0 ? `, ${count(finished, "to-do item")} finished` : ""}`;
+	return `${length(r.seconds)} on ${count(r.days, "day")}${r.rate === undefined ? "" : `, ${amount(r.seconds, r.rate)} at ${r.rate} an hour`}, ${count(sessions, "session")}${finished > 0 ? `, ${count(finished, "to-do item")} finished` : ""}`;
 }
 
 /** The same as one web page, without scripts or anything from the network, to print or to save as PDF. */
@@ -32,12 +34,12 @@ function webReport(r: Report): string {
 	const list = (title: string, items: string[]) => (items.length === 0 ? "" : `<h3>${title}</h3><ul>${items.map((i) => `<li dir="auto">${i}</li>`).join("")}</ul>`);
 	const soft = (note: string) => `<span class="soft">${escape(note)}</span>`, title = `Work from ${r.from} to ${r.to}`;
 	return page(title, `<h1>${title}</h1><p>${totals(r)}</p>
-${r.projects.map((p) => `<section><h2 dir="auto">${text(p.project)}${p.seconds > 0 ? ` ${soft(length(p.seconds))}` : ""}</h2>${list("Finished", p.finished.map((i) => `${text(i.task)} ${soft(i.day)}`))}${
+${r.projects.map((p) => `<section><h2 dir="auto">${text(p.project)}${p.seconds > 0 ? ` ${soft(time(p.seconds, r.rate))}` : ""}</h2>${list("Finished", p.finished.map((i) => `${text(i.task)} ${soft(i.day)}`))}${
 		list("Worked on", p.sessions.map((s) => `${text(s.title)} ${soft(during(s.days))}`))}${list("Open", p.next.map((i) => `${text(i.task)}${soft(i.note)}`))}</section>`).join("\n")}${r.truncated ? `\n<p>${MORE}</p>` : ""}`,
 		"h2{font-size:1.2rem;border-bottom:1px solid var(--line)}h3{font-size:1rem;margin:.75rem 0 0}ul{margin:.25rem 0;padding-left:1.25rem}li,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}");
 }
 
-export async function report(config: ClientConfig, filter: { project?: string; tag?: string; since?: string; until?: string }, html = false, now = new Date()) {
+export async function report(config: ClientConfig, filter: { project?: string; tag?: string; since?: string; until?: string; rate?: number }, html = false, now = new Date()) {
 	const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const range = { since: filter.since ?? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).toISOString(), ...(filter.until === undefined ? {} : { until: filter.until }) };
 	const query = new URLSearchParams({ ...range, timezone, ...(filter.project === undefined ? {} : { project: filter.project }), ...(filter.tag === undefined ? {} : { tag: filter.tag }) });
@@ -68,14 +70,15 @@ export async function report(config: ClientConfig, filter: { project?: string; t
 		const known = projects.get(l.project ?? filter.project ?? "");
 		if (known) known.next.push(...byDue(l.items.filter(isOpen)).map((i) => ({ task: String(i.task), note: dueNote(i, dayOf(now)) || (i.status === "doing" ? " (in progress)" : "") })));
 	}
+	const { rate } = filter, cost = (seconds: number) => (rate === undefined ? {} : { amount: Number(amount(seconds, rate)) });
 	const parts = [...projects.values()].sort((a, b) => b.seconds - a.seconds || a.project.localeCompare(b.project))
-		.map((p) => ({ project: p.project, seconds: p.seconds, finished: p.finished.sort((a, b) => a.day.localeCompare(b.day)), sessions: [...p.sessions.values()], next: p.next }));
-	const data: Report = { from: first, to: last, seconds: hours.seconds, days: hours.days.length, truncated: recap.truncated, projects: parts };
+		.map((p) => ({ project: p.project, seconds: p.seconds, ...cost(p.seconds), finished: p.finished.sort((a, b) => a.day.localeCompare(b.day)), sessions: [...p.sessions.values()], next: p.next }));
+	const data: Report = { from: first, to: last, ...(rate === undefined ? {} : { rate }), seconds: hours.seconds, ...cost(hours.seconds), days: hours.days.length, truncated: recap.truncated, projects: parts };
 	if (parts.length === 0) return { data, text: `No work ${filter.tag === undefined ? "" : `with the tag #${recap.tag ?? filter.tag} `}is stored from ${first} to ${last}.` };
 	if (html) return { data, text: webReport(data) };
 	const list = (title: string, items: string[]) => (items.length === 0 ? [] : [title, "", ...items.map((i) => `- ${i}`), ""]);
 	return { data, text: [`# Work from ${first} to ${last}`, "", totals(data), "",
-		...parts.flatMap((p) => [`## ${line(p.project, 100)}${p.seconds > 0 ? `, ${length(p.seconds)}` : ""}`, "", ...list("Finished:", p.finished.map((i) => `${line(i.task, 160)} (${i.day})`)),
+		...parts.flatMap((p) => [`## ${line(p.project, 100)}${p.seconds > 0 ? `, ${time(p.seconds, rate)}` : ""}`, "", ...list("Finished:", p.finished.map((i) => `${line(i.task, 160)} (${i.day})`)),
 			...list("Worked on:", p.sessions.map((s) => `${line(s.title, 160)} (${during(s.days)})`)), ...list("Open:", p.next.map((i) => `${line(i.task, 160)}${i.note}`))]),
 		...(recap.truncated ? [MORE] : [])].join("\n").trimEnd() };
 }

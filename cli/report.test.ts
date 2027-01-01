@@ -29,6 +29,10 @@ test("sums the work of a time up per project, the longest first", async () => {
 		expect(html).toContain('<h2 dir="auto">shop <span class="soft">1h 00m</span></h2><h3>Finished</h3><ul><li dir="auto">Ship <span class="soft">2027-01-08</span></li></ul>');
 		expect(html).toContain("fix # the &#60;b&#62;cart");
 		expect(html).not.toMatch(/<script|secret-mac|private reply|<b>cart/);
+		const priced = await report(config, { rate: 90 }, false, now);
+		expect(priced.text).toContain("\n1h 30m on 2 days, 135.00 at 90 an hour, 2 sessions, 1 to-do item finished\n\n## shop, 1h 00m, 90.00\n");
+		expect(priced.data).toMatchObject({ rate: 90, amount: 135, projects: [{ project: "shop", amount: 90 }, { project: "blog", amount: 45 }] });
+		expect((await report(config, { rate: 90 }, true, now)).text).toContain('blog <span class="soft">0h 30m, 45.00</span>');
 		empty = true;
 		expect((await report(config, {}, false, now)).text).toBe("No work is stored from 2027-01-04 to 2027-01-10.");
 	} finally { server.stop(true); }
