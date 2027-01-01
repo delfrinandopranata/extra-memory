@@ -16,7 +16,7 @@ import { resumeCommand } from "./resume";
 import { InputError } from "./usage";
 import { why } from "./why";
 
-interface Session { cwd?: string | null; session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
+interface Session { tags?: string[]; cwd?: string | null; session_id: string; project: string; machine: string; client?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null; last_reply?: string | null }
 interface Event { uuid: string; ts: string; kind: string; tool: string | null; text: string; length?: number }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
 interface Changed { path: string; project: string; changes: number; sessions: number; last_ts: string; event: string }
@@ -50,7 +50,7 @@ const STYLE = `:root{color-scheme:light dark;--bg:#fff;--text:#1f2328;--soft:#57
 a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:2px}h1{font-size:1.5rem}h2{font-size:1.15rem;margin:1.5rem 0 .25rem}
 .skip{position:absolute;left:-99rem}.skip:focus{left:1rem;background:var(--bg);padding:.5rem}.soft{color:var(--soft);margin:0}
 form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}label{display:block}input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .6rem;min-height:2.75rem;max-width:100%}
-.words{flex:1 1 16rem}.words input{width:100%}ol,ul{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}li p{margin:.25rem 0}
+input[type=checkbox]{min-height:0;width:1.25rem;height:1.25rem;vertical-align:middle}.words{flex:1 1 16rem}.words input{width:100%}ol,ul{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}li p{margin:.25rem 0}
 pre{background:var(--box);border:1px solid var(--line);border-radius:.4rem;padding:.75rem;white-space:pre-wrap;overflow-wrap:anywhere;font:.9rem/1.45 ui-monospace,monospace}pre.said{font:inherit}
 .add,.del{display:block}.add{background:var(--add)}.del{background:var(--del)}.hit pre{border:3px solid var(--link)}nav a{margin-right:1rem}a[aria-current]{font-weight:700;text-decoration:none}`;
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
@@ -68,7 +68,7 @@ const place = (s: { machine: string; client?: string | null; project: string }) 
 const link = (path: string, args: Record<string, string | number | undefined>) =>
 	`${path}?${new URLSearchParams(Object.entries(args).filter(([, v]) => v !== undefined && v !== "").map(([k, v]): [string, string] => [k, String(v)]))}`;
 const sessionList = (sessions: Session[]) => html`<ul>${sessions.map((s) => html`<li><p dir="auto"><a href="${link("/session", { id: s.session_id })}">${label(s.first_prompt, s.session_id)}</a></p>
-<p class="soft">${when(s.last_ts)}, ${place(s)}</p>${s.last_reply && html`<p dir="auto">${short(s.last_reply, 240)}</p>`}</li>`)}</ul>`;
+<p class="soft">${when(s.last_ts)}, ${place(s)}${s.tags?.map((t) => html`, <a href="${link("/", { tag: t })}">#${t}</a>`)}</p>${s.last_reply && html`<p dir="auto">${short(s.last_reply, 240)}</p>`}</li>`)}</ul>`;
 
 type Get = <T>(path: string, body?: unknown) => Promise<T>;
 
@@ -82,28 +82,34 @@ async function choices(get: Get, q: URLSearchParams) {
 }
 
 async function searchForm(get: Get, q: URLSearchParams) {
-	const { option, project, since } = await choices(get, q);
+	const [{ option, project, since }, { tags }] = await Promise.all([choices(get, q), get<{ tags: { tag: string }[] }>("/x/tags")]);
 	return html`<form action="/" role="search"><div class="words"><label for="q">Words to find</label><input id="q" name="q" type="search" value="${q.get("q")}"></div>
 ${project}
 <div><label for="kind">Kind</label><select id="kind" name="kind"><option value="">Everything</option>${[["prompt", "Prompts"], ["reply", "Replies"], ["tool", "Tool calls"]].map(([v, t]) => option(v, t, "kind"))}</select></div>
 ${since}
+${tags.length > 0 && html`<div><label for="tag">Tag</label><select id="tag" name="tag"><option value="">Any or none</option>${tags.map((t) => option(t.tag, t.tag, "tag"))}</select></div>`}
+<div><label for="sort">First</label><select id="sort" name="sort">${[["", "The newest"], ["oldest", "The oldest"], ["relevance", "The best match"]].map(([v, t]) => option(v!, t!, "sort"))}</select></div>
+<div><label><input type="checkbox" name="exact" value="true"${new Safe(q.get("exact") === "true" ? " checked" : "")}> Exactly this text</label></div>
 <button type="submit">Search</button></form>`;
 }
 
 const openLists = (lists: List[]) => html`<ul>${lists.map((l) => html`<li><p>${l.list}</p>${byDue(l.items).map((i) => html`<p dir="auto">${String(i.status ?? "todo")}: ${short(String(i.task), 300)}${dueNote(i)}</p>`)}</li>`)}</ul>`;
 
 async function home(get: Get, q: URLSearchParams): Promise<Response> {
-	const words = q.get("q")?.trim(), project = q.get("project") || undefined, kind = q.get("kind") || undefined;
+	const words = q.get("q")?.trim(), project = q.get("project") || undefined, kind = q.get("kind") || undefined, tag = q.get("tag") || undefined, exact = q.get("exact") === "true" || undefined;
+	// An exact text has no better or worse matches.
+	const sort = exact && q.get("sort") === "relevance" ? undefined : q.get("sort") || undefined;
 	const since = q.get("since") ? dayStart(q.get("since")!) : undefined;
 	const form = await searchForm(get, q);
 	if (words) {
-		const { results } = await get<{ results: Hit[] }>("/x/search", { query: words, project, kind, since, limit: 50 });
-		return page(`Search: ${words}`, [form, html`<h2>${results.length === 0 ? "Nothing found" : results.length === 50 ? "The newest 50 matches" : `${results.length} ${results.length === 1 ? "match" : "matches"}`}</h2>
+		const { results, try: wider } = await get<{ results: Hit[]; try?: string }>("/x/search", { query: words, project, kind, tag, since, sort, exact, limit: 50 });
+		const first = sort === "oldest" ? "The oldest 50 matches" : sort === "relevance" ? "The best 50 matches" : "The newest 50 matches";
+		return page(`Search: ${words}`, [form, html`<h2>${results.length === 0 ? "Nothing found" : results.length === 50 ? first : `${results.length} ${results.length === 1 ? "match" : "matches"}`}</h2>${wider && html`<p>Wider: <a href="${link("/", { q: wider, project, kind, tag, since: q.get("since") || undefined, sort })}">${label(wider, "search again")}</a></p>`}
 <ul>${results.map((h) => html`<li><p dir="auto"><a href="${link("/session", { around: h.uuid })}#hit">${label(h.text, h.uuid)}</a></p><p class="soft">${title(h)}, ${when(h.ts)}, ${place(h)}</p></li>`)}</ul>`]);
 	}
 	const lists = project ? (await get<{ work_state: List[] }>(link("/x/context", { project, limit: 1 }))).work_state : [];
-	const { sessions } = await get<{ sessions: Session[] }>(link("/x/sessions", { project, since, limit: 50 }));
-	return page(project ?? "Your memory", [form, lists.length > 0 && [html`<h2>Open to-do lists</h2>`, openLists(lists)],
+	const { sessions } = await get<{ sessions: Session[] }>(link("/x/sessions", { project, tag, since, limit: 50 }));
+	return page(tag ? `#${tag}${project ? ` in ${project}` : ""}` : project ?? "Your memory", [form, lists.length > 0 && [html`<h2>Open to-do lists</h2>`, openLists(lists)],
 		html`<h2>${sessions.length === 0 ? "No sessions" : "Newest sessions"}</h2>`, sessionList(sessions)]);
 }
 

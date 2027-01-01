@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.147.0
+
+### Added
+
+- The search in `extra-memory browse` can keep to a tag or to the exact text, and show the oldest or the best matches first. Without a match, it offers a
+  wider search. Sessions show their tags, and a tag leads to its sessions.
+
 ## 2.146.0
 
 ### Added
