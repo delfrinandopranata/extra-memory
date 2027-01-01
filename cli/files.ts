@@ -1,11 +1,12 @@
 /** Export and import through the API, so they work on any connected machine and with either database. */
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { api, type ClientConfig } from "../client/common";
 import type { XmEvent } from "../client/events";
 import { validEvent } from "../server/event";
 import { passwordFrom } from "../server/encrypt";
 import { type Counts, isSetting, type Page, type Part, readExport, writeExport } from "../server/transfer";
-import { APPS, isChatExport, readChats, type Source } from "./chats";
+import { APPS, hasChats, isChatExport, readChats, type Source } from "./chats";
+import { importMarkdown, markdownIn } from "./markdown";
 import { OldMemoryError, UsageError } from "./usage";
 
 /** A problem with the file itself, not with the API. */
@@ -86,8 +87,12 @@ async function importChats(config: ClientConfig, file: string, project: string |
 export async function importFrom(config: ClientConfig, file: string, passwordFile?: string, dryRun = false, project?: string) {
 	if (!existsSync(file)) throw new FileError(`There is no file ${file}`);
 	if (project !== undefined && (!project.trim() || project.trim() === "*")) throw new UsageError("--project must name one project");
+	if (!statSync(file).isDirectory() || !hasChats(file)) {
+		const notes = markdownIn(file);
+		if (notes.length > 0) return importMarkdown(config, file, notes, project?.trim(), dryRun);
+	}
 	if (await isChatExport(file)) return importChats(config, file, project?.trim(), dryRun);
-	if (project !== undefined) throw new UsageError(`--project only applies to the chats of ${APPS}: a memory file names its projects itself`);
+	if (project !== undefined) throw new UsageError(`--project only applies to Markdown files and the chats of ${APPS}: a memory file names its projects itself`);
 	if (passwordFile) await passwordOf(passwordFile);
 	const read: Counts = { deleted: 0, lists: 0, events: 0 }, added: Counts = { ...read };
 	const holds: Counts = { ...read };

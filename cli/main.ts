@@ -684,10 +684,10 @@ export const COMMANDS: Record<string, Command> = {
 		},
 	},
 	import: {
-		summary: "Add an exported file, or your chats of ChatGPT, Claude, Gemini, Grok or DeepSeek, to the memory",
+		summary: "Add an exported file, a folder of Markdown files, or your chats of ChatGPT, Claude, Gemini, Grok or DeepSeek, to the memory",
 		usage: "import <file>",
-		examples: ["import extra-memory-20261228T100000Z.jsonl.gz", "import --dry-run memory.jsonl", "import ~/Downloads/chatgpt-export.zip", "import ~/Downloads/claude-export.zip --project ideas"],
-		flags: { project: "Store the chats of an AI app under this project (default: chatgpt, claude-ai, gemini-app, grok or deepseek)", "dry-run": "Check the file, and import nothing", "password-file": "The password of an encrypted file is in this file" },
+		examples: ["import extra-memory-20261228T100000Z.jsonl.gz", "import --dry-run memory.jsonl", "import docs/decisions", "import ~/Downloads/chatgpt-export.zip", "import ~/Downloads/claude-export.zip --project ideas"],
+		flags: { project: "Store the notes or the chats under this project (default for Markdown files: that of their folder; for chats: chatgpt, claude-ai, gemini-app, grok or deepseek)", "dry-run": "Check the file, and import nothing", "password-file": "The password of an encrypted file is in this file" },
 		args: [1, 1],
 		run: (config, [file], values) => importFrom(config, file, passwordFile(values), values["dry-run"] === true, values.project),
 	},
