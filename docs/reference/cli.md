@@ -260,6 +260,10 @@ shows its first one: [`extra-memory show <event>`](#show) prints it in full. The
 
 `extra-memory commands --often` shows what a project runs most: how it is built, tested and deployed.
 
+`extra-memory commands --script > setup.sh` writes all commands of the newest session of the project, from first to last, as a shell script with
+the time of each. Use `--session` for another session, and words to keep only some commands. It runs nothing. The memory does not store whether a
+command worked, so read the script before you run it. A command that was stored only in part is a comment in it.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Another project, or every project with `'*'` |
@@ -268,6 +272,7 @@ shows its first one: [`extra-memory show <event>`](#show) prints it in full. The
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md) |
 | `--since <time>`, `--until <time>` | As for `sessions` |
 | `--often` | Most run first, not latest first |
+| `--script` | All commands of one session, from first to last, as a shell script |
 | `-n`, `--limit <n>` | 1 to 100 commands, default 20 |
 
 ## follow
