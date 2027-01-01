@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { disconnected, setDisconnected } from "../client/disconnected";
 import { CLIENTS } from "./install";
-import { PARTS, withoutCommented, withoutHooks, withoutTables, withoutYamlServer } from "./uninstall";
+import { PARTS, withoutCommented, withoutHooks, withoutTables, withoutYaml } from "./uninstall";
 
 const OURS = '"$HOME/.bun/bin/bun" "$HOME/extra-memory/client/hook.ts" stop --client codex';
+const goose = (text: string, file: string) => withoutYaml(text, file, undefined, "extensions");
 const cut = (text: string) => withoutCommented(text, "servers", "f");
 
 test("every tool that can be connected can be disconnected", () => {
@@ -42,9 +43,9 @@ test("a TOML file loses only our tables, also those below the server", () => {
 });
 test("goose's settings lose only our extension", () => {
 	const ours = "  extra-memory:\n    cmd: b\n    args:\n    - s\n";
-	expect(withoutYamlServer(`A: 1 # a\nextensions:\n  x:\n    cmd: y\n${ours}B: 2\n`, "f")).toBe("A: 1 # a\nextensions:\n  x:\n    cmd: y\nB: 2\n");
-	expect(withoutYamlServer(`extensions:\n${ours}`, "f")).toBe("extensions: {}\n");
-	expect(withoutYamlServer("A: 1\n", "f")).toBe("A: 1\n");
+	expect(goose(`A: 1 # a\nextensions:\n  x:\n    cmd: y\n${ours}B: 2\n`, "f")).toBe("A: 1 # a\nextensions:\n  x:\n    cmd: y\nB: 2\n");
+	expect(goose(`extensions:\n${ours}`, "f")).toBe("extensions: {}\n");
+	expect(goose("A: 1\n", "f")).toBe("A: 1\n");
 });
 
 async function inHome(use: (home: string, run: (script: string, ...args: string[]) => Promise<{ out: string; err: string; code: number }>) => Promise<void>) {

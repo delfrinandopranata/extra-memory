@@ -25,6 +25,7 @@
 | `letta` | Letta Code | Mod in `~/.letta/mods/extra-memory.js`, which also offers the search tools |
 | `grok-build` | Grok Build | Hooks in `~/.grok/hooks/extra-memory.json`, and MCP server in `~/.grok/config.toml` |
 | `nanocoder` | Nanocoder | Hooks in `~/.config/nanocoder/agents.config.json`, and MCP server in `~/.config/nanocoder/.mcp.json`. On macOS in `~/Library/Preferences/nanocoder` |
+| `hermes` | Hermes Agent | Hooks and MCP server in `~/.hermes/config.yaml` |
 | `cursor` | Cursor | Hooks in `~/.cursor/hooks.json`, and MCP server in `~/.cursor/mcp.json` |
 | `vscode` | VS Code | Hooks in `~/.copilot/hooks/extra-memory.json`, which its Copilot agent shares with Copilot CLI, and `code --add-mcp` |
 | `copilot` | GitHub Copilot CLI | Hooks in `~/.copilot/hooks/extra-memory.json`, and MCP server in `~/.copilot/mcp-config.json` |
@@ -34,12 +35,12 @@
 | `opencode` | opencode | Plugin in `~/.config/opencode/plugins/extra-memory.js`, and MCP server in `~/.config/opencode/opencode.json` or `opencode.jsonc` |
 | `kilo` | Kilo Code | Plugin in `~/.config/kilo/plugins/extra-memory.js`, and MCP server in `~/.config/kilo/kilo.json` or `kilo.jsonc` |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `INTERPRETER_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `CRUSH_GLOBAL_CONFIG`, `FACTORY_HOME_OVERRIDE`, `GOOSE_PATH_ROOT`, `OPENHANDS_PERSISTENCE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR`, `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR`, `GROK_HOME`, `NANOCODER_CONFIG_DIR`, `XUM_ROOT`, `MUX_ROOT` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `INTERPRETER_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `CODEBUDDY_CONFIG_DIR`, `CRUSH_GLOBAL_CONFIG`, `FACTORY_HOME_OVERRIDE`, `GOOSE_PATH_ROOT`, `OPENHANDS_PERSISTENCE_DIR`, `QWEN_HOME`, `KIMI_CODE_HOME`, `VIBE_HOME`, `OPENCLAW_STATE_DIR`, `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR`, `LETTA_CONFIG_DIR`, `LETTA_MODS_DIR`, `GROK_HOME`, `HERMES_HOME`, `NANOCODER_CONFIG_DIR`, `XUM_ROOT`, `MUX_ROOT` and `XDG_CONFIG_HOME` are respected. Before a file is changed, the old one is saved
 beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Grok Build, Kilo Code, Kimi Code, Letta Code, Mistral Vibe, Nanocoder, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
+Tested on Linux in December 2026. Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Letta Code, Mistral Vibe, Nanocoder, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
 Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter was not run itself: Codex CLI ran in its folder.
 
 | Tool | Version | Tested | Not tested |
@@ -66,6 +67,7 @@ Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter 
 | Letta Code | 0.34.135 | With agents on this machine: install, conversations stored from `letta -p`, also from before the install, recall in the model request, a call of the search tool, a conversation continued with `--conv` | Agents in Letta Cloud, its terminal interface, its desktop app |
 | Grok Build | 1.0.122 | With a stand-in model: install, sessions stored from `grok -p`, with subagents, recall in the model request, a call of the search tool, a session continued with `-c` | Its terminal interface, a real model, a login |
 | Nanocoder | 1.33.0 | With a stand-in model: install, sessions stored from its terminal interface and from `nanocoder run --save-session`, one that `/compact` shortened, recall in the model request, a call of the search tool, a session continued with `--resume` | macOS, a real model, its editor extensions, forks: read as its source writes them |
+| Hermes Agent | 0.19.0 | With a stand-in model: install, the question whether its hooks may run, sessions stored from its terminal interface and from `hermes -z`, also from before the install, one that `/compress` shortened, one that `/branch` split, recall in the model request, a call of the search tool, subagents, a session continued with `hermes chat --resume` | macOS, a real model, its desktop app, its editor version, profiles and messengers: read as its source writes them |
 | Xum | 0.32.5 | Its server on Linux: install, chats stored, with tool calls and a subagent, a call of the search tool | Its windows, a real model, chats on other machines, a chat that Xum shortened |
 | Zed | 1.33.0 | Install, MCP server connects, threads with tool calls stored | Its macOS version, subagents, and a model that calls the MCP tools |
 | Claude Desktop | None | The file that `install` writes, against its documentation | The app itself |
@@ -116,6 +118,11 @@ If a tool works or fails for you, please open an issue with its version.
   search first. Grok Build runs hooks only in folders that you trust. It also runs the hooks of Claude Code, and those of
   extra-memory do nothing there, so add its own with `install grok-build`. Chats of the Grok app are
   [imported](../how-to/add-chatgpt-and-claude-chats.md), with the name `grok`.
+- **Hermes Agent** runs the hooks only after you allow them, which it asks when you start it in a terminal. Until then nothing is
+  recalled, and sessions are stored only when another tool's hook or `client/ingest.ts` runs. Chats in Telegram, Slack and other
+  messengers, scheduled runs and those of other programs are not stored and get no past work, but the AI can still search through
+  MCP there. `install` connects the default profile. To connect another one, set `HERMES_HOME` to its folder. Sessions of every
+  profile are stored.
 - **Letta Code** keeps MCP servers for each agent apart, so the mod offers the search tools itself, as `extra_memory_search` and so on.
   Letta asks you before an agent uses the two that change something. Conversations with agents in Letta Cloud are stored from the
   install on, because this machine has no file of them. What a subagent does is not stored, only its task and the answer to you.

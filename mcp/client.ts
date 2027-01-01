@@ -4,6 +4,7 @@ import { clinePlugin } from "../client/cline";
 import { codebuddyDir } from "../client/codebuddy";
 import { callsUs, cursorHooks, kiloPlugin, opencodePlugin } from "../client/common";
 import { gooseHooks } from "../client/goose";
+import { hermesConfig } from "../client/hermes";
 import { lettaMod } from "../client/letta";
 import { openclawLinked } from "../client/openclaw";
 import { openhandsHooks } from "../client/openhands";
@@ -22,6 +23,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "gemini", says: /^gemini/i, stored: always },
 	{ name: "goose", says: /^goose/i, stored: () => callsUs(gooseHooks()) },
 	{ name: "grok-build", says: /^grok/i, stored: always },
+	{ name: "hermes", says: /^hermes/i, stored: () => callsUs(hermesConfig()) },
 	{ name: "interpreter", says: /^interpreter$/i, stored: always },
 	{ name: "kilo", says: /^kilo/i, stored: () => callsUs(kiloPlugin()) },
 	{ name: "kimi", says: /^kimi/i, stored: always },

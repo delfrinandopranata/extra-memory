@@ -12,6 +12,7 @@ import { disconnected, setDisconnected } from "../client/disconnected";
 import { droidDir } from "../client/droid";
 import { gooseConfig, gooseHooks, goosePluginDir } from "../client/goose";
 import { grokDir } from "../client/grok";
+import { hermesConfig } from "../client/hermes";
 import { kimiDir } from "../client/kimi";
 import { lettaMod } from "../client/letta";
 import { nanocoderDir } from "../client/nanocoder";
@@ -19,6 +20,7 @@ import { openclawPluginDir } from "../client/openclaw";
 import { openhandsDir } from "../client/openhands";
 import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
 import { xumDir } from "../client/xum";
+import { cutYaml, cutYamlItems } from "./yaml";
 import { CLIENTS, claudeDesktopDir, codexDir, editFile, type Group, type HookSet, hooksOf, hooksWithin, isBare, isObject, isOurHook, NAME, OLD_NAME, readJson, readText, run, type Settings, tomlHooks, zedSettings } from "./install";
 
 /** Where the MCP server stands: in which file, and under which setting. A tool that keeps it elsewhere has a command for it. */
@@ -47,6 +49,7 @@ export const PARTS: Record<string, () => Parts> = {
 	crush: () => ({ server: [CLIENTS.crush.hooks!.file(), "mcp"] }),
 	goose: () => ({ files: [gooseHooks(), join(goosePluginDir(), "plugin.json")], server: [gooseConfig(), "extensions"] }),
 	openhands: () => ({ server: [join(openhandsDir(), "mcp.json"), "mcpServers"] }),
+	hermes: () => ({ server: [hermesConfig(), "mcp_servers"] }),
 	openclaw: () => ({ commands: [["openclaw", "plugins", "uninstall", "--force", "--keep-files", NAME], ...[OLD_NAME, NAME].map((name) => ["openclaw", "mcp", "unset", name])],
 		files: ["index.js", "openclaw.plugin.json", "package.json"].map((name) => join(openclawPluginDir(), name)) }),
 	cursor: () => ({ server: [inHome(".cursor", "mcp.json"), "mcpServers"] }),
@@ -163,25 +166,27 @@ export function withoutTables(text: string, file: string, hooks: boolean, server
 	return next;
 }
 
-/** goose's settings without our extension. */
-export function withoutYamlServer(text: string, file: string): string {
-	const read = (yaml: string) => Bun.YAML.parse(yaml) as Record<string, unknown> | null;
+/** A YAML file without our hooks, and without our MCP server under `key`. */
+export function withoutYaml(text: string, file: string, set: HookSet | undefined, key: string | undefined): string {
 	let settings: Record<string, unknown> | null;
-	try { settings = read(text); } catch { throw byHand(file); }
-	const servers = settings?.extensions;
-	if (!isObject(servers) || servers[NAME] === undefined) return text;
-	const wanted = { ...settings, extensions: without(servers, NAME) };
-	const lines = text.split("\n"), top = lines.findIndex((line) => /^extensions:/.test(line));
-	const at = lines.findIndex((line, i) => i > top && new RegExp(`^ +["']?${NAME}["']?:`).test(line));
-	if (top < 0 || at < 0) throw byHand(file);
-	const indent = lines[at].search(/\S/);
-	let end = at + 1;
-	while (end < lines.length && lines[end].trim() && lines[end].search(/\S/) > indent) end++;
-	lines.splice(at, end - at);
-	if (Object.keys(wanted.extensions).length === 0) lines[top] = lines[top].replace("extensions:", "extensions: {}");
-	const next = lines.join("\n");
+	try { settings = Bun.YAML.parse(text) as typeof settings; } catch { throw byHand(file); }
+	if (!isObject(settings)) return text;
+	const wanted = { ...settings };
+	let next = text;
+	const isOurs = (hook: unknown) => isObject(hook) && isOurHook(hook.command, set?.client);
+	if (set && isObject(settings.hooks) && Object.values(settings.hooks).some((list) => Array.isArray(list) && list.some(isOurs))) {
+		wanted.hooks = Object.fromEntries(Object.entries(settings.hooks).map(([event, list]) => [event, Array.isArray(list) && list.some(isOurs) ? list.filter((h) => !isOurs(h)) : list] as const)
+			.filter(([event, list]) => list === (settings.hooks as Record<string, unknown>)[event] || (list as unknown[]).length > 0));
+		next = cutYamlItems(next, "hooks", isOurs);
+	}
+	const servers = key && settings[key];
+	if (key && isObject(servers) && servers[NAME] !== undefined) {
+		wanted[key] = without(servers, NAME);
+		next = cutYaml(next, key, NAME);
+	}
+	if (next === text && Bun.deepEquals(wanted, settings)) return text;
 	let same = false;
-	try { same = Bun.deepEquals(read(next), wanted); } catch { /* said below */ }
+	try { same = Bun.deepEquals(Bun.YAML.parse(next), wanted); } catch { /* said below */ }
 	if (!same) throw byHand(file);
 	return next;
 }
@@ -193,7 +198,7 @@ async function clean(file: string, set: HookSet | undefined, key: string | undef
 		const text = await readText(path) ?? "";
 		if (!text.trim()) return { text, next: text };
 		if (file.endsWith(".toml")) return { text, next: withoutTables(text, path, set !== undefined, key !== undefined, set?.client) };
-		if (file.endsWith(".yaml")) return { text, next: withoutYamlServer(text, path) };
+		if (file.endsWith(".yaml")) return { text, next: withoutYaml(text, path, set, key) };
 		if (!set && key) return { text, next: withoutCommented(text, key, path) };
 		const { settings } = await readJson(path);
 		const hookless = set ? withoutHooks(settings, set) : settings, next = key ? withoutServer(hookless, key) : hookless;

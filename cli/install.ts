@@ -11,6 +11,7 @@ import { droidDir } from "../client/droid";
 import { gooseConfig, gooseDb, gooseDir, gooseHooks, goosePluginDir } from "../client/goose";
 import { callsUs, cursorHooks, kiloDir, kiloPlugin, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
+import { hermesConfig, hermesDir } from "../client/hermes";
 import { grokDir, grokHooks } from "../client/grok";
 import { kimiDir } from "../client/kimi";
 import { openclawDir, openclawLinked, openclawPluginDir } from "../client/openclaw";
@@ -22,6 +23,7 @@ import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
 import { vibeDir } from "../client/vibe";
 import { xumDir } from "../client/xum";
+import { cutYamlItems, putYaml } from "./yaml";
 
 
 const REPO = resolve(import.meta.dir, "..");
@@ -54,7 +56,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "grok-build" | "interpreter" | "kimi" | "nanocoder" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** The setting that holds "hooks", where it is not at the top of the file. */ within?: string; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "grok-build" | "hermes" | "interpreter" | "kimi" | "nanocoder" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** The setting that holds "hooks", where it is not at the top of the file. */ within?: string; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
 
 type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
@@ -63,7 +65,11 @@ const hookCommand = (repo: string, mode: Mode, client: HookSet["client"], home?:
 
 /** Whether a hook runs this copy of the repository, or another one. */
 export const isOurHook = (command: unknown, client: HookSet["client"]) => typeof command === "string" &&
-	(["session-start", "prompt", "tool", "stop"] as const).some((mode) => command.endsWith(hookCommand(REPO, mode, client)) || hookPattern(mode).test(command));
+	(["session-start", "prompt", "tool", "stop"] as const).some((mode) => runs(command, mode, client));
+/** For a tool that runs a command without a shell: no path stands in this folder, so none begins with $HOME. */
+const NO_HOME = "\0";
+const runs = (command: string, mode: Mode, client: HookSet["client"]) =>
+	command.endsWith(hookCommand(REPO, mode, client)) || command.endsWith(hookCommand(REPO, mode, client, NO_HOME)) || hookPattern(mode).test(command);
 
 /** OpenHands reads its events also without "hooks" around them, and as `user_prompt_submit`. Both forms at once are an error to it. */
 export const isBare = (settings: Settings, set: HookSet) => set.bare === true && settings.hooks === undefined && Object.keys(settings).length > 0;
@@ -289,6 +295,43 @@ export function withYamlServer(text: string, file: string): string {
 	if (!same) throw wrong("does not have the expected form");
 	return next;
 }
+function readYaml(text: string, file: string): Record<string, unknown> {
+	let settings: unknown;
+	try { settings = Bun.YAML.parse(text) ?? {}; } catch { throw new Error(`${file} is not a YAML file that can be read. Nothing in it was changed`); }
+	if (!isObject(settings)) throw new Error(`${file} does not have the expected form. Nothing in it was changed`);
+	return settings;
+}
+
+/** Hermes keeps its hooks and MCP servers in one YAML file. */
+export function withHermes(text: string, file: string, set: HookSet, bun: string, repo: string): string {
+	const before = readYaml(text, file), hooks = before.hooks ?? {}, servers = before.mcp_servers ?? {};
+	if (!isObject(hooks) || !Object.values(hooks).every((v) => v === null || (Array.isArray(v) && v.every(isObject))) || !isObject(servers)) throw new Error(`${file} does not have the expected form. Nothing in it was changed`);
+	const isOurs = (hook: unknown) => isObject(hook) && isOurHook(hook.command, set.client);
+	const wanted = Object.entries(set.hooks).map(([event, mode]) => [event, { command: `${shellPath(bun, NO_HOME)} ${hookCommand(repo, mode, set.client, NO_HOME)}`, timeout: set.timeout }] as const);
+	const entry = { command: bun, args: [join(repo, "mcp", "server.ts")], env: { XM_CLIENT: "hermes" } }, old = servers[NAME];
+	const oursNow = Object.entries(hooks).flatMap(([event, list]) => ((list ?? []) as Hook[]).filter(isOurs).map((h) => `${event} ${h.command}`)).sort();
+	const right = Bun.deepEquals(oursNow, wanted.map(([event, { command }]) => `${event} ${command}`).sort());
+	if (old !== undefined && !(isObject(old) && old.command === entry.command && Bun.deepEquals(old.args, entry.args))) throw new Error(`${file} has another MCP server named ${NAME}: remove it with "hermes mcp remove ${NAME}", then run this again`);
+	let next = text;
+	if (!right) {
+		next = cutYamlItems(next, "hooks", isOurs);
+		for (const [event, hook] of wanted) next = putYaml(next, "hooks", event, hook, true);
+	}
+	if (old === undefined) next = putYaml(next, "mcp_servers", NAME, entry, false);
+	// Reading it back proves that nothing else changed.
+	const expected = structuredClone(before) as Settings;
+	if (!right) {
+		const left = Object.fromEntries(Object.entries(hooks).map(([event, list]) => [event, ((list ?? []) as Hook[]).filter((h) => !isOurs(h))] as const).filter(([event, list]) => list.length > 0 || !((hooks[event] ?? []) as Hook[]).some(isOurs)));
+		for (const [event, hook] of wanted) (left[event] ??= []).push(hook);
+		expected.hooks = left;
+	}
+	if (old === undefined) expected.mcp_servers = { ...servers, [NAME]: entry };
+	let same = false;
+	try { same = Bun.deepEquals(Bun.YAML.parse(next), expected); } catch { /* not a file that an entry can be added to */ }
+	if (next !== text && !same) throw new Error(`${file} could not be changed safely. Nothing in it was changed`);
+	return next;
+}
+
 /** A file of our own: opencode and Kilo Code load every file in that folder. */
 const opencodeLoader = (name: "opencode" | "kilo") => `// Written by ${NAME} install. It loads the plugin from your copy of the repository.
 import { ExtraMemory as plugin } from ${JSON.stringify(join(REPO, "client", "opencode.ts"))};
@@ -369,6 +412,8 @@ const grokHookSet = { hooks: GROK_HOOKS, client: "grok-build" as const, timeout:
 const openhandsHookSet = { hooks: { UserPromptSubmit: "prompt", Stop: "stop" } as Hooks, client: "openhands" as const, timeout: 5, bare: true, file: openhandsHooks };
 /** Nanocoder saves a session up to 30 seconds after a turn, so the MCP server stores it meanwhile, and the last hook stores the end. What it shortens is stored before. */
 const nanocoderHooks = { hooks: { "session-start": "session-start", "user-prompt-submit": "prompt", "pre-compact": "stop", "session-end": "stop" } as Hooks, client: "nanocoder" as const, timeout: 5000, flat: true, within: "nanocoder", file: nanocoderSettings };
+/** What its hooks at a session's start say does not reach the model, so the first prompt brings that too. on_session_end comes after every answer. */
+const hermesHooks = { hooks: { pre_llm_call: "prompt", on_session_end: "stop" } as Hooks, client: "hermes" as const, timeout: 5, flat: true, file: hermesConfig };
 const droidHooks = { hooks: CLAUDE_HOOKS, client: "droid" as const, timeout: 5, file: () => join(droidDir(), "settings.json") };
 const qwenHooks = { hooks: CLAUDE_HOOKS, client: "qwen" as const, timeout: 5000, file: () => join(qwenDir(), "settings.json") };
 /** Not ~/.kimi, which belongs to the older kimi-cli. */
@@ -528,6 +573,13 @@ export const CLIENTS: Record<string, Client> = {
 		install: async (dryRun) => [...await installHooks(openhandsHookSet, dryRun),
 			...await editJson(join(openhandsDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", { ...STDIO, env: { XM_CLIENT: "openhands" } }))],
 	},
+	hermes: {
+		label: "Hermes Agent",
+		found: () => has("hermes") || existsSync(hermesDir()),
+		hooks: hermesHooks,
+		install: async (dryRun) => [...await editFile(hermesConfig(), dryRun, async (file) => { const text = await readText(file); return { text, next: withHermes(text ?? "", file, hermesHooks, BUN, REPO) }; }),
+			"Hermes Agent runs new hooks only after you allow them: start hermes in a terminal and answer y twice. Until then it recalls nothing, and its sessions are stored only when another tool, such as Claude Code, finishes a turn here"],
+	},
 	openclaw: {
 		label: "OpenClaw",
 		found: () => existsSync(openclawDir()),
@@ -601,7 +653,7 @@ async function commandsOf(hooks: HookSet & { file: () => string }): Promise<(eve
 		const all = tomlHooks(await readText(file) ?? "", file);
 		return (event) => all.filter((h) => eventOf(h) === event).map((h) => h.command);
 	}
-	const { settings: whole } = await readJson(file), settings = hooks.within ? hooksWithin(whole, hooks.within) : whole;
+	const { settings: whole } = file.endsWith(".yaml") ? { settings: readYaml(await readText(file) ?? "", file) as Settings } : await readJson(file), settings = hooks.within ? hooksWithin(whole, hooks.within) : whole;
 	const all = isBare(settings, hooks) ? settings as Settings["hooks"] : settings.hooks;
 	return (event) => { const groups = all?.[event] ?? (hooks.bare ? all?.[snake(event)] : undefined); return (Array.isArray(groups) ? groups : []).flatMap(hooksOf).map((h) => h.command); };
 }
@@ -619,7 +671,7 @@ export async function missingHooks(): Promise<{ found: string[]; problems: strin
 		try {
 			const commands = await commandsOf(hooks);
 			const missing = Object.entries(hooks.hooks).filter(([event, mode]) => !commands(event).some((command) =>
-				typeof command === "string" && (command.endsWith(hookCommand(REPO, mode, hooks.client)) || hookPattern(mode).test(command)))).map(([event]) => event);
+				typeof command === "string" && runs(command, mode, hooks.client))).map(([event]) => event);
 			if (missing.length > 0) {
 				problems.push(`${label} does not run these hooks: ${missing.join(", ")}. Add them with: ${NAME} install ${name}`);
 				fixes.push(name);

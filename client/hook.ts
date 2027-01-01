@@ -1,10 +1,10 @@
 /**
- * Hook of Claude Code, Codex CLI, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose, Grok Build, OpenHands CLI, Nanocoder and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Claude Code, Codex CLI, Hermes Agent, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose, Grok Build, OpenHands CLI, Nanocoder and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   tool           Grok Build only: gives the model what the other two found, with a tool call
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|tool|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|grok-build|interpreter|kilo|kimi|letta|nanocoder|omp|openclaw|opencode|openhands|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|tool|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|grok-build|hermes|interpreter|kilo|kimi|letta|nanocoder|omp|openclaw|opencode|openhands|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -15,6 +15,7 @@ import { crushFileOf } from "./crush";
 import { droidMeta } from "./droid";
 import { gooseDb } from "./goose";
 import { forgetOldForGrok, keepForGrok, takeForGrok } from "./grok";
+import { hermesDir, isLocalHermes } from "./hermes";
 import { api, currentAccount, loadConfig, projectAt } from "./common";
 import { kimiText } from "./kimi";
 import { isFromLettaChannel, lettaCloudEvents, lettaFile, lettaId, lettaTyped, type LettaTurn } from "./letta";
@@ -26,9 +27,9 @@ import { startSessions } from "./start";
 
 /** Open Interpreter is a fork of Codex. */
 const isCodex = (client: string) => client === "codex" || client === "interpreter";
-const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "grok-build", "interpreter", "kilo", "kimi", "letta", "nanocoder", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
+const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "grok-build", "hermes", "interpreter", "kilo", "kimi", "letta", "nanocoder", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
-interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages">, Pick<LettaTurn, "agent_id"> { /** What a turn of Letta begins with. */ content?: unknown; transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null; /** Grok: set in a subagent. */ subagentType?: string }
+interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages">, Pick<LettaTurn, "agent_id"> { /** What a turn of Letta begins with. */ content?: unknown; transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null; /** Grok: set in a subagent. */ subagentType?: string; /** Hermes: what belongs to the event. */ extra?: { user_message?: unknown; is_first_turn?: boolean; platform?: string } }
 export interface ContextReply {
 	project: string;
 	/** Missing from an API before 2.36.0. */
@@ -112,6 +113,7 @@ export function output(client: Client, mode: string, event: string | undefined, 
 	if (client === "gemini" || client === "qwen") return JSON.stringify(text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {});
 	if (client === "kimi" || client === "grok-build") return text && JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } });
 	if (client === "vibe") return text && JSON.stringify({ hook_specific_output: { additional_context: text } });
+	if (client === "hermes") return text && JSON.stringify({ context: text });
 	if (client === "openhands") return text && JSON.stringify({ additionalContext: text });
 	if (client === "copilot") return JSON.stringify(text ? { additionalContext: text } : {});
 	if (client === "cursor") return JSON.stringify(text ? { additional_context: text } : {});
@@ -128,6 +130,8 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 	if (client === "codebuddy" && mode === "prompt" && isFromChannel(input.prompt ?? "")) return null;
 	if (client === "droid" && mode !== "stop" && (await droidMeta(input.transcript_path ?? ""))?.parent) return null; // a subagent
 	if (client === "grok-build" && (mode === "session-start" || mode === "prompt") && input.subagentType) return null;
+	// Hermes also answers other people in messengers, and runs subagents.
+	if (client === "hermes" && mode !== "stop" && !isLocalHermes(input.extra?.platform ?? "")) return null;
 	if (mode === "tool") return client === "grok-build" ? takeForGrok(input.session_id ?? "") : null;
 	if (mode === "session-start") {
 		if (client === "kimi") ingest("--recent"); // `kimi -p` ends without a Stop hook: store what such runs left
@@ -161,6 +165,9 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 			ingest(...(saved.length > 0 ? ["--own", ...saved] : []), "--recent");
 		} else if (client === "goose") {
 			ingest("--own", gooseDb(), "--recent");
+		} else if (client === "hermes") {
+			// Hermes gives its home folder on only when it is set, which a profile does.
+			ingest("--own", join(hermesDir(), "state.db"), "--recent");
 		} else if (client === "openhands") {
 			const dir = openhandsConversation(input.session_id ?? "");
 			const subagents = await Array.fromAsync(openhandsSessions(0, join(dir, "subagents")));
@@ -186,8 +193,9 @@ if (import.meta.main) {
 		event = input.hook_event_name;
 		if (client === "letta" && input.conversation_id && input.agent_id) Object.assign(input, { session_id: lettaId(input.conversation_id, input.agent_id), prompt: lettaTyped(input.content), transcript_path: lettaFile(input.conversation_id, input.agent_id) });
 		if (client === "openhands") Object.assign(input, { prompt: input.message ?? undefined, cwd: input.working_dir ?? undefined });
-		// OpenHands passes no text of a session's start on to the model, so the first prompt brings it.
-		const start = client === "openhands" && mode === "prompt" && await isFirstPrompt(input.session_id ?? "") ? await textFor("session-start", client, input).catch(() => null) : null;
+		if (client === "hermes" && typeof input.extra?.user_message === "string") input.prompt = input.extra.user_message;
+		// OpenHands and Hermes pass no text of a session's start on to the model, so the first prompt brings it.
+		const start = mode === "prompt" && (client === "openhands" ? await isFirstPrompt(input.session_id ?? "") : client === "hermes" && input.extra?.is_first_turn) ? await textFor("session-start", client, input).catch(() => null) : null;
 		// Grok also runs the hooks of Claude Code and Cursor. It has its own.
 		if (process.env.GROK_HOOK_EVENT && client !== "grok-build") process.exit(0);
 		text = [start, await textFor(mode, client, input).catch((error) => { if (start) return null; throw error; })].filter(Boolean).join("\n\n") || null;
