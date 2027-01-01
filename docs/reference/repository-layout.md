@@ -72,6 +72,7 @@
 | `cli/standup.ts` | The last day with work, and what is next |
 | `cli/when.ts` | In which days, weeks or months something came up |
 | `cli/tokens.ts` | How many tokens were used per model, day and project |
+| `cli/sessions.ts` | The list of sessions as a table for a spreadsheet |
 | `cli/hours.ts` | How long was worked per day and project |
 | `cli/completion.ts` | Scripts that complete commands and flags in bash, zsh and fish |
 | `cli/docker.ts` | Lets `update` build when Docker's password helper hangs |

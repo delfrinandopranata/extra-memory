@@ -8,7 +8,9 @@ interface Hours { tag?: string; since: string; pause_minutes: number; seconds: n
 /** Rounded to the minute, as 2h 05m. */
 export const length = (seconds: number) => { const minutes = Math.round(seconds / 60); return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`; };
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const cell = (text: string) => (/[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
+/** A spreadsheet takes a text with one of these signs in front for a formula, and would run it. */
+const safe = (text: string) => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
+export const cell = (given: string) => { const text = safe(given); return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text; };
 
 export const PERIODS = ["week", "month"] as const;
 export type Per = (typeof PERIODS)[number];

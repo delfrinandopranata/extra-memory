@@ -39,6 +39,7 @@ import { changedFiles, checkTag, codeGiven, fileHistory, ranCommands, relatedSes
 import { FileError, exportName, exportProject, exportTag, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
 import { pick, resume, resumeCommand, resumeIn } from "./resume";
+import { csvOf, everyPage, type Page } from "./sessions";
 import { transcript, withoutTags } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, checkboxes, dueDay, editItem, importList, moveItem, ListError, type List } from "./lists";
@@ -328,16 +329,19 @@ export const COMMANDS: Record<string, Command> = {
 	sessions: {
 		summary: "List past sessions, newest first, by words or time",
 		usage: "sessions [words]",
-		examples: ["sessions payment retries", "sessions --unfinished", "sessions --untagged --project '*' --since 30d   (to give them a tag)", "sessions --since yesterday --until today", "sessions --project '*' --since 2026-12-01 --until 2026-12-08"],
-		flags: { project: `${PROJECT_HELP}; '*' lists every project`, tag: "Only sessions with this tag", untagged: "Only sessions without any tag", unfinished: "Only sessions that stopped before the AI gave its last reply", ...RANGE_FLAGS, limit: "How many sessions, 1 to 100 (default 20)" },
+		examples: ["sessions payment retries", "sessions --unfinished", "sessions --untagged --project '*' --since 30d   (to give them a tag)", "sessions --since yesterday --until today", "sessions --tag acme --project '*' --csv > acme.csv", "sessions --project '*' --since 2026-12-01 --until 2026-12-08"],
+		flags: { project: `${PROJECT_HELP}; '*' lists every project`, tag: "Only sessions with this tag", untagged: "Only sessions without any tag", unfinished: "Only sessions that stopped before the AI gave its last reply", ...RANGE_FLAGS, csv: "Print all of them as a table for a spreadsheet", limit: "How many sessions, 1 to 100 (default 20). With --csv: up to 10000 (default: all)" },
 		args: [0, Infinity],
 		async run(config, args, values) {
 			if (values.untagged && values.tag !== undefined) throw new UsageError("give --tag or --untagged, not both");
 			const words = args.join(" ").trim() || undefined;
-			const query = queryOf({ query: words, tag: values.tag, untagged: values.untagged ? "true" : undefined, unfinished: values.unfinished ? "true" : undefined, ...projectFilter(values), machine: values.machine, client: values.client, since: values.since, until: values.until, limit: limitOf(values, 20, 100) });
-			const data = await api<{ query?: string; unfinished?: boolean; untagged?: boolean; tag?: string; sessions: (Session & { tags?: string[] })[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS });
+			if (values.csv && values.json) throw new UsageError("give --csv or --json, not both");
+			const ask = (limit: number, offset?: number) => api<Page & { query?: string; unfinished?: boolean; untagged?: boolean; tag?: string }>(config, `/x/sessions?${queryOf({ query: words, tag: values.tag, untagged: values.untagged ? "true" : undefined, unfinished: values.unfinished ? "true" : undefined, ...projectFilter(values), machine: values.machine, client: values.client, since: values.since, until: values.until, limit, offset })}`, { timeoutMs: TIMEOUT_MS });
+			// A table is for all of them, and a list on the screen for the newest.
+			const data = values.csv ? await everyPage(ask, values.limit === undefined ? undefined : limitOf(values, 20, 10_000)) : await ask(limitOf(values, 20, 100));
 			// An older memory passes over the words (before 2.86.0), --unfinished (before 2.92.0), --tag (before 2.102.0) and --untagged (before 2.156.0), and lists every session.
 			if ((words !== undefined && data.query === undefined) || (values.unfinished && !data.unfinished) || (values.untagged && !data.untagged) || (values.tag?.trim() && !data.tag)) throw new OldMemoryError();
+			if (values.csv) return { data, text: csvOf(data.sessions) };
 			return { data, text: data.sessions.length === 0 ? "No sessions match."
 				: data.sessions.map((s) => `${time(s.last_ts)}  ${where(s)}  ${s.project}  ${oneLine(s.first_prompt, 160)}\n  session ${s.session_id}${s.tags?.length ? `\n  tags ${s.tags.map((t) => `#${t}`).join(" ")}` : ""}`).join("\n") };
 		},

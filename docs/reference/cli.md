@@ -224,7 +224,11 @@ in its own AI tool with [`resume`](#resume).
 | `--machine <name>` | Only this machine |
 | `--client <name>` | Only this AI tool, by its [name](supported-tools.md), such as `claude-code` or `codex` |
 | `--since <time>`, `--until <time>` | `today` or `yesterday`, from midnight on this machine, a time ago (`12h`, `7d`, `2w`) or a UTC date (`2026-12-01`) |
-| `-n`, `--limit <n>` | 1 to 100 sessions, default 20 |
+| `--csv` | Print all of them as a table for a spreadsheet |
+| `-n`, `--limit <n>` | 1 to 100 sessions, default 20. With `--csv`: 1 to 10,000, default all |
+
+The table of `--csv` has one line for each session: start and end in UTC, project, machine, AI tool, tags, title and id. A title that begins with
+a sign such as `=` gets a `'` in front, so that no spreadsheet takes it for a formula.
 
 ## file
 

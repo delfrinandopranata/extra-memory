@@ -38,6 +38,8 @@ The memory knows when you worked with an AI tool, on which project and on what. 
    extra-memory hours --tag acme --since 2026-12-01 --until 2027-01-01 --csv > december.csv
    ```
 
+   `extra-memory sessions --tag acme --project '*' --since 2026-12-01 --until 2027-01-01 --csv > sessions.csv` saves one line for each session, with its title.
+
 4. Write the report, and open it in a browser to print it or to save it as PDF:
 
    ```bash
