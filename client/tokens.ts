@@ -155,6 +155,12 @@ export function clineCount(answer: Answer, metrics: unknown): EventCount | null 
 	return counted(answer, { input: Math.max(0, number(inputTokens) - cache_read - cache_write), output: number(outputTokens), cache_read, cache_write });
 }
 
+/** Mastra Code keeps only what a whole chat took, and its last model as provider/model. The input holds what the cache gave and took. */
+export function mastracodeCount(answer: Answer, usage: unknown): EventCount | null {
+	const { promptTokens, completionTokens, cachedInputTokens, cacheCreationInputTokens } = (usage ?? {}) as Record<string, unknown>, cache_read = number(cachedInputTokens), cache_write = number(cacheCreationInputTokens);
+	return counted({ ...answer, model: named(answer.model)?.split("/").at(-1) }, { input: Math.max(0, number(promptTokens) - cache_read - cache_write), output: number(completionTokens), cache_read, cache_write });
+}
+
 /** gptme. */
 export function gptmeCount(answer: Answer, usage: unknown): EventCount | null {
 	const { input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens } = (usage ?? {}) as Record<string, unknown>;

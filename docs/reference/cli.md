@@ -570,8 +570,8 @@ it compares December with the whole of November: whole months are compared with 
 `extra-memory tokens` shows how many tokens the AI tools used, per model, day, project, AI tool and machine, and which 10 sessions
 had the most output. Days start at midnight of this machine, and the newest 31 with work are shown. It counts sessions of Claude Code,
 Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Deep Agents Code, Factory droid, Gemini CLI, gptme, Grok Build, Hermes Agent, Kilo Code,
-Kimi Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, opencode, Pi and Qwen Code, which say how many each answer took. Copilot CLI says it only when it ends.
-Factory droid, Hermes Agent and Mistral Vibe keep only the sum of a session, which counts on the day of its last change. Other AI tools are
+Kimi Code, Mastra Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, opencode, Pi and Qwen Code, which say how many each answer took. Copilot CLI says it only when it ends.
+Factory droid, Hermes Agent, Mastra Code and Mistral Vibe keep only the sum of a session, which counts on the day of its last change. Other AI tools are
 left out.
 
 | Column | Meaning |
@@ -596,8 +596,8 @@ fits counts. A model is named apart, without a cost, when a price that it needs 
 
 `extra-memory tokens --csv` prints the days with exact numbers, for a spreadsheet.
 
-Sessions from before version 2.187.0 are counted when their files are read again: run `bun client/ingest.ts --all` once on each machine. Those of
-Deep Agents Code and Hermes Agent are read again by themselves the next time you use the tool. Those of Gemini CLI, Kilo Code and opencode are
+Sessions from before version 2.189.0 are counted when their files are read again: run `bun client/ingest.ts --all` once on each machine. Those of
+Deep Agents Code, Hermes Agent and Mastra Code are read again by themselves the next time you use the tool. Those of Gemini CLI, Kilo Code and opencode are
 counted from version 2.171.0 on. Files that the AI tool has deleted since then can't be counted.
 
 | Flag | Meaning |
