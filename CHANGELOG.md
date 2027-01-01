@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.121.0
+
+### Added
+
+- `extra-memory why --commit HEAD` shows which sessions made a commit, in any AI tool and on any machine, and which of its files each changed.
+
 ## 2.120.0
 
 ### Added

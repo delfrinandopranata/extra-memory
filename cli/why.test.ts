@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
-import { why, writerOf } from "./why";
+import { why, whyCommit, writerOf } from "./why";
 
 test("the writer of a line is the first that added it since it was last taken away", () => {
 	const at = (n: number, diff: string) => ({ ts: `2026-01-01T10:0${n}:00Z`, diff });
@@ -46,4 +46,22 @@ test("reads the line in the file, and says what is wrong with it", async () => {
 	const { data, text } = await why(config, `${file}:5:3`, "", {});
 	expect(data).toMatchObject({ line: 5, text: "by hand();", change: null });
 	expect(text).toContain("No stored change added this line");
+});
+test("names the sessions that made a commit, by the files they changed since those were last committed", async () => {
+	const repo = join(dir, "repo"), at = (n: number) => `2026-02-01T${10 + n}:00:00+00:00`;
+	const git = async (n: number, ...args: string[]) => { expect(await Bun.spawn(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repo, stdout: "ignore", stderr: "inherit", env: { ...process.env, GIT_AUTHOR_DATE: at(n), GIT_COMMITTER_DATE: at(9) } }).exited).toBe(0); };
+	await Bun.write(join(repo, "a.ts"), "1");
+	await git(0, "init", "-q"); await git(0, "add", "."); await git(0, "commit", "-qm", "first");
+	await Bun.write(join(repo, "a.ts"), "2"); await Bun.write(join(repo, "lib/ü b.ts"), "1");
+	await git(2, "add", "."); await git(2, "commit", "-qm", "second: more");
+	const edit = (session_id: string, hour: number, path: string) => ({ uuid: `c-${session_id}-${path}`, session_id, project: "repo", cwd: "/w/repo", client: "codex", machine: "m", ts: `2026-02-01T${String(hour).padStart(2, "0")}:30:00Z`, kind: "tool", tool: "Edit", text: JSON.stringify({ file_path: `/w/repo/${path}`, old_string: "1", new_string: "2" }) });
+	await fetch(`${config.url}/x/ingest`, { method: "POST", body: JSON.stringify({ events: [edit("before", 9, "a.ts"), edit("maker", 10, "a.ts"), edit("maker", 11, "lib/ü b.ts"), edit("helper", 11, "a.ts"), edit("after", 12, "a.ts"), edit("other", 11, "c.ts")] }) });
+	const { data, text } = await whyCommit(config, "HEAD", { project: "repo" }, repo);
+	expect(data).toMatchObject({ subject: "second: more", files: 2, truncated: false });
+	expect(data.sessions.map((s) => [s.session_id, s.files])).toEqual([["maker", ["a.ts", "lib/ü b.ts"]], ["helper", ["a.ts"]]]);
+	expect(text).toContain("second: more\nWritten 2026-02-01 12:00, 2 files\n\n2026-02-01 11:30  m (codex)  repo  2 of 2 files\n");
+	expect((await whyCommit(config, "HEAD~1", { project: "repo" }, join(repo, "lib"))).data.sessions.map((s) => s.session_id)).toEqual(["before"]);
+	expect((await whyCommit(config, "HEAD", { project: "none" }, repo)).text).toContain("No stored session");
+	await expect(whyCommit(config, "--all", {}, repo)).rejects.toThrow("no commit --all");
+	await expect(whyCommit(config, "HEAD", {}, "/")).rejects.toThrow("no Git repository");
 });
