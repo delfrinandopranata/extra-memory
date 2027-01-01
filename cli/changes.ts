@@ -102,14 +102,19 @@ const minute = (ts: string) => ts.slice(0, 16).replace("T", " ");
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-interface Made { ts: string; event: string; tool: string | null; path: string; cut: boolean; diff: string }
+export interface Made { ts: string; event: string; tool: string | null; path: string; cut: boolean; diff: string }
 
 async function changesIn(config: ClientConfig, id: string, wanted: (path: string) => boolean): Promise<{ session: Record<string, any>; changes: Made[] }> {
 	const { session, events } = (await transcript(config, id, "tool")).data as { session: Record<string, any>; events: (Entry & { uuid: string })[] };
-	return { session, changes: events.filter((e) => EDIT_TOOLS.includes(String(e.tool).toLowerCase())).flatMap((e) => changesOf(e.tool!, e.text)
-		.map((c) => ({ ts: e.ts, event: e.uuid, tool: e.tool, path: pathInProject(c.path, session.cwd, session.project), cut: CUT.test(e.text), diff: c.lines.join("\n") })))
-		.filter((c) => wanted(c.path)) };
+	return { session, changes: events.flatMap((e) => madeBy(session, e)).filter((c) => wanted(c.path)) };
 }
+
+/** What one event changed: nothing, if it is no call of an edit tool. */
+export const madeBy = (session: Record<string, any>, e: Entry & { uuid: string }): Made[] => (EDIT_TOOLS.includes(String(e.tool).toLowerCase()) ? changesOf(e.tool!, e.text) : [])
+	.map((c) => ({ ts: e.ts, event: e.uuid, tool: e.tool, path: pathInProject(c.path, session.cwd, session.project), cut: CUT.test(e.text), diff: c.lines.join("\n") }));
+
+/** Whether a stored path is this file, in whatever folder the project lies. */
+export const isFile = (path: string) => { const file = cleanPath(path).toLowerCase(); return (p: string) => { const given = cleanPath(p).toLowerCase(); return given === file || given.endsWith(`/${file}`); }; };
 
 const shown = (changes: Made[]) => changes.flatMap((c) => ["", `${minute(c.ts)}  ${c.path}`, ...(c.diff ? [c.diff] : []), ...(c.cut ? ["(the rest was not stored)"] : [])]);
 /** Said once, at the end. */
@@ -128,9 +133,9 @@ export async function sessionChanges(config: ClientConfig, id: string, words: st
 
 /** How one file changed: under the line of each session that `file` lists, what that session changed in it. */
 export async function fileDiff<S extends { session_id: string }>(config: ClientConfig, path: string, sessions: S[], lineOf: (s: S) => string) {
-	const file = cleanPath(path).toLowerCase(), all: Made[] = [], found: (S & { diffs: Made[] })[] = [];
+	const wanted = isFile(path), all: Made[] = [], found: (S & { diffs: Made[] })[] = [];
 	for (const s of sessions) {
-		const { changes } = await changesIn(config, s.session_id, (p) => { const given = cleanPath(p).toLowerCase(); return given === file || given.endsWith(`/${file}`); });
+		const { changes } = await changesIn(config, s.session_id, wanted);
 		all.push(...changes);
 		found.push({ ...s, diffs: changes });
 	}

@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { render, transcript, type Entry } from "../cli/transcript";
+import { why } from "../cli/why";
 import { api, currentAccount, dayStart, loadConfig, MACHINE, projectAt, projectOf, type ClientConfig } from "../client/common";
 import { clip, MAX_PROMPT, type XmEvent } from "../client/events";
 import { clean, handoverOf } from "../client/handover";
@@ -63,9 +64,10 @@ const TOOLS = [
 	},
 	{
 		name: "file",
-		description: "Which past sessions changed or read a file, newest first, with what was asked then. Use it before you change a file, to learn why it is as it is. `changes` counts the calls that edited it, `calls` every tool call that names it. Open `event` with `session`, passing it as `around`.",
+		description: "Which past sessions changed or read a file, newest first, with what was asked then. Use it before you change a file, to learn why it is as it is. `changes` counts the calls that edited it, `calls` every tool call that names it. Open `event` with `session`, passing it as `around`. With `line`: the one session that wrote this line, what was asked there and what the AI answered.",
 		inputSchema: { type: "object", required: ["path"], properties: {
 			path: { ...str, description: "Path from the root of the repository, such as src/main.ts. Folders differ per machine, so leave out the home folder" },
+			line: { ...str, description: "The whole text of one line of the file, not its number. Of the others, only `project` then counts" },
 			changed: { type: "boolean", description: "Only sessions that changed it, default false" },
 			project: PROJECT, machine: MACHINE_ARG, client: CLIENT_ARG, since: SINCE, until: UNTIL,
 			limit: { type: "number", description: "1-100, default 20" },
@@ -228,6 +230,14 @@ const queryOf = (args: Args) => new URLSearchParams(Object.entries(args)
 /** Only Claude Code names its account in a file that this can read. */
 const accountOf = async () => (clientName !== null && !/^claude/i.test(clientName) ? null : currentAccount());
 
+/** As `extra-memory why`, with texts that fit an answer. */
+async function wroteLine(config: ClientConfig, path: string, line: string, filter: { project?: string; cwd?: string }): Promise<unknown> {
+	if (!path.trim()) throw new Error("path is required");
+	if (!line.trim() || line.trim().includes("\n")) throw new Error("line must be the text of one line, such as: const TIMEOUT_MS = 10_000;");
+	const { data: { line: _, prompt, reply, ...found } } = await why(config, path, line, filter), short = (e: typeof prompt) => e && { ...e, text: clip(e.text, 2000) };
+	return { ...found, prompt: short(prompt), reply: short(reply), ...(found.change ? {} : { note: "No stored change added this line. It may be older than the memory, written by hand or by a shell command, or lie beyond the first 1,500 characters of a change." }) };
+}
+
 async function callTool(config: ClientConfig, name: string, given: Args): Promise<unknown> {
 	const args = { ...given, kind: given.only ?? given.kind, since: dayStart(given.since), until: dayStart(given.until) } as Args;
 	switch (name) {
@@ -253,7 +263,8 @@ async function callTool(config: ClientConfig, name: string, given: Args): Promis
 			return found;
 		}
 		case "file": {
-			const { path, changed, machine, client, since, until, limit } = args;
+			const { path, line, changed, machine, client, since, until, limit } = args;
+			if (line !== undefined) return wroteLine(config, String(path ?? ""), String(line), projectFilter(args));
 			return api(config, `/x/file?${queryOf({ path, changed, ...projectFilter(args), machine, client, since, until, limit })}`);
 		}
 		case "files": {

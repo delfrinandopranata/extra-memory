@@ -15,7 +15,7 @@ lists the commands that have to do with it.
 | To | Commands |
 |---|---|
 | Find past work | [`search`](#search), [`show`](#show), [`session`](#session), [`sessions`](#sessions), [`related`](#related), [`brief`](#brief), [`browse`](#browse), [`follow`](#follow) |
-| See what was done | [`recap`](#recap), [`when`](#when), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
+| See what was done | [`recap`](#recap), [`when`](#when), [`hours`](#hours), [`stats`](#stats), [`file`](#file), [`files`](#files), [`changes`](#changes), [`why`](#why), [`commands`](#commands), [`code`](#code), [`links`](#links), [`prompts`](#prompts) |
 | Go on with work | [`resume`](#resume), [`context`](#context), [`start`](#start), [`recall`](#recall), [`lists`](#lists) |
 | Write down and put in order | [`note`](#note), [`notes`](#notes), [`pin`](#pin), [`name`](#name), [`tag`](#tag), [`move`](#move), [`projects`](#projects), [`machines`](#machines) |
 | Delete and protect | [`delete`](#delete), [`keep`](#keep), [`redact`](#redact), [`private`](#private), [`space`](#space), [`compact`](#compact) |
@@ -112,6 +112,19 @@ Of each call the memory stores the first 1,500 characters: a longer change ends 
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Without an id: the newest session of this project, or of any with `'*'` |
+
+## why
+
+`extra-memory why src/main.ts:42` shows which session wrote this line, when, what was asked there and what the AI answered at the end.
+It reads the line in the file here, and looks for the change that added it. For a file that is not here, or a line that is gone, give
+the text of the line: `extra-memory why src/main.ts 'timeout: 30_000'`. It must be the whole line, without the spaces around it.
+
+It knows what edit tools wrote, not what you typed yourself or what a shell command changed. Of each change the memory stores the
+first 1,500 characters, so a line further on in a new file is not found. The newest 50 tool calls with this line are compared.
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--project <name>` | Look in this project, or in every one with `'*'`. Default: the project of the current folder |
 
 ## related
 

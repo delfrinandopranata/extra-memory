@@ -205,3 +205,26 @@ test("stored sessions are resources: the prompts and replies, in order, the newe
 		expect(await ask("resources/read", { _meta, uri: "extra-memory://session/short" })).toMatchObject({ resultType: "complete", contents: [{}] });
 	} finally { await memory.stop(true); }
 });
+
+test("file with a line names the session that wrote it", async () => {
+	const session = { session_id: "s1", project: "shop", machine: "m", client: "codex", cwd: "/w/shop", first_ts: "2026-01-01T10:00:00Z", last_ts: "2026-01-01T10:09:00Z" };
+	const event = (n: number, kind: string, text: string, tool: string | null = null) => ({ uuid: `u${n}`, ts: `2026-01-01T10:0${n}:00Z`, kind, tool, text, length: text.length });
+	const events = [event(1, "prompt", "p".repeat(3000)), event(2, "tool", JSON.stringify({ file_path: "/w/shop/src/a.ts", old_string: "", new_string: "a = 1;" }), "Edit"), event(3, "reply", "Set a.")];
+	let asked: any;
+	const memory = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+		const url = new URL(request.url);
+		if (url.pathname === "/x/search") { asked = await request.json(); return Response.json({ exact: true, results: asked.query === "a = 1;" ? [{ uuid: "u2" }] : [] }); }
+		const found = events.filter((e) => (url.searchParams.has("around") ? e.uuid === url.searchParams.get("around") : e.kind === url.searchParams.get("kind")));
+		return Response.json({ session, events: found, total: found.length, next_offset: null });
+	} });
+	const ask = async (args: Record<string, unknown>) => (await handle({ url: `http://127.0.0.1:${memory.port}`, token: "t" }, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "file", arguments: args } }) as any);
+	try {
+		const found = JSON.parse((await ask({ path: "src/a.ts", line: "\ta = 1;", project: "shop" })).content[0].text);
+		expect(found).toMatchObject({ path: "src/a.ts", text: "a = 1;", change: { session_id: "s1", event: "u2", client: "codex" }, prompt: { event: "u1" }, reply: { text: "Set a." } });
+		expect(found.prompt.text).toHaveLength(2001);
+		expect(asked).toMatchObject({ exact: true, kind: "tool", project: "shop" });
+		expect((await ask({ path: "src/a.ts", line: "b = 2;", project: "*" })).content[0].text).toContain("No stored change");
+		expect(asked.project).toBeUndefined();
+		for (const args of [{ path: "src/a.ts", line: "a\nb" }, { path: "src/a.ts", line: " " }, { path: "", line: "x" }]) expect(await ask(args)).toMatchObject({ isError: true });
+	} finally { await memory.stop(true); }
+});

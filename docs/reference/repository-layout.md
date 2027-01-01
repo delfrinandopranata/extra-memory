@@ -57,6 +57,7 @@
 | `cli/move.ts` | Puts a session in another project |
 | `cli/keep.ts` | For how long sessions are kept |
 | `cli/changes.ts` | What a session changed in the files, as a diff |
+| `cli/why.ts` | Which session wrote a line of a file, and what was asked there |
 | `cli/compact.ts` | The disk space of deleted sessions, given back |
 | `cli/machines.ts` | The machines whose work is stored, and a new name for one |
 | `cli/recap.ts` | What was done on each day, as Markdown |
