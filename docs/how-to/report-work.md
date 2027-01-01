@@ -19,6 +19,8 @@ The memory knows when you worked with an AI tool, on which project and on what. 
    extra-memory sessions --untagged --project '*' --since 2026-12-01 --until 2027-01-01
    ```
 
+   Your AI tool can do it too: "Give every session about the invoices of last week the tag acme."
+
    With only one project you need no tag: use `--project shop` in place of `--tag acme` below. Then the report has the to-do items too.
    A single session gets a tag with `extra-memory tag <id> acme`, and loses it with `--remove`.
 

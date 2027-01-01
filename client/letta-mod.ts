@@ -17,7 +17,7 @@ interface Letta {
 
 const SERVER = fileURLToPath(new URL("../mcp/server.ts", import.meta.url));
 /** These change what is remembered, so Letta asks first. */
-const WRITES = ["remember", "work_state_write"];
+const WRITES = ["remember", "tag", "work_state_write"];
 
 /** Letta sets MCP servers for each agent apart, so the mod offers the tools of ours itself. It starts the server for one request. */
 const ask = (bun: string, server: string, method: string, params: object) => new Promise<any>((resolve, reject) => {
