@@ -1,16 +1,17 @@
 /**
- * Hook of Claude Code, Codex CLI, Hermes Agent, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose, Grok Build, OpenHands CLI, Nanocoder and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
+ * Hook of Aider, Claude Code, Codex CLI, Hermes Agent, Open Interpreter, Copilot CLI, CodeBuddy Code, droid, Crush, Gemini CLI, Qwen Code, Kimi Code, Mistral Vibe, goose, Grok Build, OpenHands CLI, Nanocoder and Cursor, also called by the plugins of Cline, opencode, Kilo Code, OpenClaw, Pi and Oh My Pi. Never blocks or fails a session: every path exits 0.
  *   session-start  recent sessions + open lists of the cwd's project (becomes session context)
  *   prompt         searches past work for the prompt's distinctive words, returns the best hits
  *   tool           Grok Build only: gives the model what the other two found, with a tool call
  *   stop           stores what is new in this session, in a detached process
- * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|tool|stop> [--client cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|grok-build|hermes|interpreter|kilo|kimi|letta|nanocoder|omp|openclaw|opencode|openhands|pi|qwen|vibe]
+ * Registered by `cli/main.ts install`. Usage: bun client/hook.ts <session-start|prompt|tool|stop> [--client aider|cline|codebuddy|codex|copilot|crush|cursor|droid|gemini|goose|grok-build|hermes|interpreter|kilo|kimi|letta|nanocoder|omp|openclaw|opencode|openhands|pi|qwen|vibe]
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clineManifest, clineSession, clineSessionFiles } from "./cline";
 import { isFromChannel } from "./codebuddy";
+import { aiderFileOf } from "./aider";
 import { crushFileOf } from "./crush";
 import { droidMeta } from "./droid";
 import { gooseDb } from "./goose";
@@ -27,7 +28,7 @@ import { startSessions } from "./start";
 
 /** Open Interpreter is a fork of Codex. */
 const isCodex = (client: string) => client === "codex" || client === "interpreter";
-const CLIENTS = ["claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "grok-build", "hermes", "interpreter", "kilo", "kimi", "letta", "nanocoder", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
+const CLIENTS = ["aider", "claude-code", "cline", "codebuddy", "codex", "copilot", "crush", "cursor", "droid", "gemini", "goose", "grok-build", "hermes", "interpreter", "kilo", "kimi", "letta", "nanocoder", "omp", "openclaw", "opencode", "openhands", "pi", "qwen", "vibe"] as const;
 type Client = (typeof CLIENTS)[number];
 interface HookInput extends GeminiTurn, CursorInput, Pick<OpencodeMessages, "parent_id" | "messages">, Pick<LettaTurn, "agent_id"> { /** What a turn of Letta begins with. */ content?: unknown; transcript_path?: string; /** OpenHands has its own names for the prompt and the folder. */ message?: string | null; working_dir?: string | null; /** Grok: set in a subagent. */ subagentType?: string; /** Hermes: what belongs to the event. */ extra?: { user_message?: unknown; is_first_turn?: boolean; platform?: string } }
 export interface ContextReply {
@@ -156,6 +157,9 @@ async function textFor(mode: string, client: Client, input: HookInput): Promise<
 			ingest("--outbox");
 		} else if (client === "cline" && input.session_id) {
 			ingest("--own", ...await clineSessionFiles(input.session_id), "--recent");
+		} else if (client === "aider") {
+			const file = aiderFileOf(process.cwd());
+			ingest(...(file ? ["--own", file] : []), "--recent");
 		} else if (client === "crush") {
 			const file = crushFileOf(input.cwd ?? "");
 			ingest(...(file ? ["--own", file] : []), "--recent");
@@ -189,6 +193,7 @@ if (import.meta.main) {
 	try {
 		// Nanocoder tells a hook everything in its environment.
 		const input = (client === "nanocoder" ? { session_id: process.env.NANOCODER_SESSION_ID, prompt: process.env.NANOCODER_PROMPT, cwd: process.env.NANOCODER_CWD }
+			: client === "aider" ? {} // its input is the terminal, in which the person types
 			: JSON.parse((await Bun.stdin.text()) || "{}")) as HookInput;
 		event = input.hook_event_name;
 		if (client === "letta" && input.conversation_id && input.agent_id) Object.assign(input, { session_id: lettaId(input.conversation_id, input.agent_id), prompt: lettaTyped(input.content), transcript_path: lettaFile(input.conversation_id, input.agent_id) });

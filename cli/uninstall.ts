@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { rm, rmdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { aiderConfig } from "../client/aider";
 import { clineMcp, clinePlugin } from "../client/cline";
 import { codebuddyDir } from "../client/codebuddy";
 import { interpreterDir } from "../client/codex";
@@ -20,11 +21,11 @@ import { openclawPluginDir } from "../client/openclaw";
 import { openhandsDir } from "../client/openhands";
 import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
 import { xumDir } from "../client/xum";
-import { cutYaml, cutYamlItems } from "./yaml";
+import { cutTop, cutYaml, cutYamlItems } from "./yaml";
 import { CLIENTS, claudeDesktopDir, codexDir, editFile, type Group, type HookSet, hooksOf, hooksWithin, isBare, isObject, isOurHook, NAME, OLD_NAME, readJson, readText, run, type Settings, tomlHooks, zedSettings } from "./install";
 
 /** Where the MCP server stands: in which file, and under which setting. A tool that keeps it elsewhere has a command for it. */
-interface Parts { server?: [file: string, key: string]; commands?: string[][]; /** Files that are ours alone. */ files?: string[] }
+interface Parts { server?: [file: string, key: string]; commands?: string[][]; /** Files that are ours alone. */ files?: string[]; /** Any other file with something of ours in it. */ other?: [file: string, without: (text: string, file: string) => string] }
 
 const inHome = (...parts: string[]) => join(homedir(), ...parts);
 const vscodeMcp = () => join(process.platform === "darwin" ? inHome("Library", "Application Support") : process.env.XDG_CONFIG_HOME || inHome(".config"), "Code", "User", "mcp.json");
@@ -46,6 +47,7 @@ export const PARTS: Record<string, () => Parts> = {
 	cline: () => ({ files: [clinePlugin()], server: [clineMcp(), "mcpServers"] }),
 	codebuddy: () => ({ server: [join(codebuddyDir(), ".mcp.json"), "mcpServers"] }),
 	droid: () => ({ server: [join(droidDir(), "mcp.json"), "mcpServers"] }),
+	aider: () => ({ other: [aiderConfig(), withoutAider] }),
 	crush: () => ({ server: [CLIENTS.crush.hooks!.file(), "mcp"] }),
 	goose: () => ({ files: [gooseHooks(), join(goosePluginDir(), "plugin.json")], server: [gooseConfig(), "extensions"] }),
 	openhands: () => ({ server: [join(openhandsDir(), "mcp.json"), "mcpServers"] }),
@@ -191,6 +193,18 @@ export function withoutYaml(text: string, file: string, set: HookSet | undefined
 	return next;
 }
 
+/** Aider's settings without our command, which has to stand alone to be taken out. */
+export function withoutAider(text: string, file: string): string {
+	let settings: Record<string, unknown> | null;
+	try { settings = Bun.YAML.parse(text) as typeof settings; } catch { throw byHand(file); }
+	const command = isObject(settings) ? settings["notifications-command"] : null;
+	if (!isObject(settings) || !/stop --client aider\b/.test(String(command))) return text;
+	if (!/^("[^"]*"|\S+) ("[^"]*"|\S+) stop --client aider$/.test(String(command))) throw byHand(file);
+	const next = cutTop(cutTop(text, "notifications-command"), "notifications");
+	if (!Bun.deepEquals(Bun.YAML.parse(next) ?? {}, without(settings, "notifications-command", "notifications"))) throw byHand(file);
+	return next;
+}
+
 /** Changes one file that holds our hooks, our MCP server or both. A file that is not there stays so. */
 async function clean(file: string, set: HookSet | undefined, key: string | undefined, dryRun: boolean): Promise<string[]> {
 	if (!existsSync(file)) return [];
@@ -231,10 +245,11 @@ async function removeFile(file: string, dryRun: boolean): Promise<string[]> {
 }
 
 async function disconnect(name: string, dryRun: boolean, keepsHooks: boolean): Promise<string[]> {
-	const { server, commands, files = [] } = PARTS[name](), { hooks } = CLIENTS[name];
+	const { server, commands, files = [], other } = PARTS[name](), { hooks } = CLIENTS[name];
 	const hookFile = hooks?.file(), steps: string[] = [];
 	if (hooks && hookFile && !files.includes(hookFile)) steps.push(...await clean(hookFile, hooks, server?.[0] === hookFile ? server[1] : undefined, dryRun));
 	if (server && server[0] !== hookFile) steps.push(...await clean(server[0], undefined, server[1], dryRun));
+	if (other && existsSync(other[0])) steps.push(...(await editFile(other[0], dryRun, async (path) => { const text = await readText(path) ?? ""; return { text, next: other[1](text, path) }; })).filter((step) => !step.endsWith("is already right")));
 	if (commands) steps.push(...await byCommands(commands, dryRun));
 	for (const file of files) if (!keepsHooks || file !== hookFile) steps.push(...await removeFile(file, dryRun));
 	if (!dryRun) for (const dir of name === "goose" ? [dirname(gooseHooks()), goosePluginDir()] : name === "openclaw" ? [openclawPluginDir()] : []) await rmdir(dir).catch(() => {}); // only when empty

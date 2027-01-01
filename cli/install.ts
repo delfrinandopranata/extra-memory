@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { clineDir, clineMcp, clinePlugin } from "../client/cline";
 import { codebuddyDir } from "../client/codebuddy";
+import { aiderConfig } from "../client/aider";
 import { crushDir } from "../client/crush";
 import { disconnected, setDisconnected } from "../client/disconnected";
 import { droidDir } from "../client/droid";
@@ -23,7 +24,7 @@ import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
 import { vibeDir } from "../client/vibe";
 import { xumDir } from "../client/xum";
-import { cutYamlItems, putYaml } from "./yaml";
+import { cutYamlItems, putYaml, setTop } from "./yaml";
 
 
 const REPO = resolve(import.meta.dir, "..");
@@ -56,7 +57,7 @@ export function shellPath(path: string, home = homedir()): string {
 	return `"${inHome ? "$HOME" : ""}${escaped}"`;
 }
 
-export interface HookSet { hooks: Hooks; client?: "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "grok-build" | "hermes" | "interpreter" | "kimi" | "nanocoder" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** The setting that holds "hooks", where it is not at the top of the file. */ within?: string; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
+export interface HookSet { hooks: Hooks; client?: "aider" | "codebuddy" | "codex" | "copilot" | "crush" | "cursor" | "droid" | "gemini" | "goose" | "grok-build" | "hermes" | "interpreter" | "kimi" | "nanocoder" | "openhands" | "qwen" | "vibe"; timeout: number; flat?: boolean; /** The events may stand at the top of the file, without "hooks" around them. */ bare?: boolean; /** The setting that holds "hooks", where it is not at the top of the file. */ within?: string; /** For a TOML file: the [[hooks]] table of one hook. */ toml?: (event: string, command: string, mode: Mode) => TomlHook }
 
 type TomlHookSet = HookSet & Required<Pick<HookSet, "toml">>;
 
@@ -332,6 +333,19 @@ export function withHermes(text: string, file: string, set: HookSet, bun: string
 	return next;
 }
 
+/** Aider runs one command when an answer is there, if its notifications are on. It has no other hook. */
+export function withAider(text: string, file: string, command: string): string {
+	const before = readYaml(text, file), { notifications, "notifications-command": old = null } = before;
+	if (typeof old === "string" && old !== command && old.includes(command)) return text; // ours and one of the person's own
+	if (old !== null && !isOurHook(old, "aider")) throw new Error(`${file} already runs a command when an answer is there. To store the sessions too, put this in front of it, with ";" between them: ${command}`);
+	if (old === null && notifications === true) throw new Error(`${file} turns on Aider's notifications, and extra-memory would take their place. Remove "notifications: true", then run this again. Or add a line with a command that does both: notifications-command: ${JSON.stringify(`${command}; <your notification>`)}`);
+	const wanted = { notifications: true, "notifications-command": command };
+	const next = Object.entries(wanted).reduce((done, [key, value]) => setTop(done, key, value), text);
+	if (!Bun.deepEquals(Bun.YAML.parse(next), { ...before, ...wanted })) throw new Error(`${file} could not be changed safely. Nothing in it was changed`);
+	return next;
+}
+export const aiderCommand = (bun: string, repo: string) => `${shellPath(bun, NO_HOME)} ${hookCommand(repo, "stop", "aider", NO_HOME)}`;
+
 /** A file of our own: opencode and Kilo Code load every file in that folder. */
 const opencodeLoader = (name: "opencode" | "kilo") => `// Written by ${NAME} install. It loads the plugin from your copy of the repository.
 import { ExtraMemory as plugin } from ${JSON.stringify(join(REPO, "client", "opencode.ts"))};
@@ -550,6 +564,13 @@ export const CLIENTS: Record<string, Client> = {
 		hooks: droidHooks,
 		install: async (dryRun) => [...await editJson(droidHooks.file(), dryRun, (s) => withHooks(s, droidHooks, BUN, REPO).settings),
 			...await editJson(join(droidDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", { type: "stdio", ...STDIO }))],
+	},
+	aider: {
+		label: "Aider",
+		found: () => has("aider") || existsSync(aiderConfig()) || existsSync(inHome(".aider")),
+		plugin: () => callsUs(aiderConfig()),
+		install: async (dryRun) => [...await editFile(aiderConfig(), dryRun, async (file) => { const text = await readText(file); return { text, next: withAider(text ?? "", file, aiderCommand(BUN, REPO)) }; }),
+			`Aider cannot use MCP servers and nothing can be added to your prompts, so it only stores. To bring up past work, type in Aider: /run ${NAME} search "words"`],
 	},
 	crush: {
 		label: "Crush",

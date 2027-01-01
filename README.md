@@ -49,6 +49,7 @@ calls a model, so it costs no tokens to store or search, and it sends nothing to
 | Cursor | Yes | At the start of a session | Yes, prompts and replies |
 | VS Code, with its Copilot agent | Yes | Yes, not tried in VS Code yet | Yes, not tried in VS Code yet |
 | OpenHands CLI | Yes | Yes | Yes, with tool calls |
+| Aider | Yes | No: it has no hook for it | No: it cannot use MCP servers, but `/run extra-memory search` works |
 | Crush | Yes | No: its hooks cannot add text to a prompt | Yes, with tool calls |
 | goose | Yes | No: the AI is told to search first | Yes, with tool calls |
 | Xum (Mux before) | Yes | No: the AI is told to search | Yes, when it looks for the tools |

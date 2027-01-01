@@ -31,6 +31,7 @@ In the repository on the host only. Mode `600`, ignored by git.
 | `start` | How many recent sessions a new AI session on this machine gets, 0 for nothing at all. Made by `start <number>` and `start off` |
 | `recent.ok` | Start of the last catch-up pass without failures |
 | `recent.stamp` | Start of the last catch-up pass |
+| `aider.json` | The chat histories of Aider that were found, one for each project. Aider keeps no list of its own |
 | `serve-error.json` | The error that stopped the memory on this machine. Removed when it starts again |
 
 If only `~/.claude-extra-mem/`, from before version 2.0.0, holds a `client.json`, that folder is used instead.

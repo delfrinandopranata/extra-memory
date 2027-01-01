@@ -75,3 +75,17 @@ export function cutYamlItems(text: string, top: string, isOurs: (item: unknown) 
 	}
 	return changed ? close(lines, at, "{}").join("\n") : text;
 }
+
+/** Sets a setting at the top to one plain value. */
+export function setTop(text: string, name: string, value: string | boolean): string {
+	const lines = text.replace(/\n$/, "").split("\n"), at = topOf(lines, name), line = `${name}: ${JSON.stringify(value)}`;
+	if (at < 0) return `${text}${text && !text.endsWith("\n") ? "\n" : ""}${line}\n`;
+	lines.splice(at, endOf(lines, at) - at, line);
+	return `${lines.join("\n")}\n`;
+}
+/** Cuts a setting out of the top. */
+export function cutTop(text: string, name: string): string {
+	const lines = text.split("\n"), at = topOf(lines, name);
+	if (at >= 0) lines.splice(at, endOf(lines, at) - at);
+	return lines.join("\n");
+}

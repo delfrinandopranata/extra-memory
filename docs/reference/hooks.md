@@ -68,6 +68,19 @@ Cursor calls `session-start` in its `sessionStart` hook, and `stop` in both `bef
 the first stores the prompt, the second the reply. None of its hooks can add text to a prompt, so `prompt` is not used.
 The hooks are in `~/.cursor/hooks.json`.
 
+## Aider
+
+Aider calls `stop` in its `notifications-command`, which it runs when an answer is there, with `--client aider`. It has no other hook,
+so `session-start` and `prompt` are not used. The hook reads nothing from its input, which is the terminal that you type in. The
+settings are in `~/.aider.conf.yml`:
+
+```yaml
+notifications: true
+notifications-command: '"/Users/me/.bun/bin/bun" "/Users/me/extra-memory/client/hook.ts" stop --client aider'
+```
+
+To get a notification too, add your own command behind it, such as `; say done`.
+
 ## Crush
 
 Crush calls `stop` in its `TurnEnd` hook, with `--client crush`. No hook of Crush can add text to a prompt, so `session-start` and

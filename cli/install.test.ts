@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmod, lstat, mkdtemp, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLIENTS, type Settings, addToCommented, shellPath, withHermes, withHooks, withTomlHooks, withYamlServer } from "./install";
+import { CLIENTS, type Settings, addToCommented, aiderCommand, shellPath, withAider, withHermes, withHooks, withTomlHooks, withYamlServer } from "./install";
+import { withoutAider } from "./uninstall";
 
 const SET = { hooks: { SessionStart: "session-start", UserPromptSubmit: "prompt", Stop: "stop" }, timeout: 5 } as const;
 const command = (event: string, s: any) => s.hooks[event].flatMap((g: any) => g.hooks.map((h: any) => h.command));
@@ -94,6 +95,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".openhands/mcp.json"), '{"mcpServers":{"extra-memory":{"command":"old","env":{"XM_URL":"u"}}}}');
 	await Bun.write(file(".config/goose/config.yaml"), "GOOSE_MODEL: m # mine\nextensions:\n  developer:\n    enabled: true\n");
 	await Bun.write(file(".hermes/config.yaml"), "model: m # mine\nhooks:\n  on_session_end:\n  - command: ./x.sh\nmcp_servers: {}\n");
+	await Bun.write(file(".aider.conf.yml"), "# mine\ndark-mode: true\n");
 	const nanocoder = process.platform === "darwin" ? "Library/Preferences/nanocoder" : ".config/nanocoder";
 	await Bun.write(file(`${nanocoder}/agents.config.json`), '{"nanocoder":{"providers":[{"name":"p"}],"hooks":{"session-end":[{"command":"./x.sh"}]}}}');
 	await Bun.write(file(".cursor/keep"), "");
@@ -164,6 +166,7 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((Bun.YAML.parse(goose) as any).extensions).toMatchObject({ developer: { enabled: true }, "extra-memory": { enabled: true, type: "stdio", cmd: process.execPath } });
 	expect((await file(".agents/plugins/extra-memory/hooks/hooks.json").json()).hooks.Stop[0].hooks[0]).toMatchObject({ type: "command", timeout: 5, command: expect.stringContaining("stop --client goose") });
 	expect(await file(".agents/plugins/extra-memory/plugin.json").json()).toMatchObject({ name: "extra-memory" });
+	expect(Bun.YAML.parse(await file(".aider.conf.yml").text())).toEqual({ "dark-mode": true, notifications: true, "notifications-command": expect.stringMatching(/^"\/.*" "\/.*hook\.ts" stop --client aider$/) });
 	const hermes = await file(".hermes/config.yaml").text(), hooksThere = { on_session_end: [{ command: "./x.sh" }, { timeout: 5, command: expect.stringMatching(/^"\/.*" "\/.*hook\.ts" stop --client hermes$/) }], pre_llm_call: [{ command: expect.stringContaining("prompt --client hermes") }] };
 	expect(hermes).toStartWith("model: m # mine\n");
 	expect(Bun.YAML.parse(hermes)).toMatchObject({ model: "m", hooks: hooksThere, mcp_servers: { "extra-memory": { command: process.execPath, env: { XM_CLIENT: "hermes" } } } });
@@ -204,7 +207,7 @@ test("without names, every tool that is found is connected, and other settings s
 	}
 	expect(Object.keys(before).filter((path) => after[path] === undefined)).toEqual([]);
 	for (const path of [".config/zed/settings.json", ".config/kilo/kilo.jsonc", ".xum/mcp.jsonc"]) for (const note of before[path].match(/\/\/.*/g)!) expect(after[path]).toContain(note);
-	for (const path of [".kimi-code/config.toml", ".vibe/hooks.toml", ".grok/config.toml", ".config/goose/config.yaml", ".hermes/config.yaml"]) expect(after[path]).toBe(before[path]);
+	for (const path of [".kimi-code/config.toml", ".vibe/hooks.toml", ".grok/config.toml", ".config/goose/config.yaml", ".hermes/config.yaml", ".aider.conf.yml"]) expect(after[path]).toBe(before[path]);
 	expect(Object.keys(after).filter((path) => path.includes("plugins/extra-memory") || path.includes("extensions/extra-memory") || path.includes("openclaw-plugin/"))).toEqual([]);
 	const calls = await file("calls").text();
 	for (const call of ["claude mcp remove --scope user extra-memory", "vibe mcp remove extra-memory", "openclaw plugins uninstall --force --keep-files extra-memory", "openclaw mcp unset extra-memory"]) expect(calls.trimEnd().split("\n").slice(-8)).toContain(call);
@@ -216,6 +219,20 @@ test("without names, every tool that is found is connected, and other settings s
 	expect((await run(["gemini", "copilot"])).code).toBe(0);
 	expect(await off()).toEqual(names.filter((name) => !["gemini", "copilot", "vscode"].includes(name)).sort());
 	expect((await run([])).out).toContain("Left out, as you disconnected them: Claude Code, ");
+});
+test("Aider's own notifications are not replaced", () => {
+	const put = (text: string, repo = "/r/extra-memory") => withAider(text, "f.yml", aiderCommand("/b/bun", repo)), ours = aiderCommand("/b/bun", "/r/extra-memory");
+	const first = put("# mine\nnotifications: false\nread: [a.md]\n");
+	expect(first).toBe(`# mine\nnotifications: true\nread: [a.md]\nnotifications-command: ${JSON.stringify(ours)}\n`);
+	expect(put(first)).toBe(first);
+	expect(put(first, "/new/extra-memory")).toBe(first.replace("/r/", "/new/"));
+	expect(() => put("notifications: true\n")).toThrow("take their place");
+	expect(() => put("notifications-command: say done\n")).toThrow("already runs a command");
+	const both = `notifications: true\nnotifications-command: ${JSON.stringify(`${ours}; say done`)}\n`;
+	expect(put(both)).toBe(both);
+	expect(() => withoutAider(both, "f.yml")).toThrow("by hand");
+	expect(withoutAider(first, "f.yml")).toBe("# mine\nread: [a.md]\n");
+	expect(withoutAider(put(""), "f.yml")).toBe("");
 });
 test("the hooks of Hermes Agent move with the repository, and another server with our name stays", () => {
 	const set = { hooks: { pre_llm_call: "prompt" as const }, client: "hermes" as const, timeout: 5 }, put = (text: string, repo: string) => withHermes(text, "config.yaml", set, "/b/bun", repo);
