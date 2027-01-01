@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.133.0
+
+### Added
+
+- [`extra-memory recover --in <folder>`](docs/reference/cli.md#recover) writes every file that an AI changed and that is gone into a new folder, or one
+  file with its path.
+
 ## 2.132.0
 
 ### Added
