@@ -1,19 +1,42 @@
-/** `extra-memory report`: the work of a week or a month as one short Markdown text, to send to someone. Without AI, and without replies, paths, machines or ids. */
+/** `extra-memory report`: the work of a week or a month as one short Markdown text or web page, to send to someone. Without AI, and without replies, paths, machines or ids. */
 import { api, type ClientConfig } from "../client/common";
 import { byDue, dayOf, dueNote } from "../client/due";
 import { length } from "./hours";
 import type { List } from "./lists";
+import { escape, page } from "./page";
 import { type Entry, line } from "./recap";
 
 interface Hours { since: string; seconds: number; days: { day: string }[]; projects: { project: string; seconds: number }[] }
 interface Item { task: string; day: string }
-interface Part { project: string; seconds: number; sessions: Map<string, { title: string; days: string[] }>; finished: Item[]; next: string[] }
+interface Open { task: string; note: string }
+interface Part { project: string; seconds: number; sessions: Map<string, { title: string; days: string[] }>; finished: Item[]; next: Open[] }
 
 const TIMEOUT_MS = 60_000;
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const isOpen = (i: Record<string, unknown>) => !["done", "dropped"].includes(String(i.status ?? "").toLowerCase());
 
-export async function report(config: ClientConfig, filter: { project?: string; since?: string; until?: string }, now = new Date()) {
+interface Report { from: string; to: string; seconds: number; days: number; truncated: boolean; projects: { project: string; seconds: number; finished: Item[]; sessions: { title: string; days: string[] }[]; next: Open[] }[] }
+
+const MORE = "There is more. Use --since, --until or --project to see less at once.";
+const during = (days: string[]) => `${days[0]}${days.length > 1 ? ` to ${days.at(-1)}` : ""}`;
+
+function totals(r: Report): string {
+	const sessions = r.projects.reduce((n, p) => n + p.sessions.length, 0), finished = r.projects.reduce((n, p) => n + p.finished.length, 0);
+	return `${length(r.seconds)} on ${count(r.days, "day")}, ${count(sessions, "session")}${finished > 0 ? `, ${count(finished, "to-do item")} finished` : ""}`;
+}
+
+/** The same as one web page, without scripts or anything from the network, to print or to save as PDF. */
+function webReport(r: Report): string {
+	const text = (given: string) => { const flat = given.replace(/\s+/g, " ").trim(); return escape(flat.length > 160 ? `${flat.slice(0, 160)}…` : flat); };
+	const list = (title: string, items: string[]) => (items.length === 0 ? "" : `<h3>${title}</h3><ul>${items.map((i) => `<li dir="auto">${i}</li>`).join("")}</ul>`);
+	const soft = (note: string) => `<span class="soft">${escape(note)}</span>`, title = `Work from ${r.from} to ${r.to}`;
+	return page(title, `<h1>${title}</h1><p>${totals(r)}</p>
+${r.projects.map((p) => `<section><h2 dir="auto">${text(p.project)}${p.seconds > 0 ? ` ${soft(length(p.seconds))}` : ""}</h2>${list("Finished", p.finished.map((i) => `${text(i.task)} ${soft(i.day)}`))}${
+		list("Worked on", p.sessions.map((s) => `${text(s.title)} ${soft(during(s.days))}`))}${list("Open", p.next.map((i) => `${text(i.task)}${soft(i.note)}`))}</section>`).join("\n")}${r.truncated ? `\n<p>${MORE}</p>` : ""}`,
+		"h2{font-size:1.2rem;border-bottom:1px solid var(--line)}h3{font-size:1rem;margin:.75rem 0 0}ul{margin:.25rem 0;padding-left:1.25rem}li,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}");
+}
+
+export async function report(config: ClientConfig, filter: { project?: string; since?: string; until?: string }, html = false, now = new Date()) {
 	const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const range = { since: filter.since ?? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).toISOString(), ...(filter.until === undefined ? {} : { until: filter.until }) };
 	const query = new URLSearchParams({ ...range, timezone, ...(filter.project === undefined ? {} : { project: filter.project }) });
@@ -40,16 +63,16 @@ export async function report(config: ClientConfig, filter: { project?: string; s
 	// What is open now says nothing about the end of an earlier time.
 	if (to > now.getTime()) for (const l of work.lists) {
 		const known = projects.get(l.project ?? filter.project ?? "");
-		if (known) known.next.push(...byDue(l.items.filter(isOpen)).map((i) => `${line(String(i.task), 160)}${dueNote(i, dayOf(now)) || (i.status === "doing" ? " (in progress)" : "")}`));
+		if (known) known.next.push(...byDue(l.items.filter(isOpen)).map((i) => ({ task: String(i.task), note: dueNote(i, dayOf(now)) || (i.status === "doing" ? " (in progress)" : "") })));
 	}
 	const parts = [...projects.values()].sort((a, b) => b.seconds - a.seconds || a.project.localeCompare(b.project))
 		.map((p) => ({ project: p.project, seconds: p.seconds, finished: p.finished.sort((a, b) => a.day.localeCompare(b.day)), sessions: [...p.sessions.values()], next: p.next }));
-	const data = { from: first, to: last, seconds: hours.seconds, days: hours.days.length, truncated: recap.truncated, projects: parts };
+	const data: Report = { from: first, to: last, seconds: hours.seconds, days: hours.days.length, truncated: recap.truncated, projects: parts };
 	if (parts.length === 0) return { data, text: `No work is stored from ${first} to ${last}.` };
+	if (html) return { data, text: webReport(data) };
 	const list = (title: string, items: string[]) => (items.length === 0 ? [] : [title, "", ...items.map((i) => `- ${i}`), ""]);
-	const sessions = parts.reduce((n, p) => n + p.sessions.length, 0), finished = parts.reduce((n, p) => n + p.finished.length, 0);
-	return { data, text: [`# Work from ${first} to ${last}`, "", `${length(hours.seconds)} on ${count(hours.days.length, "day")}, ${count(sessions, "session")}${finished > 0 ? `, ${count(finished, "to-do item")} finished` : ""}`, "",
+	return { data, text: [`# Work from ${first} to ${last}`, "", totals(data), "",
 		...parts.flatMap((p) => [`## ${line(p.project, 100)}${p.seconds > 0 ? `, ${length(p.seconds)}` : ""}`, "", ...list("Finished:", p.finished.map((i) => `${line(i.task, 160)} (${i.day})`)),
-			...list("Worked on:", p.sessions.map((s) => `${line(s.title, 160)} (${s.days[0]}${s.days.length > 1 ? ` to ${s.days.at(-1)}` : ""})`)), ...list("Open:", p.next)]),
-		...(recap.truncated ? ["There is more. Use --since, --until or --project to see less at once."] : [])].join("\n").trimEnd() };
+			...list("Worked on:", p.sessions.map((s) => `${line(s.title, 160)} (${during(s.days)})`)), ...list("Open:", p.next.map((i) => `${line(i.task, 160)}${i.note}`))]),
+		...(recap.truncated ? [MORE] : [])].join("\n").trimEnd() };
 }
