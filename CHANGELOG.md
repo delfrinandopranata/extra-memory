@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.112.0
+
+### Added
+
+- `extra-memory import <folder>` adds the [Markdown files](docs/how-to/add-markdown-files.md) of a folder as notes, such as
+  decisions, runbooks or an Obsidian vault. Another import brings the notes up to date.
+
 ## 2.111.0
 
 ### Added

@@ -29,6 +29,9 @@ export async function isChatExport(file: string): Promise<boolean> {
 	return (start[0] === 0x50 && start[1] === 0x4b) || /^\s*(?:\[|\{\s*"conversations"\s*:)/.test(new TextDecoder().decode(start)) || basename(file) === "prod-grok-backend.json";
 }
 
+/** Whether a folder has a file that is named as in the export of an AI app. */
+export const hasChats = (folder: string) => (readdirSync(folder, { recursive: true }) as string[]).some((n) => NAME.test(basename(n)) || TAKEOUT_PAGE.test(basename(n)));
+
 interface Seen { /** Google Takeout gives web pages unless JSON is chosen. */ page?: boolean }
 
 /** The files of a zip whose name fits, read one at a time: an export can hold gigabytes of pictures beside them. */

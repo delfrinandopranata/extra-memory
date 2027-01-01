@@ -51,7 +51,7 @@ Bodies and answers are JSON. An error is `{"error": "<reason>"}`.
 | `GET /x/machines` | | `machines`, the latest work first: `machine`, `sessions` and `last_ts` |
 | `POST /x/machines/rename` | `machine`, `to`, `dry_run` (default false) | `sessions`, `events` and `list_entries` that got the name `to`, or would. `merged` says if that name had work already |
 | `POST /x/projects/rename` | `project`, `to`, `dry_run` (default false) | `sessions`, `events` and `list_entries` that got the name `to`, or would. `merged` says if that name had work already |
-| `GET /x/context` | `project`, `limit` (1 to 30, default 8) | `pinned`, `sessions` and `work_state`. Each of `sessions` has up to 10 `files` that it changed, the latest first, and their number in `files_changed` |
+| `GET /x/context` | `project`, `limit` (1 to 30, default 8) | `pinned`, `sessions` and `work_state`. Each of `sessions` has up to 10 `files` that it changed, the latest first, and their number in `files_changed`. Notes from imported files (`note:file:…`) are only in `pinned` |
 | `GET /x/work-state` | `project`, or `*` for every one, `list`, `include_closed=true` | `lists`. With `*`, each has its `project` |
 | `POST /x/work-state` | `project`, `list`, `fields`, `machine`, `account`, `from`: the folder where it was made, refused when that is private | `lists`: the changed list, if still open |
 
