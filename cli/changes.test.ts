@@ -6,6 +6,7 @@ import { clip, MAX_TOOL } from "../client/events";
 import { openBuiltIn, type Db } from "../server/db";
 import { handleXm, migrateXm } from "../server/xm";
 import { changesOf, diffLines, readPartial, sessionChanges } from "./changes";
+import { fileHistory } from "./history";
 
 const of = (tool: string, input: unknown) => changesOf(tool, typeof input === "string" ? input : JSON.stringify(input));
 
@@ -59,4 +60,15 @@ test("the changes of a stored session, all or of some files", async () => {
 	expect(all.text).toEndWith("(the rest was not stored)\n\nThe memory stores the first 1,500 characters of each tool call: 1 of these changes is longer.");
 	expect((await sessionChanges(config, "sess", ["SRC"])).data).toEqual({ session_id: "sess-1", project: "shop", changes: [{ ts: expect.any(String), event: "s:1", tool: "Edit", path: "src/a.ts", cut: false, diff: "-1\n+2" }] });
 	expect((await sessionChanges(config, "sess", ["nothing"])).text).toContain("changed no file");
+});
+test("how one file changed, session by session, without other files of the same ending", async () => {
+	const call = (session_id: string, n: number, path: string, to: string) => ({ uuid: `${session_id}:${n}`, session_id, project: "shop", cwd: "/home/u/shop", ts: new Date(Date.UTC(2026, 0, 2, n)).toISOString(), kind: "tool", tool: "Edit", text: JSON.stringify({ file_path: path, old_string: "0", new_string: to }), machine: "m" });
+	const prompt = (session_id: string) => ({ ...call(session_id, 0, "", ""), uuid: `${session_id}:p`, kind: "prompt", tool: null, text: `ask ${session_id}` });
+	await fetch(`${config.url}/x/ingest`, { method: "POST", body: JSON.stringify({ events: [prompt("one-1"), prompt("two-1"),
+		call("one-1", 1, "/home/u/shop/lib/x.ts", "first"), call("one-1", 2, "/home/u/shop/lib/max.ts", "other"), call("two-1", 3, "lib/x.ts", "second"), call("two-1", 4, "/home/u/shop/lib/x.ts", "third")] }) });
+	const { data, text } = await fileHistory(config, "lib/x.ts", { project: "shop", changed: "true" }, true) as { data: any; text: string };
+	expect(data.sessions.map((s: any) => [s.session_id, s.diffs.map((d: any) => d.diff)])).toEqual([["two-1", ["-0\n+second", "-0\n+third"]], ["one-1", ["-0\n+first"]]]);
+	expect(text).toContain("changed it 2 times\n  ask two-1\n  session two-1\n  event two-1:4\n\n2026-01-02 03:00  lib/x.ts\n-0\n+second\n\n2026-01-02 04:00");
+	expect(text).toEndWith("2026-01-02 01:00  lib/x.ts\n-0\n+first");
+	expect((await fileHistory(config, "lib/none.ts", { project: "shop", changed: "true" }, true)).text).toContain("No session changed");
 });

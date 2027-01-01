@@ -1,6 +1,6 @@
-/** `extra-memory changes`: what a session changed in the files, as a diff, read from the input of its edit tools. */
+/** `extra-memory changes` and `file --diff`: what a session changed in the files, as a diff, read from the input of its edit tools. */
 import type { ClientConfig } from "../client/common";
-import { EDIT_TOOLS, pathInProject } from "../server/file";
+import { cleanPath, EDIT_TOOLS, pathInProject } from "../server/file";
 import { type Entry, transcript } from "./transcript";
 
 export interface Change { path: string; lines: string[] }
@@ -100,16 +100,39 @@ export function changesOf(tool: string, text: string): Change[] {
 
 const minute = (ts: string) => ts.slice(0, 16).replace("T", " ");
 
-export async function sessionChanges(config: ClientConfig, id: string, words: string[]) {
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+interface Made { ts: string; event: string; tool: string | null; path: string; cut: boolean; diff: string }
+
+async function changesIn(config: ClientConfig, id: string, wanted: (path: string) => boolean): Promise<{ session: Record<string, any>; changes: Made[] }> {
 	const { session, events } = (await transcript(config, id, "tool")).data as { session: Record<string, any>; events: (Entry & { uuid: string })[] };
-	const wanted = words.map((w) => w.toLowerCase());
-	const changes = events.filter((e) => EDIT_TOOLS.includes(String(e.tool).toLowerCase())).flatMap((e) => changesOf(e.tool!, e.text)
+	return { session, changes: events.filter((e) => EDIT_TOOLS.includes(String(e.tool).toLowerCase())).flatMap((e) => changesOf(e.tool!, e.text)
 		.map((c) => ({ ts: e.ts, event: e.uuid, tool: e.tool, path: pathInProject(c.path, session.cwd, session.project), cut: CUT.test(e.text), diff: c.lines.join("\n") })))
-		.filter((c) => wanted.every((w) => c.path.toLowerCase().includes(w)));
+		.filter((c) => wanted(c.path)) };
+}
+
+const shown = (changes: Made[]) => changes.flatMap((c) => ["", `${minute(c.ts)}  ${c.path}`, ...(c.diff ? [c.diff] : []), ...(c.cut ? ["(the rest was not stored)"] : [])]);
+/** Said once, at the end. */
+const howMuchIsCut = (changes: Made[]) => {
+	const cut = changes.filter((c) => c.cut).length;
+	return cut > 0 ? ["", `The memory stores the first 1,500 characters of each tool call: ${cut} of these changes ${cut === 1 ? "is" : "are"} longer.`] : [];
+};
+
+export async function sessionChanges(config: ClientConfig, id: string, words: string[]) {
+	const wanted = words.map((w) => w.toLowerCase());
+	const { session, changes } = await changesIn(config, id, (path) => wanted.every((w) => path.toLowerCase().includes(w)));
 	const data = { session_id: session.session_id as string, project: session.project as string, changes };
 	if (changes.length === 0) return { data, text: `Session ${session.session_id} changed no file${words.length > 0 ? ` with "${words.join(" ")}" in its path` : " with an edit tool"}.` };
-	const files = new Set(changes.map((c) => c.path)).size, cut = changes.filter((c) => c.cut).length;
-	return { data, text: [`Session ${session.session_id}, project ${session.project}: ${changes.length} ${changes.length === 1 ? "change" : "changes"} in ${files} ${files === 1 ? "file" : "files"}`,
-		...changes.flatMap((c) => ["", `${minute(c.ts)}  ${c.path}`, ...(c.diff ? [c.diff] : []), ...(c.cut ? ["(the rest was not stored)"] : [])]),
-		...(cut > 0 ? ["", `The memory stores the first 1,500 characters of each tool call: ${cut} of these changes ${cut === 1 ? "is" : "are"} longer.`] : [])].join("\n") };
+	return { data, text: [`Session ${session.session_id}, project ${session.project}: ${plural(changes.length, "change")} in ${plural(new Set(changes.map((c) => c.path)).size, "file")}`, ...shown(changes), ...howMuchIsCut(changes)].join("\n") };
+}
+
+/** How one file changed: under the line of each session that `file` lists, what that session changed in it. */
+export async function fileDiff<S extends { session_id: string }>(config: ClientConfig, path: string, sessions: S[], lineOf: (s: S) => string) {
+	const file = cleanPath(path).toLowerCase(), all: Made[] = [], found: (S & { diffs: Made[] })[] = [];
+	for (const s of sessions) {
+		const { changes } = await changesIn(config, s.session_id, (p) => { const given = cleanPath(p).toLowerCase(); return given === file || given.endsWith(`/${file}`); });
+		all.push(...changes);
+		found.push({ ...s, diffs: changes });
+	}
+	return { sessions: found, text: [...found.map((s) => [lineOf(s), ...shown(s.diffs)].join("\n")), ...(howMuchIsCut(all).slice(1))].join("\n\n") };
 }
