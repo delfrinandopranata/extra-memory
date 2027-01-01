@@ -49,7 +49,7 @@ beforeAll(async () => {
 	const call = (n: number, tool: string, input: object) => ({ uuid: `s:${n}`, session_id: "sess-1", project: "shop", cwd: "/home/u/shop", ts: new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString(), kind: "tool", tool, text: clip(JSON.stringify(input), MAX_TOOL), machine: "m" });
 	await fetch(`${config.url}/x/ingest`, { method: "POST", body: JSON.stringify({ events: [
 		call(1, "Edit", { file_path: "/home/u/shop/src/a.ts", old_string: "1", new_string: "2" }), call(2, "Read", { file_path: "/home/u/shop/src/a.ts" }),
-		call(3, "Write", { file_path: "/home/u/shop/b.md", content: `${"word ".repeat(10)}\n`.repeat(100) }),
+		call(3, "Write", { file_path: "/home/u/shop/b.md", content: `${"word ".repeat(10)}\n`.repeat(500) }),
 	] }) });
 }, 30_000);
 afterAll(async () => { await server.stop(true); await sql.close(); await rm(dir, { recursive: true }); });
@@ -57,7 +57,7 @@ afterAll(async () => { await server.stop(true); await sql.close(); await rm(dir,
 test("the changes of a stored session, all or of some files", async () => {
 	const all = await sessionChanges(config, "sess", []);
 	expect(all.text).toStartWith("Session sess-1, project shop: 2 changes in 2 files\n\n2026-01-01 00:01  src/a.ts\n-1\n+2\n\n2026-01-01 00:03  b.md\n+word word");
-	expect(all.text).toEndWith("(the rest was not stored)\n\nThe memory stores the first 1,500 characters of each tool call: 1 of these changes is longer.");
+	expect(all.text).toEndWith("(the rest was not stored)\n\nThe memory stores the first 20,000 characters of a change, and before 2.119.0 the first 1,500: 1 of these changes is longer.");
 	expect((await sessionChanges(config, "sess", ["SRC"])).data).toEqual({ session_id: "sess-1", project: "shop", changes: [{ ts: expect.any(String), event: "s:1", tool: "Edit", path: "src/a.ts", cut: false, diff: "-1\n+2" }] });
 	expect((await sessionChanges(config, "sess", ["nothing"])).text).toContain("changed no file");
 });

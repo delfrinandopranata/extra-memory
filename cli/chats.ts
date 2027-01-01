@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { inflateRawSync } from "node:zlib";
-import { clip, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "../client/events";
+import { clip, MAX_PROMPT, MAX_OTHER_TOOL, MAX_REPLY, type XmEvent } from "../client/events";
 
 /** "gemini" is Gemini CLI. */
 export type Source = "chatgpt" | "claude-ai" | "deepseek" | "gemini-app" | "grok";
@@ -173,7 +173,7 @@ function chatsOf(name: string, data: unknown): { source: Source; chats: Chat[] }
 	throw new Error(`${name} is not from ${APPS}`);
 }
 
-const LIMIT = { prompt: MAX_PROMPT, reply: MAX_REPLY, tool: MAX_TOOL };
+const LIMIT = { prompt: MAX_PROMPT, reply: MAX_REPLY, tool: MAX_OTHER_TOOL };
 
 /** One chat -> its events. A new export of the same chat gives the same ids, so only its new turns are added. */
 function chatEvents({ id: session_id, start, turns }: Chat, source: Source, project: string): XmEvent[] {
