@@ -15,6 +15,8 @@
 | `client/crush.ts` | Reads the session databases of Crush |
 | `client/droid.ts` | Reads the session files of Factory's droid |
 | `client/goose.ts` | Reads the session database of goose |
+| `client/gptme.ts` | Reads the chats of gptme |
+| `client/gptme-plugin.py` | Plugin of gptme, in Python |
 | `client/openhands.ts` | Reads the conversation files of the OpenHands CLI |
 | `client/qwen.ts` | Reads the session files of Qwen Code |
 | `client/kimi.ts` | Reads the session files of Kimi Code |

@@ -19,6 +19,8 @@ test("a tool that gives another name is named by its settings", () => {
 		expect(toolOf("codex-mcp-client").name).toBe("codex");
 		process.env.XM_CLIENT = "hermes";
 		expect(toolOf("mcp").name).toBe("hermes");
+		process.env.XM_CLIENT = "gptme";
+		expect(toolOf("mcp").name).toBe("gptme");
 		process.env.XM_CLIENT = "llxprt"; // LLxprt Code gives the name of Gemini CLI
 		expect(toolOf("gemini-cli-mcp-client").name).toBe("llxprt");
 		process.env.XM_CLIENT = "mastracode"; // Mastra Code gives the name of our server
@@ -37,6 +39,7 @@ test("a tool that a plugin or hook of ours stores counts only when that is insta
 		["extra-memory", "codebuddy", join(dir, "CODEBUDDY_CONFIG_DIR", "settings.json")],
 		["pi", "pi", join(dir, "PI_CODING_AGENT_DIR", "extensions", "extra-memory.js")],
 		["kilo", "kilo", join(dir, "XDG_CONFIG_HOME", "kilo", "plugins", "extra-memory.js")],
+		["gptme", "gptme", join(dir, "XDG_CONFIG_HOME", "gptme", "plugins", "extra_memory", "hooks", "__init__.py")],
 		["opencode", "opencode", join(dir, "XDG_CONFIG_HOME", "opencode", "plugins", "extra-memory.js")],
 	];
 	try {

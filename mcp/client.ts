@@ -4,6 +4,7 @@ import { clinePlugin } from "../client/cline";
 import { codebuddyDir } from "../client/codebuddy";
 import { callsUs, cursorHooks, kiloPlugin, opencodePlugin } from "../client/common";
 import { gooseHooks } from "../client/goose";
+import { gptmePlugin } from "../client/gptme";
 import { hermesConfig } from "../client/hermes";
 import { lettaMod } from "../client/letta";
 import { llxprtSettings } from "../client/llxprt";
@@ -24,6 +25,7 @@ const TOOLS: { name: string; says: RegExp; stored: () => boolean }[] = [
 	{ name: "droid", says: /^factory-cli/i, stored: always },
 	{ name: "gemini", says: /^gemini/i, stored: always },
 	{ name: "goose", says: /^goose/i, stored: () => callsUs(gooseHooks()) },
+	{ name: "gptme", says: /^gptme/i, stored: () => callsUs(gptmePlugin()) },
 	{ name: "grok-build", says: /^grok/i, stored: always },
 	{ name: "hermes", says: /^hermes/i, stored: () => callsUs(hermesConfig()) },
 	{ name: "interpreter", says: /^interpreter$/i, stored: always },

@@ -16,6 +16,7 @@
 | `aider` | Aider | Command in `~/.aider.conf.yml` that Aider runs when an answer is there |
 | `crush` | Crush | Hook and MCP server in `~/.config/crush/crush.json` |
 | `goose` | goose | Hooks in `~/.agents/plugins/extra-memory/`, and MCP server in `~/.config/goose/config.yaml` |
+| `gptme` | gptme | Plugin in `~/.config/gptme/plugins/extra_memory/`, and its folder and the MCP server in `~/.config/gptme/config.toml` |
 | `openhands` | OpenHands CLI | Hooks in `~/.openhands/hooks.json`, and MCP server in `~/.openhands/mcp.json` |
 | `qwen` | Qwen Code | Hooks and MCP server in `~/.qwen/settings.json` |
 | `kimi` | Kimi Code | Hooks in `~/.kimi-code/config.toml`, and MCP server in `~/.kimi-code/mcp.json` |
@@ -43,7 +44,7 @@ beside it with `.bak-extra-memory` at the end.
 
 ## What was tested
 
-Tested on Linux in December 2026. Aider, Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Letta Code, LLxprt Code, Mastra Code, Mistral Vibe, Nanocoder, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
+Tested on Linux in December 2026. Aider, Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Crush, Factory droid, Gemini CLI, goose, gptme, Grok Build, Hermes Agent, Kilo Code, Kimi Code, Letta Code, LLxprt Code, Mastra Code, Mistral Vibe, Nanocoder, Oh My Pi, OpenClaw, opencode, OpenHands CLI, Pi,
 Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter was not run itself: Codex CLI ran in its folder.
 
 | Tool | Version | Tested | Not tested |
@@ -61,6 +62,7 @@ Qwen Code, Xum and Zed ran against a stand-in for their model. Open Interpreter 
 | Aider | 0.86.2 | Install, chats stored from its terminal interface, also from a folder inside the repository, questions with `/ask` and `/architect`, an edit, commands with `/run`, a search with `/run extra-memory search`, uninstall. A run with `--message`, stored by hand | macOS, a real model, its browser interface, and use from scripts |
 | Crush | 1.2.1 | Install, sessions stored from `crush run`, also from before the install, a call of the MCP search tool, subagents, a session continued with `--session` | Its terminal interface, its server mode, and sessions that a webhook starts |
 | goose | 1.64.0 | Install, sessions stored from `goose run`, also from before the install, a call of the MCP search tool, subagents, a session continued with `--resume` | Its interactive terminal session and its desktop app |
+| gptme | 0.41.3 | With a stand-in model: install, chats stored from its terminal interface and from `gptme -n`, also from before the install, a copied chat (`/fork`), a subagent, recall in the model request, a call of the MCP search tool, a chat continued with `gptme --name`, uninstall | macOS, a real model, its web interface, and subagents that run in a process of their own |
 | OpenHands CLI | 1.16.0 | Install, conversations stored from `openhands --headless`, recall in the model request, a call of the MCP search tool, subagents, a conversation continued with `--resume` | Its terminal and web interfaces, and the OpenHands app |
 | Qwen Code | 0.35.1 | Install, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `resume` | Its editor extensions and its server mode |
 | Kimi Code | 2.12.0 | Install, sessions stored, recall in the model request, a call of the MCP search tool, subagents, a session continued with `resume` | Its editor and web versions, forks, and skills typed as commands: read as its source writes them |
@@ -105,6 +107,9 @@ If a tool works or fails for you, please open an issue with its version.
 - **goose** gets no past work by itself: its hooks cannot add text to a prompt. The MCP server tells the AI to search first.
   Chats that goose answers through a gateway, such as Telegram, and runs with `--no-session` are not stored. When goose runs
   Claude Code, Codex or another agent as its provider, that agent can store the same work a second time through its own hooks.
+- **gptme** starts no MCP server until `enabled = true` stands under `[mcp]` in its settings, so `install` adds that. Other servers that
+  you listed there without it start from then on too. When you have set it to `false`, it stays so, and the AI gets no search tools. Of a
+  branch of a chat, only the main one is stored.
 - **OpenHands CLI**: a project with its own `.openhands/hooks.json` replaces your hooks there, so nothing is recalled in it, and
   its conversations are stored at the next finished turn of any tool with hooks. A conversation in OpenHands Cloud is not stored.
 - **Factory droid**: a subagent's work is stored at the next finished turn of any tool with hooks. In a session that you share

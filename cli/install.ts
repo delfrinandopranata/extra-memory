@@ -10,6 +10,7 @@ import { crushDir } from "../client/crush";
 import { disconnected, setDisconnected } from "../client/disconnected";
 import { droidDir } from "../client/droid";
 import { gooseConfig, gooseDb, gooseDir, gooseHooks, goosePluginDir } from "../client/goose";
+import { gptmeConfig, gptmeDir, gptmePlugin, gptmePluginDir } from "../client/gptme";
 import { callsUs, cursorHooks, kiloDir, kiloPlugin, opencodeDir, opencodePlugin } from "../client/common";
 import { copilotDir } from "../client/copilot";
 import { hermesConfig, hermesDir } from "../client/hermes";
@@ -377,6 +378,57 @@ function withPlugin(settings: Settings): Settings {
 	return { ...settings, plugins: { ...plugins, [NAME]: { enabled: true, source: "local", specifier: dir, path: dir, entry: basename(mastracodePlugin()) } }, disabledPlugins: disabledPlugins.filter((id) => id !== NAME) };
 }
 
+/** gptme gives the text of its own hook commands to nobody, so a Python plugin calls ours. */
+const gptmeLoader = () => `# Written by ${NAME} install. It loads the plugin from your copy of the repository.
+import runpy
+
+register = runpy.run_path(${JSON.stringify(join(REPO, "client", "gptme-plugin.py"))}, {"BUN": ${JSON.stringify(BUN)}, "HOOK": ${JSON.stringify(join(REPO, "client", "hook.ts"))}})["register"]
+`;
+type GptmeSettings = Settings & { plugins?: { paths?: unknown; enabled?: unknown }; mcp?: { enabled?: unknown; servers?: unknown } };
+/** gptme's settings with our plugin and MCP server. Lines are only added, so that comments stay. */
+export function withGptme(text: string, file: string, dir = gptmePluginDir()): string {
+	const wrong = (why: string) => new Error(`${file} ${why}. Nothing in it was changed`), read = (toml: string) => Bun.TOML.parse(toml) as GptmeSettings;
+	let settings: GptmeSettings;
+	try { settings = read(text); } catch { throw wrong("is not valid TOML"); }
+	const wanted = structuredClone(settings), { plugins = {}, mcp = {} } = wanted, entry = { name: NAME, ...STDIO, env: { XM_CLIENT: "gptme" } };
+	let next = text;
+	const end = (block: string) => { next = `${next}${next && !next.endsWith("\n") ? "\n" : ""}${next ? "\n" : ""}${block}\n`; };
+	/** Sets a key in a table, which may be there or not. */
+	const put = (table: string, line: string) => {
+		const header = new RegExp(`^\\[${table}\\][^\\n]*(\\n|$)`, "m");
+		if (header.test(next)) next = next.replace(header, (found) => `${found.endsWith("\n") ? found : `${found}\n`}${line}\n`);
+		else if (table === "mcp" && /^\[\[mcp\.servers\]\]/m.test(next)) next = next.replace(/^\[\[mcp\.servers\]\]/m, (found) => `[mcp]\n${line}\n\n${found}`);
+		else end(`[${table}]\n${line}`);
+	};
+	/** Puts a text in front of a list of the table [plugins]. */
+	const listed = (key: "paths" | "enabled", value: string) => {
+		const list = plugins[key] ?? [];
+		if (!Array.isArray(list)) throw wrong("does not have the expected form");
+		if (list.includes(value)) return;
+		const found = new RegExp(`(^\\[plugins\\][^\\n]*\\n(?:(?!\\[)[^\\n]*\\n)*?[ \\t]*${key}[ \\t]*=[ \\t]*\\[)`, "m");
+		if (plugins[key] === undefined) put("plugins", `${key} = [${JSON.stringify(value)}]`);
+		else next = next.replace(found, (start) => `${start}${JSON.stringify(value)}${list.length > 0 ? ", " : ""}`);
+		plugins[key] = [value, ...list];
+	};
+	listed("paths", dir);
+	if (plugins.enabled !== undefined) listed("enabled", "extra_memory"); // without this list, gptme loads every plugin
+	const servers = mcp.servers ?? [];
+	if (!Array.isArray(servers)) throw wrong("does not have the expected form");
+	const ours = servers.find((s) => isObject(s) && s.name === NAME);
+	if (ours && !(ours.command === BUN && Bun.deepEquals(ours.args, [SERVER]))) throw wrong(`has another MCP server named ${NAME}: remove it, then run this again`);
+	if (!ours) {
+		// gptme starts no server until this is set. Whoever turned it off keeps it off.
+		if (mcp.enabled === undefined) { put("mcp", "enabled = true"); mcp.enabled = true; }
+		end(`[[mcp.servers]]\nname = ${JSON.stringify(NAME)}\ncommand = ${JSON.stringify(BUN)}\nargs = ${JSON.stringify([SERVER])}\nenv = { XM_CLIENT = "gptme" }`);
+		mcp.servers = [...servers, entry];
+	}
+	// Reading it back proves that nothing else changed.
+	let same = false;
+	try { same = Bun.deepEquals(read(next), { ...wanted, plugins, mcp }); } catch { /* not a file that lines can be added to */ }
+	if (!same) throw wrong("could not be changed safely. Add the plugin and the MCP server by hand");
+	return next;
+}
+
 /** Letta Code keeps MCP servers for each agent apart, so its mod offers the search tools too. */
 const lettaLoader = () => `// Written by ${NAME} install. It loads the mod from your copy of the repository.
 import { lettaCode } from ${JSON.stringify(join(REPO, "client", "letta-mod.ts"))};
@@ -556,6 +608,14 @@ export const CLIENTS: Record<string, Client> = {
 		plugin: () => callsUs(piExtension()),
 		install: async (dryRun) => [...await editFile(piExtension(), dryRun, async (file) => ({ text: await readText(file), next: piLoader() })),
 			...await editJson(join(piDir(), "mcp.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO))],
+	},
+	gptme: {
+		label: "gptme",
+		found: () => has("gptme") || existsSync(gptmeDir()),
+		plugin: () => callsUs(gptmePlugin()),
+		install: async (dryRun) => [...await editFile(gptmePlugin(), dryRun, async (file) => ({ text: await readText(file), next: gptmeLoader() })),
+			...await editFile(join(gptmePluginDir(), "__init__.py"), dryRun, async (file) => ({ text: await readText(file), next: `# Written by ${NAME} install.\n` })),
+			...await editFile(gptmeConfig(), dryRun, async (file) => { const text = await readText(file); return { text, next: withGptme(text ?? "", file) }; })],
 	},
 	mastracode: {
 		label: "Mastra Code",

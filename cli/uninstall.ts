@@ -12,6 +12,7 @@ import { copilotDir } from "../client/copilot";
 import { disconnected, setDisconnected } from "../client/disconnected";
 import { droidDir } from "../client/droid";
 import { gooseConfig, gooseHooks, goosePluginDir } from "../client/goose";
+import { gptmeConfig, gptmePlugin, gptmePluginDir } from "../client/gptme";
 import { grokDir } from "../client/grok";
 import { hermesConfig } from "../client/hermes";
 import { kimiDir } from "../client/kimi";
@@ -53,6 +54,7 @@ export const PARTS: Record<string, () => Parts> = {
 	aider: () => ({ other: [aiderConfig(), withoutAider] }),
 	crush: () => ({ server: [CLIENTS.crush.hooks!.file(), "mcp"] }),
 	goose: () => ({ files: [gooseHooks(), join(goosePluginDir(), "plugin.json")], server: [gooseConfig(), "extensions"] }),
+	gptme: () => ({ files: [gptmePlugin(), join(gptmePluginDir(), "__init__.py")], other: [gptmeConfig(), withoutGptme] }),
 	openhands: () => ({ server: [join(openhandsDir(), "mcp.json"), "mcpServers"] }),
 	hermes: () => ({ server: [hermesConfig(), "mcp_servers"] }),
 	openclaw: () => ({ commands: [["openclaw", "plugins", "uninstall", "--force", "--keep-files", NAME], ...[OLD_NAME, NAME].map((name) => ["openclaw", "mcp", "unset", name])],
@@ -223,6 +225,42 @@ export function withoutPlugin(text: string, file: string): string {
 	return `${JSON.stringify({ ...list, plugins: without(list.plugins, NAME) }, null, 2)}\n`;
 }
 
+/** gptme's settings without our plugin and MCP server. A table that only held these goes too. */
+export function withoutGptme(text: string, file: string, dir = gptmePluginDir()): string {
+	type Gptme = { plugins?: { paths?: unknown; enabled?: unknown }; mcp?: { enabled?: unknown; servers?: unknown } };
+	const read = (toml: string) => Bun.TOML.parse(toml) as Gptme, ours = (s: unknown) => isObject(s) && s.name === NAME;
+	let settings: Gptme;
+	try { settings = read(text); } catch { throw byHand(file); }
+	const wanted = structuredClone(settings);
+	let next = text;
+	const cut = (what: RegExp) => { next = next.replace(what, ""); };
+	for (const [key, value] of [["paths", dir], ["enabled", "extra_memory"]] as const) {
+		const list = wanted.plugins?.[key];
+		if (!Array.isArray(list) || !list.includes(value)) continue;
+		const quoted = JSON.stringify(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		cut(list.length === 1 && key === "paths" ? new RegExp(`^[ \\t]*paths[ \\t]*=[ \\t]*\\[\\s*${quoted}\\s*,?\\s*\\][^\\n]*\\n?`, "m") : new RegExp(`(?<=^[ \\t]*${key}[ \\t]*=[ \\t]*\\[[^\\]]*)${quoted}[ \\t]*(?:,[ \\t]*)?`, "m"));
+		wanted.plugins![key] = list.filter((v) => v !== value);
+		if (key === "paths" && list.length === 1) delete wanted.plugins!.paths;
+	}
+	const { mcp } = wanted;
+	if (mcp && Array.isArray(mcp.servers) && mcp.servers.some(ours)) {
+		const left = mcp.servers.filter((s) => !ours(s));
+		next = next.split(/^(?=[ \t]*\[)/m).filter((block) => { try { const s = read(block).mcp?.servers; return !(Array.isArray(s) && s.length === 1 && ours(s[0])); } catch { return true; } }).join("");
+		if (left.length > 0) mcp.servers = left;
+		else {
+			delete mcp.servers;
+			if (mcp.enabled === true) { cut(/(?<=^\[mcp\][^\n]*\n)enabled = true\n/m); delete mcp.enabled; }
+		}
+	}
+	if (next === text) return text;
+	for (const table of ["plugins", "mcp"] as const) if (wanted[table] && Object.keys(wanted[table]).length === 0) { cut(new RegExp(`^\\[${table}\\][ \\t]*\\n\\s*`, "m")); delete wanted[table]; }
+	next = next.replace(/\n{2,}$/, "\n");
+	let same = false;
+	try { same = Bun.deepEquals(read(next), wanted); } catch { /* said below */ }
+	if (!same) throw byHand(file);
+	return next;
+}
+
 /** Changes one file that holds our hooks, our MCP server or both. A file that is not there stays so. */
 async function clean(file: string, set: HookSet | undefined, key: string | undefined, dryRun: boolean): Promise<string[]> {
 	if (!existsSync(file)) return [];
@@ -270,7 +308,9 @@ async function disconnect(name: string, dryRun: boolean, keepsHooks: boolean): P
 	if (other && existsSync(other[0])) steps.push(...(await editFile(other[0], dryRun, async (path) => { const text = await readText(path) ?? ""; return { text, next: other[1](text, path) }; })).filter((step) => !step.endsWith("is already right")));
 	if (commands) steps.push(...await byCommands(commands, dryRun));
 	for (const file of files) if (!keepsHooks || file !== hookFile) steps.push(...await removeFile(file, dryRun));
-	if (!dryRun) for (const dir of name === "goose" ? [dirname(gooseHooks()), goosePluginDir()] : name === "openclaw" ? [openclawPluginDir()] : name === "mastracode" ? [dirname(mastracodePlugin())] : []) await rmdir(dir).catch(() => {}); // only when empty
+	// Python keeps a compiled copy beside each file.
+	if (!dryRun && name === "gptme" && !existsSync(gptmePlugin())) for (const dir of [dirname(gptmePlugin()), gptmePluginDir()]) await rm(join(dir, "__pycache__"), { recursive: true, force: true });
+	if (!dryRun) for (const dir of name === "goose" ? [dirname(gooseHooks()), goosePluginDir()] : name === "openclaw" ? [openclawPluginDir()] : name === "mastracode" ? [dirname(mastracodePlugin())] : name === "gptme" ? [dirname(gptmePlugin()), gptmePluginDir()] : []) await rmdir(dir).catch(() => {}); // only when empty
 	return steps;
 }
 
