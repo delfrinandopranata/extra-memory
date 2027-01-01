@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ingestFile } from "./ingest";
 import type { TokenCount } from "../server/event";
-import { claudeTokens, clineCount, codebuddyTokens, codexTokens, countsFor, geminiCount, opencodeCount, openclawCount, piTokens, qwenTokens, sendTokens } from "./tokens";
+import { claudeTokens, clineCount, codebuddyTokens, codexTokens, copilotTokens, countsFor, geminiCount, grokTokens, kimiTokens, opencodeCount, openclawCount, piTokens, qwenTokens, sendTokens } from "./tokens";
 
 const ts = "2027-01-01T10:00:00.000Z";
 // As Claude Code 2.1.358 and Codex CLI 0.180.0 write them, without the fields that are not read.
@@ -33,6 +33,25 @@ test("tools that hand over whole messages give their counts in the same way", ()
 		expect(count({ ...answer, at: NaN }, { input: 1, inputTokens: 1 })).toBeNull();
 	}
 	expect(openclawCount({ ...answer, model: 5 }, { input: 1 })!.model).toBeNull();
+});
+test("Grok Build gives a count for each model at the end of a turn, and Kimi Code one for each request", () => {
+	// As Grok Build 1.0.122 and Kimi Code write them.
+	const used = { inputTokens: 100, outputTokens: 7, totalTokens: 107, cachedReadTokens: 60, cacheCreationTokens: 10, reasoningTokens: 2, modelCalls: 1 };
+	const grok = (sessionUpdate: string) => JSON.stringify({ method: "_x.ai/session/update", params: { update: { sessionUpdate, usage: { ...used, modelUsage: { m: used, n: { ...used, outputTokens: 1 } } } }, _meta: { eventId: "e-8", agentTimestampMs: Date.parse(ts) } } });
+	expect(grokTokens(grok("turn_completed"), "s")).toMatchObject([{ uuid: `grok-build:e-8:${Date.parse(ts)}:m`, session_id: "s", ts, model: "m", input: 30, output: 7, cache_read: 60, cache_write: 10 }, { model: "n", output: 1 }]);
+	expect(grokTokens(grok("agent_message_chunk"), "s")).toEqual([]);
+	const kimi = { type: "usage.record", agentId: "main", model: "m", usage: { inputOther: 40, output: 7, inputCacheRead: 60, inputCacheCreation: 1 }, usageScope: "turn", time: Date.parse(ts) };
+	expect(kimiTokens(JSON.stringify(kimi), "s")).toMatchObject({ session_id: "s", ts, model: "m", input: 40, output: 7, cache_read: 60, cache_write: 1 });
+	expect(kimiTokens(JSON.stringify({ ...kimi, type: "llm.request", note: '"usage.record"' }), "s")).toBeNull();
+});
+test("Copilot CLI repeats the sums of the whole session, so only what is new counts", () => {
+	const end = (id: string, n: number) => JSON.stringify({ type: "session.shutdown", id, timestamp: ts, data: { modelMetrics: { m: { usage: { inputTokens: 100 * n, outputTokens: 7 * n, cacheReadTokens: 60 * n, cacheWriteTokens: 0, reasoningTokens: 2 * n } } } } });
+	const first = copilotTokens(end("a", 1), "s", null), second = copilotTokens(end("b", 3), "s", first.sums), same = copilotTokens(end("c", 3), "s", second.sums), less = copilotTokens(end("d", 1), "s", same.sums);
+	expect(first.counts).toEqual([{ uuid: "copilot:a:m", session_id: "s", ts, model: "m", input: 40, output: 7, cache_read: 60, cache_write: 0 }]);
+	expect(second.counts).toMatchObject([{ uuid: "copilot:b:m", input: 80, output: 14, cache_read: 120 }]);
+	expect(same.counts).toEqual([]);
+	expect(less.counts).toMatchObject([{ input: 40, output: 7 }]);
+	expect(copilotTokens('{"type":"user.message"}', "s", "{}")).toEqual({ counts: [], sums: "{}" });
 });
 test("a count goes with the newest event, and one before the first event waits", () => {
 	const events: { tokens?: { uuid: string }[] }[] = [], count = countsFor(events as never), of = (id: string) => openclawCount({ id, at: 1, model: "m" }, { input: 1 });

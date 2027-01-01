@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.175.0
+
+### Added
+
+- [`extra-memory tokens`](docs/reference/cli.md#tokens) also counts Copilot CLI, Grok Build and Kimi Code. Run `bun client/ingest.ts --all` once on each machine to count their earlier sessions too.
+
 ## 2.174.0
 
 ### Changed

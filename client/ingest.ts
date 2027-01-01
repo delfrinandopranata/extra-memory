@@ -38,7 +38,7 @@ import { isPiFile, ompSessions, piEvents, piMeta, piSessions } from "./pi";
 import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
 import { isVibeSession, vibeChanged, vibeEvents, vibeSessions } from "./vibe";
 import type { TokenCount } from "../server/event";
-import { claudeTokens, codebuddyTokens, codexTokens, piTokens, qwenTokens, sendTokens } from "./tokens";
+import { claudeTokens, codebuddyTokens, codexTokens, copilotTokens, grokTokens, kimiTokens, piTokens, qwenTokens, sendTokens } from "./tokens";
 import { isXumFile, xumEvents, xumFiles } from "./xum";
 import { QUIET_MS, zedEvents, zedRows, zedThreads } from "./zed";
 
@@ -149,8 +149,8 @@ async function readerOf(path: string): Promise<((raw: string) => XmEvent[]) | nu
 	return claudeReader;
 }
 
-/** How to count the tokens in one line of this file. Null for a tool whose files do not say it, or not in a known way. `model` is the one named last, for Codex. */
-async function counterOf(path: string, model: string | null): Promise<{ count: (raw: string) => TokenCount | null; model?: () => string | null } | null> {
+/** How to count the tokens in one line of this file. Null for a tool whose files do not say it, or not in a known way. `model` is what the lines before said: for Codex the model named last, for Copilot CLI the sums so far. */
+async function counterOf(path: string, model: string | null): Promise<{ count: (raw: string) => TokenCount | TokenCount[] | null; model?: () => string | null } | null> {
 	if (isCodexFile(path)) {
 		const meta = await codexMeta(path);
 		return meta && { count(raw) { const read = codexTokens(raw, meta, model); model = read.model; return read.count; }, model: () => model };
@@ -158,6 +158,12 @@ async function counterOf(path: string, model: string | null): Promise<{ count: (
 	if (isPiFile(path)) { const meta = await piMeta(path); return meta && { count: (raw) => piTokens(raw, meta) }; }
 	if (isCodebuddyFile(path)) return { count: (raw) => codebuddyTokens(raw, codebuddyParent(path)) };
 	if (isQwenFile(path)) return { count: qwenTokens };
+	if (isKimiFile(path)) { const meta = await kimiMeta(path); return meta && { count: (raw) => kimiTokens(raw, meta.session) }; }
+	if (isGrokFile(path)) { const meta = await grokMeta(path); return meta && { count: (raw) => grokTokens(raw, meta.session) }; }
+	if (isCopilotFile(path)) {
+		const meta = await copilotMeta(path);
+		return meta && { count(raw) { const read = copilotTokens(raw, meta.session, model); model = read.sums; return read.counts; }, model: () => model };
+	}
 	return await readerOf(path) === claudeReader ? { count: claudeTokens } : null;
 }
 
@@ -169,9 +175,10 @@ export async function ingestFile(config: ClientConfig, path: string, state: Stat
 	if (size < offset) offset = 0; // file was rewritten
 	const parse = await readerOf(path);
 	if (parse === null) return 0;
-	const counter = await counterOf(path, state[path]?.model ?? null);
+	let counter = await counterOf(path, state[path]?.model ?? null);
 	let counted = state[path]?.counted ?? true;
 	if (counter && state[path]?.counted === undefined) offset = 0; // read before tokens were counted: the API leaves out the events that it has
+	if (counter?.model && offset === 0) counter = await counterOf(path, null);
 	let sent = 0, length = CHUNK_BYTES;
 	while (offset < size) {
 		// Offsets are counted in raw bytes: decoding first would shift them on invalid UTF-8 (each bad byte becomes 3).
@@ -187,7 +194,7 @@ export async function ingestFile(config: ClientConfig, path: string, state: Stat
 		for (const raw of complete.split("\n")) {
 			if (!raw.trim()) continue;
 			try { events.push(...parse(raw).map((e) => (own ? { ...e, account } : e))); } catch { /* corrupt line: skip, never block the file */ }
-			try { const count = counter?.count(raw); if (count) found.push(count); } catch { /* the same */ }
+			try { const count = counter?.count(raw); if (count) found.push(...[count].flat()); } catch { /* the same */ }
 		}
 		sent += await sendEvents(config, events, own);
 		if (!await sendTokens(config, found)) counted = false;
