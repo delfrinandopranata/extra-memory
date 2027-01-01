@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { version } from "../package.json";
-import { COMMANDS, suggest } from "./main";
+import { COMMANDS, GROUPS, suggest } from "./main";
 import { redactStored } from "./redact";
 
 const HIT = { uuid: "e:1", session_id: "s1", ts: "2026-01-01T10:20:00.000Z", kind: "tool", tool: "Bash", text: "ssh  tunnel", project: "p", machine: "mac" };
@@ -51,6 +51,16 @@ describe("help", () => {
 	test("no arguments, --help and help <command> print help on stdout and exit 0", async () => {
 		for (const args of [[], ["--help"], ["-h"], ["help"]]) expect(await cli(args)).toMatchObject({ code: 0, err: "", out: expect.stringContaining("Commands:") });
 		for (const args of [["help", "search"], ["search", "-h"]]) expect((await cli(args)).out).toContain("--kind");
+	});
+	test("every command is listed once, in a group", async () => {
+		const listed = (await cli(["--help"])).out.split("Commands:")[1]!.split("\nFlags:")[0]!.match(/^  \S+/gm)!.map((l) => l.trim());
+		expect(listed.toSorted()).toEqual(Object.keys(COMMANDS).toSorted());
+		for (const names of Object.values(GROUPS)) for (const name of names) expect(COMMANDS).toHaveProperty(name);
+	});
+	test("help with another word finds the commands that have to do with it", async () => {
+		expect(await cli(["help", "spreadsheet"])).toMatchObject({ code: 0, out: expect.stringContaining("\n  hours ") });
+		expect((await cli(["help", "BACKUP"])).out).toContain("\n  restore ");
+		expect(await cli(["help", "serch"])).toMatchObject({ code: 2, err: expect.stringContaining('Did you mean "search"?') });
 	});
 	test("--version matches package.json", async () => { expect((await cli(["--version"])).out.trim()).toBe(version); });
 	test("every command has an example", () => { for (const c of Object.values(COMMANDS)) expect(c.examples.length).toBeGreaterThan(0); });
