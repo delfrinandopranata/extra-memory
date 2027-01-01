@@ -25,7 +25,7 @@ import { machines } from "./machines";
 import { changedFiles, fileHistory, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
-import { resume, resumeCommand } from "./resume";
+import { resume, resumeCommand, resumeIn } from "./resume";
 import { transcript } from "./transcript";
 import { InputError, OldMemoryError, UsageError } from "./usage";
 import { changeList, ListError, type List } from "./lists";
@@ -56,6 +56,7 @@ const OPTIONS = {
 	all: { type: "boolean", short: "a" },
 	machine: { type: "string" },
 	client: { type: "string" },
+	in: { type: "string" },
 	since: { type: "string" },
 	until: { type: "string" },
 	before: { type: "string" },
@@ -238,15 +239,17 @@ export const COMMANDS: Record<string, Command> = {
 		},
 	},
 	resume: {
-		summary: "Go on with the newest session of this folder, in its own AI tool",
+		summary: "Go on with the newest session of this folder, in its own AI tool or another",
 		usage: "resume [id]",
-		examples: ["resume", "resume 0b9c2f6e", "resume --client codex", "resume --dry-run"],
+		examples: ["resume", "resume 0b9c2f6e", "resume --in codex", "resume --client codex", "resume --dry-run"],
 		flags: { project: "Without an id: the newest session of this project, or of any with '*' (default: the project of the current folder)", client: "Without an id: only this AI tool, such as claude-code or codex",
+			in: "Go on in this AI tool instead, which gets the last prompts and the last reply. Also for a session of another machine",
 			"dry-run": "Print the command, and start nothing" },
 		args: [0, 1],
 		run(config, [id], values) {
 			if (id !== undefined && (values.project !== undefined || values.client !== undefined)) throw new UsageError("give a session id, or --project and --client, not both");
-			return resume(config, id, { ...projectFilter(values), client: values.client }, values["dry-run"] === true);
+			const filter = { ...projectFilter(values), client: values.client }, dryRun = values["dry-run"] === true;
+			return values.in === undefined ? resume(config, id, filter, dryRun) : resumeIn(config, String(values.in), id, filter, dryRun);
 		},
 	},
 	sessions: {
