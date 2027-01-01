@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.152.0
+
+### Added
+
+- `extra-memory report --rate 90` has [what the time costs](docs/reference/cli.md#report), in total and for each project.
+
 ## 2.151.0
 
 ### Added

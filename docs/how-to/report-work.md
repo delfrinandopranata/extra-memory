@@ -34,6 +34,8 @@ The memory knows when you worked with an AI tool, on which project and on what. 
    extra-memory report --tag acme --since 2026-12-01 --until 2027-01-01 --html > december.html
    ```
 
+   Add `--rate 90` to have the costs in it.
+
 5. Read it before you send it. The first prompts of your sessions are in it, in your own words. Give a session a better title with
    `extra-memory name <id> <words>`, and write the report again.
 

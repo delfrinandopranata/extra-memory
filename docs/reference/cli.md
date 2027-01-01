@@ -445,11 +445,15 @@ It leaves out replies, file paths, machines and ids. First prompts and to-do ite
 
 `extra-memory report --html > report.html` writes it as a web page without scripts. Open it in a browser to print it, or to save it as PDF.
 
+`extra-memory report --rate 90` also has what the time costs at 90 an hour, in total and for each project, counted as
+[`hours`](#hours) counts it.
+
 | Flag | Meaning |
 |---|---|
 | `-p`, `--project <name>` | Only this project. Default: every project |
 | `--tag <tag>` | Only sessions with this [tag](#tag), for example one client over several projects. To-do items have no tag, so they are left out |
 | `--since <time>`, `--until <time>` | As for [`recap`](#recap). Default: today and the 6 days before |
+| `--rate <amount>` | Also show what the time costs, at this amount for an hour |
 | `--html` | Print a web page instead of Markdown |
 
 ## overview
