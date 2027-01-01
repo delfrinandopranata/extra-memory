@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.166.0
+
+### Added
+
+- The Tab key completes the names of your projects, tags, machines and AI tools after `--project`, `--tag`, `--machine` and `--client`, in zsh, bash and fish. In fish, [write the script again](docs/reference/cli.md#completion).
+
 ## 2.165.0
 
 ### Added

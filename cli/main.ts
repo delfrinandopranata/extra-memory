@@ -12,7 +12,7 @@ import { brief } from "./brief";
 import { sessionChanges } from "./changes";
 import { copies } from "./copies";
 import { browse } from "./browse";
-import { completion } from "./completion";
+import { completion, isKind, names } from "./completion";
 import { demo } from "./demo";
 import { doctor } from "./doctor";
 import { changedLine } from "../client/hook";
@@ -903,13 +903,16 @@ export const COMMANDS: Record<string, Command> = {
 		run: (_config, _args, values) => update(values["dry-run"] === true, values.force === true),
 	},
 	completion: {
-		summary: "Print a script that completes commands and flags with Tab",
+		summary: "Print a script that completes commands, flags and names with Tab",
 		usage: "completion <bash|zsh|fish>",
 		examples: ["completion zsh", "completion fish > ~/.config/fish/completions/extra-memory.fish"],
 		flags: {},
 		args: [1, 1],
 		local: true,
-		run: async (_config, [shell]) => { const script = completion(shell, completable()); return { data: { shell, script }, text: script }; },
+		run: async (_config, [shell]) => {
+			if (isKind(shell)) { const found = await names(shell, Object.keys(CLIENTS)); return { data: { kind: shell, names: found }, text: found.join("\n") }; }
+			const script = completion(shell, completable()); return { data: { shell, script }, text: script };
+		},
 	},
 	doctor: {
 		summary: "Check that this machine can reach its memory",
@@ -927,7 +930,7 @@ const WORDS: Record<string, string[]> = { projects: ["add", "remove", "rename"],
 const completable = () => Object.entries(COMMANDS).map(([name, c]) => ({ name, summary: c.summary, words: WORDS[name] ?? [],
 	flags: [...Object.entries(c.flags), ["json", "Print JSON"], ["help", "Show help"]].map(([flag, help]) => {
 		const option = OPTIONS[flag as Flag];
-		return { name: flag!, help: help!, ...("short" in option ? { short: option.short } : {}) };
+		return { name: flag!, help: help!, value: option.type === "string", ...("short" in option ? { short: option.short } : {}) };
 	}) }));
 
 const flagLine = (name: Flag, help: string) => {

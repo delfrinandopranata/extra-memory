@@ -933,14 +933,17 @@ Your Docker settings are not changed. A step that takes more than 2 minutes is e
 
 ## completion
 
-`extra-memory completion <bash|zsh|fish>` prints a script that completes commands and flags with the Tab key. The command
-must run as `extra-memory`. Turn it on for new terminals:
+`extra-memory completion <bash|zsh|fish>` prints a script that completes commands and flags with the Tab key, and the names of your
+projects, tags, machines and AI tools after `--project`, `--tag`, `--machine` and `--client`. The command must run as `extra-memory`. Turn it on for new terminals:
 
 | Shell | Add this |
 |---|---|
 | zsh | `source <(extra-memory completion zsh)` in `~/.zshrc`, after `compinit` |
 | bash | `source <(extra-memory completion bash)` in `~/.bashrc`. The bash 3.2 of macOS needs `eval "$(extra-memory completion bash)"` |
 | fish | Nothing: run `extra-memory completion fish > ~/.config/fish/completions/extra-memory.fish` once |
+
+The script of fish is a file, so write it again after an update. `extra-memory completion project` prints the names that the scripts use, one on each line. So
+do `tag`, `machine` and `client`. It prints nothing when the memory does not answer.
 
 ## doctor
 
