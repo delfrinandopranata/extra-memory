@@ -24,7 +24,7 @@ export async function tokens(config: ClientConfig, filter: Record<string, string
 	const data = await api<Tokens>(config, `/x/tokens?${query}`, { timeoutMs: 120_000 }).catch((error) => { throw / 404: /.test(String(error)) ? new OldMemoryError() : error; });
 	if (csv) return { data, text: ["day,input,output,cache_read,cache_write", ...data.days.map((d) => [d.day, d.input, d.output, d.cache_read, d.cache_write].join(","))].join("\n") };
 	const since = `Since ${data.since.slice(0, 16).replace("T", " ")} UTC${filter.until === undefined ? "" : `, until ${filter.until}`}`;
-	if (data.totals.sessions === 0) return { data, text: `${since}: no tokens are stored. Only sessions of Claude Code, CodeBuddy Code, Codex CLI, Oh My Pi, Open Interpreter, Pi and Qwen Code have them.\nRead those of earlier sessions on each machine with: bun client/ingest.ts --all` };
+	if (data.totals.sessions === 0) return { data, text: `${since}: no tokens are stored. Only sessions of Claude Code, Cline, CodeBuddy Code, Codex CLI, Gemini CLI, Kilo Code, Oh My Pi, Open Interpreter, OpenClaw, opencode, Pi and Qwen Code have them.\nRead those of earlier sessions on each machine with: bun client/ingest.ts --all` };
 	const { totals } = data, older = data.day_count - data.days.length;
 	return { data, text: [`${since}: ${totals.sessions} session${totals.sessions === 1 ? "" : "s"}`, ...table("all", [["together", totals]]),
 		...table("model", data.models.map((m) => [m.model, m])), ...table("day", data.days.map((d) => [d.day, d])),

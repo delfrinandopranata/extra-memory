@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { callsUs, projectOf, STATE_DIR } from "./common";
 import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { countsFor, openclawCount } from "./tokens";
 
 export const openclawDir = () => process.env.OPENCLAW_STATE_DIR || join(process.env.OPENCLAW_HOME || homedir(), ".openclaw");
 export const openclawConfig = () => process.env.OPENCLAW_CONFIG_PATH || join(openclawDir(), "openclaw.json");
@@ -30,7 +31,7 @@ export function openclawFiles(since: number, linked = openclawLinked()): string[
 interface Block { type?: string; text?: unknown; name?: string; arguments?: unknown }
 interface Entry {
 	type?: string; id?: string; timestamp?: string; cwd?: unknown;
-	message?: { role?: string; content?: string | Block[]; provenance?: { kind?: string }; __openclaw?: { senderIsOwner?: boolean; senderIdentity?: { type?: string; id?: string } } };
+	message?: { role?: string; model?: unknown; usage?: unknown; content?: string | Block[]; provenance?: { kind?: string }; __openclaw?: { senderIsOwner?: boolean; senderIdentity?: { type?: string; id?: string } } };
 }
 interface Row { event_json: string | null; event_zstd: Uint8Array | null; created_at: number }
 
@@ -48,7 +49,7 @@ function fromOwner({ message }: Entry): boolean {
 
 /** The messages of one session, in their order, from one of the user's on -> the events of the turns that the owner started. */
 export function openclawEvents(entries: Entry[], session: string, cwd: string | null): XmEvent[] {
-	const events: XmEvent[] = [];
+	const events: XmEvent[] = [], count = countsFor(events);
 	let owner = false;
 	for (const entry of entries) {
 		const { type, id, timestamp, message } = entry, role = message?.role, at = Date.parse(timestamp ?? "");
@@ -61,6 +62,7 @@ export function openclawEvents(entries: Entry[], session: string, cwd: string | 
 		const text = blocks.map((b) => (b?.type === "text" && typeof b.text === "string" ? b.text : "")).filter(Boolean).join("\n").trim();
 		if (text) add(0, role === "user" ? "prompt" : "reply", null, clip(text, role === "user" ? MAX_PROMPT : MAX_REPLY));
 		if (role === "assistant") blocks.filter((b) => b?.type === "toolCall").forEach((b, i) => add(i + 1, "tool", b.name ?? "unknown", clip(JSON.stringify(b.arguments ?? {}), MAX_TOOL)));
+		if (role === "assistant") count(openclawCount({ id: `openclaw:${id}:${at}`, at, model: message?.model }, message?.usage));
 	}
 	return events;
 }

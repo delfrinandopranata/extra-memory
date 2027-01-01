@@ -533,19 +533,20 @@ counts whole minutes. Two projects at the same time each get the amount, and the
 ## tokens
 
 `extra-memory tokens` shows how many tokens the AI tools used, per model, day, project, AI tool and machine. Days start at midnight of this
-machine, and the newest 31 with work are shown. It counts sessions of Claude Code, CodeBuddy Code, Codex CLI, Oh My Pi, Open
-Interpreter, Pi and Qwen Code, whose files say how many each answer took. Other AI tools are left out.
+machine, and the newest 31 with work are shown. It counts sessions of Claude Code, Cline, CodeBuddy Code, Codex CLI, Gemini CLI,
+Kilo Code, Oh My Pi, Open Interpreter, OpenClaw, opencode, Pi and Qwen Code, which say how many each answer took. Other AI tools are left out.
 
 | Column | Meaning |
 |---|---|
 | `new input` | What the model read anew |
-| `output` | What the model wrote, with its thinking |
+| `output` | What the model wrote, with its thinking. Cline leaves the thinking of some models out |
 | `from cache` | What it read from the cache of the provider, which costs less |
 | `to cache` | What it read and put in the cache |
 
 It shows no prices, as they change and differ per plan. `extra-memory tokens --csv` prints the days with exact numbers, for a spreadsheet.
 
-Sessions from before version 2.167.0 are counted when their files are read again: run `bun client/ingest.ts --all` once on each machine. Files that
+Sessions from before version 2.171.0 are counted when their files are read again: run `bun client/ingest.ts --all` once on each machine. Those of
+Gemini CLI, Kilo Code and opencode are counted from that version on. Files that
 the AI tool has deleted since then can't be counted.
 
 | Flag | Meaning |

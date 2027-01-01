@@ -70,6 +70,49 @@ export function codebuddyTokens(raw: string, parent: string | undefined): TokenC
 	return some({ uuid: `codebuddy:${messageId}`, session_id: session, ts: new Date(timestamp).toISOString(), model: named(model), input: number(usage.inputTokens) - cached, output: number(usage.outputTokens), cache_read: cached, cache_write: 0 });
 }
 
+/** Kept by an event, as the API stores the counts of its session with it. */
+export type EventCount = Omit<TokenCount, "session_id">;
+const part = (count: EventCount): EventCount | null => some({ ...count, session_id: "" }) && count;
+
+/** One answer in the files or hooks of a tool that hands over whole messages. `at` is its time in milliseconds. */
+export interface Answer { id: string; at: number; model: unknown }
+const counted = ({ id, at, model }: Answer, numbers: Pick<TokenCount, "input" | "output" | "cache_read" | "cache_write">): EventCount | null =>
+	(Number.isFinite(at) ? part({ uuid: id.slice(0, 300), ts: new Date(at).toISOString(), model: named(model)?.slice(0, 200) ?? null, ...numbers }) : null);
+
+/** opencode and Kilo Code. The output leaves out the thinking. */
+export function opencodeCount(answer: Answer, tokens: unknown): EventCount | null {
+	const { input, output, reasoning, cache } = (tokens ?? {}) as { input?: unknown; output?: unknown; reasoning?: unknown; cache?: { read?: unknown; write?: unknown } };
+	return counted(answer, { input: number(input), output: number(output) + number(reasoning), cache_read: number(cache?.read), cache_write: number(cache?.write) });
+}
+
+/** Gemini CLI. The input holds what the cache gave, and the output leaves out the thinking. */
+export function geminiCount(answer: Answer, tokens: unknown): EventCount | null {
+	const { input, output, cached, thoughts, tool } = (tokens ?? {}) as Record<string, unknown>, cache_read = Math.min(number(cached), number(input));
+	return counted(answer, { input: number(input) - cache_read + number(tool), output: number(output) + number(thoughts), cache_read, cache_write: 0 });
+}
+
+/** Cline. The input holds what the cache gave and took. */
+export function clineCount(answer: Answer, metrics: unknown): EventCount | null {
+	const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = (metrics ?? {}) as Record<string, unknown>, cache_read = number(cacheReadTokens), cache_write = number(cacheWriteTokens);
+	return counted(answer, { input: Math.max(0, number(inputTokens) - cache_read - cache_write), output: number(outputTokens), cache_read, cache_write });
+}
+
+/** OpenClaw, which is built on Pi. */
+export function openclawCount(answer: Answer, usage: unknown): EventCount | null {
+	const { input, output, cacheRead, cacheWrite } = (usage ?? {}) as Record<string, unknown>;
+	return counted(answer, { input: number(input), output: number(output), cache_read: number(cacheRead), cache_write: number(cacheWrite) });
+}
+
+/** Gives each count to the newest event so far. An answer without one, such as a summary, waits for the next. */
+export function countsFor(events: { tokens?: EventCount[] }[]): (count: EventCount | null) => void {
+	let waiting: EventCount[] = [];
+	return (count) => {
+		if (count) waiting.push(count);
+		const last = events.at(-1);
+		if (last && waiting.length > 0) { last.tokens = [...(last.tokens ?? []), ...waiting]; waiting = []; }
+	};
+}
+
 const BATCH = 1000;
 
 /** Sends counts, after the events of their sessions. False for a memory from before 2.165.0, which does not know them: that must not keep the rest from being stored. */

@@ -20,6 +20,11 @@ test("prompts, replies and tool calls become events, without thinking and result
 		{ uuid: "openclaw:m1:0", session_id: "s", ts: "2026-12-01T10:01:00.000Z", kind: "prompt", text: "fix it", project: "shop", client: "openclaw" },
 		{ uuid: "openclaw:m2:0", kind: "reply", text: "I look." }, { uuid: "openclaw:m2:1", kind: "tool", tool: "exec", text: '{"command":"ls"}' }]);
 });
+test("only answers to the owner bring their tokens", () => {
+	const answer = (n: number) => say(n, "assistant", [{ type: "text", text: "done" }], { model: "m", usage: { input: 40, output: 7, cacheRead: 60, cacheWrite: 0, totalTokens: 107 } });
+	const events = openclawEvents([say(1, "user", "mine", OWNER), answer(2), say(3, "user", "a friend's", { __openclaw: { senderIsOwner: false } }), answer(4)] as never, "s", "/x");
+	expect(events.map((e) => e.tokens?.map((t) => [t.uuid, t.input, t.cache_read]))).toEqual([undefined, [[`openclaw:m2:${START + 120_000}`, 40, 60]]]);
+});
 test("only what the owner typed is stored, with the answers to that", () => {
 	const answer = (n: number) => say(n, "assistant", [{ type: "text", text: `answer ${n}` }]);
 	expect(texts([answer(0), say(1, "user", "mine", OWNER), answer(2),

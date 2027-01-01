@@ -23,6 +23,12 @@ test("a Gemini turn has its own tool calls from the session file, once each and 
 	// The key of a prompt does not depend on the file, so a turn sent twice is stored once.
 	expect(events[0].uuid).toBe(geminiEvents(turn)[0].uuid);
 });
+test("a Gemini turn brings the tokens of its own answers, once each", () => {
+	const answer = (id: string, input: number) => ({ id, timestamp: "2025-12-31T23:59:50.000Z", type: "gemini", content: "hello", tokens: { input, output: 5, cached: 60, thoughts: 2, tool: 0, total: 107 }, model: "gemini-3-pro" });
+	const user = (text: string) => ({ id: text, timestamp: "2025-12-31T23:59:40.000Z", type: "user", content: [{ text }] });
+	const events = geminiEvents(turn, [user("before"), answer("old", 100), user("hi"), answer("a", 100), answer("a", 100), answer("b", 70)].map((line) => JSON.stringify(line)).join("\n"));
+	expect(events.map((e) => e.tokens?.map((t) => [t.uuid, t.input, t.output]))).toEqual([undefined, [["gemini:a", 40, 7], ["gemini:b", 10, 7]]]);
+});
 test("events wait in the outbox until the API has them", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "xm-outbox-"));
 	const bodies: any[] = [];

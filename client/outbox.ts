@@ -7,25 +7,28 @@ import { mkdir, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { projectOf, STATE_DIR, type ClientConfig } from "./common";
 import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, sendEvents, type XmEvent } from "./events";
+import { countsFor, geminiCount, opencodeCount, type EventCount } from "./tokens";
 
 export const OUTBOX = join(STATE_DIR, "outbox");
 
 export interface GeminiTurn { session_id?: string; cwd?: string; timestamp?: string; prompt?: string; prompt_response?: string; transcript_path?: string }
 
-interface GeminiMessage { type?: string; timestamp?: string; content?: unknown; toolCalls?: { id?: string; name?: string; args?: unknown; timestamp?: string }[] }
+interface GeminiMessage { id?: string; type?: string; timestamp?: string; content?: unknown; model?: unknown; tokens?: unknown; toolCalls?: { id?: string; name?: string; args?: unknown; timestamp?: string }[] }
 
-/** When the last turn in a session file of Gemini CLI began, and its tool calls. A message that grew is in the file again, as a whole. */
-function lastTurn(transcript: string): { began: number | null; calls: NonNullable<GeminiMessage["toolCalls"]> } {
-	let began: number | null = null, calls = new Map<string, NonNullable<GeminiMessage["toolCalls"]>[number]>();
+/** When the last turn in a session file of Gemini CLI began, its tool calls, and the tokens of its answers. A message that grew is in the file again, as a whole. */
+function lastTurn(transcript: string): { began: number | null; calls: NonNullable<GeminiMessage["toolCalls"]>; counts: EventCount[] } {
+	let began: number | null = null, calls = new Map<string, NonNullable<GeminiMessage["toolCalls"]>[number]>(), counts = new Map<string, EventCount>();
 	for (const line of transcript.split("\n")) {
 		let message: GeminiMessage;
 		try { message = JSON.parse(line); } catch { continue; }
 		// The result of a tool call is a user message too, but not the start of a turn.
 		const result = Array.isArray(message.content) && message.content.some((part) => part?.functionResponse);
-		if (message.type === "user" && !result) { began = Date.parse(message.timestamp ?? "") || null; calls = new Map(); }
+		if (message.type === "user" && !result) { began = Date.parse(message.timestamp ?? "") || null; calls = new Map(); counts = new Map(); }
+		const count = message.type === "gemini" && message.id ? geminiCount({ id: `gemini:${message.id}`, at: Date.parse(message.timestamp ?? ""), model: message.model }, message.tokens) : null;
+		if (count) counts.set(count.uuid, count);
 		for (const call of (message.type === "gemini" && message.toolCalls) || []) if (call.id) calls.set(call.id, call);
 	}
-	return { began, calls: [...calls.values()] };
+	return { began, calls: [...calls.values()], counts: [...counts.values()] };
 }
 
 /** One finished turn of Gemini CLI -> its prompt, its tool calls and its reply. The calls come from the session file, if it can be read. */
@@ -38,7 +41,7 @@ export function geminiEvents(turn: GeminiTurn, transcript = ""): XmEvent[] {
 	const prompt = (turn.prompt ?? "").replace(/<hook_context>[\s\S]*?<\/hook_context>/g, "").trim();
 	const reply = (turn.prompt_response ?? "").trim();
 	const events: XmEvent[] = [];
-	const { began, calls } = lastTurn(transcript);
+	const { began, calls, counts } = lastTurn(transcript);
 	// The hook itself only knows when the turn ended. One millisecond keeps the prompt before its reply.
 	const start = began !== null && began < ended ? began : ended - 1;
 	if (prompt) events.push({ ...base, uuid: `gemini:${id}:0`, ts: new Date(start).toISOString(), kind: "prompt", text: clip(prompt, MAX_PROMPT) });
@@ -47,6 +50,7 @@ export function geminiEvents(turn: GeminiTurn, transcript = ""): XmEvent[] {
 		events.push({ ...base, uuid: `gemini:${turn.session_id}:${call.id}`.slice(0, 100), ts: new Date(ts).toISOString(), kind: "tool", tool: call.name ?? "unknown", text: clip(JSON.stringify(call.args ?? {}), MAX_TOOL) });
 	}
 	if (reply) events.push({ ...base, uuid: `gemini:${id}:1`, ts: new Date(ended).toISOString(), kind: "reply", text: clip(reply, MAX_REPLY) });
+	counts.forEach(countsFor(events));
 	return events;
 }
 
@@ -66,7 +70,7 @@ export function cursorEvents(input: CursorInput, now = Date.now()): XmEvent[] {
 
 export interface OpencodeMessages {
 	session_id?: string; parent_id?: string; cwd?: string;
-	messages?: { info: { role: string; summary?: unknown; time: { created: number } }; parts: {
+	messages?: { info: { role: string; summary?: unknown; modelID?: unknown; tokens?: unknown; time: { created: number; completed?: number } }; parts: {
 		id: string; type: string; text?: string; synthetic?: boolean; ignored?: boolean; time?: { start: number };
 		tool?: string; state?: { input?: unknown; time?: { start: number } } }[] }[];
 }
@@ -75,7 +79,7 @@ export interface OpencodeMessages {
 export function opencodeEvents({ session_id, parent_id, cwd, messages = [] }: OpencodeMessages, client: "opencode" | "kilo" = "opencode"): XmEvent[] {
 	if (!session_id) return [];
 	const base = { session_id: parent_id ?? session_id, project: projectOf(cwd), cwd: cwd ?? null, machine: MACHINE, client };
-	return messages.flatMap(({ info, parts }) => parts.flatMap((part): XmEvent[] => {
+	const eventsOf = (info: NonNullable<OpencodeMessages["messages"]>[number]["info"]) => (part: NonNullable<OpencodeMessages["messages"]>[number]["parts"][number]): XmEvent[] => {
 		const event = (kind: XmEvent["kind"], tool: string | null, text: string): XmEvent[] => [{ ...base, uuid: `${client}:${part.id}`,
 			ts: new Date(part.time?.start ?? part.state?.time?.start ?? info.time.created).toISOString(), kind, tool, text }];
 		if (part.type === "tool") return event("tool", part.tool ?? "unknown", clip(JSON.stringify(part.state?.input ?? {}), MAX_TOOL));
@@ -84,7 +88,14 @@ export function opencodeEvents({ session_id, parent_id, cwd, messages = [] }: Op
 		if (!text || part.synthetic || part.ignored || (info.role === "assistant" && info.summary === true)) return [];
 		if (parent_id) return event("tool", "subagent", clip(text, MAX_REPLY));
 		return info.role === "user" ? event("prompt", null, clip(text, MAX_PROMPT)) : event("reply", null, clip(text, MAX_REPLY));
-	}));
+	};
+	const events: XmEvent[] = [], count = countsFor(events);
+	for (const { info, parts } of messages) {
+		events.push(...parts.flatMap(eventsOf(info)));
+		// A fork copies the messages with new ids, and keeps their times.
+		if (info.role === "assistant" && info.time.completed) count(opencodeCount({ id: `${client}:${info.time.created}:${info.time.completed}`, at: info.time.created, model: info.modelID }, info.tokens));
+	}
+	return events;
 }
 
 export async function putInOutbox(events: XmEvent[], dir = OUTBOX): Promise<void> {

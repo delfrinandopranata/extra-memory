@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { projectOf } from "./common";
 import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { clineCount, countsFor } from "./tokens";
 
 export const clineDir = () => process.env.CLINE_DIR || join(homedir(), ".cline");
 const dataDir = () => process.env.CLINE_DATA_DIR || join(clineDir(), "data");
@@ -25,7 +26,7 @@ const OWN_SOURCES = new Set(["cli", "core", "desktop", "ide", "jetbrains", "kanb
 
 interface Manifest { source?: string; cwd?: string; metadata?: { sessionHistoryOrigin?: { trigger?: string } } }
 interface Block { type?: string; text?: unknown; id?: string; name?: string; input?: unknown }
-interface Message { id?: string; role?: string; ts?: number; content?: string | Block[]; metadata?: { displayRole?: string } }
+interface Message { id?: string; role?: string; ts?: number; content?: string | Block[]; metadata?: { displayRole?: string }; modelInfo?: { id?: unknown }; metrics?: unknown }
 
 /** What the session's own file says, or null when the person did not start it, or that is not known. */
 export async function clineManifest(messages: string): Promise<Manifest | null> {
@@ -55,7 +56,7 @@ export async function clineEvents(path: string, since = 0): Promise<{ events: Xm
 	let newest = 0;
 	if (manifest === null) return { events, newest };
 	const { messages = [] } = await Bun.file(path).json() as { messages?: Message[] };
-	const cwd = manifest.cwd ?? null;
+	const cwd = manifest.cwd ?? null, count = countsFor(events);
 	for (const message of messages) {
 		const { id, role, ts, content } = message;
 		if (!id || !ts || ts < since || (role !== "user" && role !== "assistant")) continue;
@@ -73,6 +74,7 @@ export async function clineEvents(path: string, since = 0): Promise<{ events: Xm
 			if (block.name === LAST_ANSWER && typeof summary === "string") say(summary);
 			else add("tool", block.name ?? "unknown", clip(JSON.stringify(block.input ?? {}), MAX_TOOL));
 		}
+		count(clineCount({ id: `cline:${id}:${ts}`, at: ts, model: message.modelInfo?.id }, message.metrics));
 	}
 	return { events, newest };
 }
