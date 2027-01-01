@@ -29,6 +29,7 @@ describe.each(databases)("token counts on %s", (_name, open) => {
 		expect(all.totals).toEqual({ sessions: 2, input: 3_000_000_001, output: 22, cache_read: 200, cache_write: 10 });
 		expect(all.models.map((m: any) => [m.model, m.output])).toEqual([["opus", 12], ["unknown", 10]]);
 		expect(all.sessions.map((s: any) => [s.session_id, s.first_prompt, s.client, s.output, s.input])).toEqual([[`${run}-a`, "hi", "claude-code", 12, 1], [`${run}-b`, "hi", "codex", 10, 3_000_000_000]]);
+		expect(all.sessions[1].models).toEqual([{ model: "unknown", input: 3_000_000_000, output: 10, cache_read: 100, cache_write: 5 }]);
 		expect(all.days.map((d: any) => [d.day, d.sessions])).toEqual([["2026-05-03", 1], ["2026-05-01", 1]]);
 		expect([all.clients.map((c: any) => c.client), all.machines.map((m: any) => m.machine), all.projects.map((p: any) => p.project)]).toEqual([["claude-code", "codex"], ["mac", "box"], [project]]);
 		expect(all.projects[0]).toMatchObject({ sessions: 2, output: 22, models: [{ model: "opus", sessions: 1, output: 12 }, { model: "unknown", sessions: 1, output: 10 }] });
@@ -37,7 +38,7 @@ describe.each(databases)("token counts on %s", (_name, open) => {
 		expect((await counted("&timezone=Asia/Singapore&client=Claude-Code")).days.map((d: any) => d.day)).toEqual(["2026-05-02"]);
 		expect((await counted("&machine=box")).totals).toMatchObject({ sessions: 1, output: 10 });
 		expect((await counted("&until=2026-05-02")).totals).toMatchObject({ sessions: 1, output: 12 });
-		expect((await call(`/x/session?id=${run}-a`)).body.session.tokens).toEqual({ input: 1, output: 12, cache_read: 100, cache_write: 5, models: ["opus"] });
+		expect((await call(`/x/session?id=${run}-a`)).body.session.tokens).toEqual({ input: 1, output: 12, cache_read: 100, cache_write: 5, models: ["opus"], per_model: [{ model: "opus", input: 1, output: 12, cache_read: 100, cache_write: 5 }] });
 		expect((await call(`/x/session?id=${run}-b`)).body.session.tokens).toMatchObject({ input: 3_000_000_000, models: [] });
 		await call("/x/session/tag", { id: `${run}-b`, add: ["acme"] });
 		expect((await counted("&tag=acme")).totals).toMatchObject({ sessions: 1, output: 10 });

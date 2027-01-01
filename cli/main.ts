@@ -29,7 +29,7 @@ import { keep } from "./keep";
 import { follow } from "./follow";
 import { move } from "./move";
 import { space } from "./space";
-import { comparedTokens, amountOf, pricesAt, SAVED_PRICES, savePrices, tokenLine, tokens, withAmount } from "./tokens";
+import { amountOf, comparedTokens, costLine, pricesAt, SAVED_PRICES, savedPrices, savePrices, tokenLine, tokens, withAmount, type SessionTokens } from "./tokens";
 import { start } from "./start";
 import { renameTag, tag, tagAll, tagNew, tags } from "./tag";
 import { webPage } from "./page";
@@ -149,7 +149,7 @@ interface Command {
 
 interface Event { /** Missing in `session` of an API before 2.20.0. */ uuid?: string; ts: string; kind: string; tool: string | null; text: string }
 interface Hit extends Event { session_id: string; project: string; machine: string; client?: string | null }
-interface Session { tokens?: Parameters<typeof tokenLine>[0] | null; tags?: string[]; session_id: string; project: string; machine: string; client?: string | null; cwd?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
+interface Session { tokens?: SessionTokens | null; tags?: string[]; session_id: string; project: string; machine: string; client?: string | null; cwd?: string | null; first_ts: string; last_ts: string; events: number; first_prompt: string | null }
 interface Stats {
 	since: string; tag?: string; totals: { events: number; sessions: number; prompts: number };
 	projects: { project: string; sessions: number; events: number }[];
@@ -287,6 +287,8 @@ export const COMMANDS: Record<string, Command> = {
 				...work.map((e) => `${time(e.ts)}  ${what(e)}  ${oneLine(e.text, 300)}`)];
 			if (data.next_offset != null) lines.push(`Events ${offset + 1} to ${data.next_offset} of ${data.total}. Read on with --offset ${data.next_offset}`);
 			if (s.tokens) lines.push(`Tokens: ${tokenLine(s.tokens)}`);
+			const cost = s.tokens ? costLine(s.tokens.per_model, await savedPrices()) : null;
+			if (cost !== null) lines.push(`Cost: ${cost}`);
 			const command = resumeCommand(s);
 			if (command) lines.push(`Go on with this session${s.machine === MACHINE ? "" : ` on ${s.machine}`}: ${command}`);
 			return { data: { ...data, resume: command }, text: lines.join("\n") };

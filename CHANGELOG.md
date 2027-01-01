@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.207.0
+
+### Added
+
+- [`extra-memory session`](docs/reference/cli.md#session) and the page of a session in `extra-memory browse` say what the session cost at your [saved prices](docs/reference/cli.md#tokens). `extra-memory tokens` says it for the sessions with most output. `GET /x/session` and `GET /x/tokens` have the tokens per model of each.
+
 ## 2.206.0
 
 ### Added

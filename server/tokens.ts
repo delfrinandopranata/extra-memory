@@ -51,11 +51,14 @@ export async function withTokens(sql: Db, events: Record<string, unknown>[], pro
 	return of.size === 0 ? events : events.map((e) => (of.has(e.uuid as string) ? { ...e, tokens: of.get(e.uuid as string) } : e));
 }
 
-/** What one session took, with the models that were used, or null where that is not known. */
+/** What one session took, in all and per model, or null where that is not known. */
 export async function sessionTokens(sql: Db, id: string): Promise<unknown> {
 	const [row] = await sql`SELECT sum(input)::float8 AS input, sum(output)::float8 AS output, sum(cache_read)::float8 AS cache_read, sum(cache_write)::float8 AS cache_write, json_agg(DISTINCT model) FILTER (WHERE model IS NOT NULL) AS models
 		FROM xm.tokens WHERE session_id = ${id}`;
-	return row.output === null ? null : { ...row, models: row.models ?? [] };
+	if (row.output === null) return null;
+	const per_model = await sql`SELECT coalesce(model, 'unknown') AS model, sum(input)::float8 AS input, sum(output)::float8 AS output, sum(cache_read)::float8 AS cache_read, sum(cache_write)::float8 AS cache_write
+		FROM xm.tokens WHERE session_id = ${id} GROUP BY 1 ORDER BY sum(output) DESC, 1`;
+	return { ...row, models: row.models ?? [], per_model };
 }
 
 interface Asked { project: string | null; tag: string | null; machine: string | null; client: string | null; since: string | null; until: string | null; zone: string | null; per?: "week" | "month" | null }
@@ -79,7 +82,8 @@ export async function countTokens(sql: Db, f: Asked) {
 			FROM e GROUP BY 1 ORDER BY sum(output) DESC, session_id LIMIT 10)
 		SELECT coalesce(json_agg(s ORDER BY output DESC, input DESC, coalesce(model, project, client, machine)), '[]') AS sums,
 			(SELECT coalesce(json_agg(json_build_object('session_id', session_id, 'project', s.project, 'client', s.client, 'last_ts', s.last_ts, 'first_prompt', left(coalesce(s.title, s.first_prompt), 240),
-				'input', m.input, 'output', m.output, 'cache_read', m.cache_read, 'cache_write', m.cache_write) ORDER BY m.output DESC, session_id), '[]') FROM most m JOIN xm.sessions s USING (session_id)) AS sessions
+				'input', m.input, 'output', m.output, 'cache_read', m.cache_read, 'cache_write', m.cache_write,
+				'models', (SELECT json_agg(p ORDER BY output DESC, model) FROM (SELECT model, sum(input) AS input, sum(output) AS output, sum(cache_read) AS cache_read, sum(cache_write) AS cache_write FROM e WHERE e.session_id = m.session_id GROUP BY 1) p)) ORDER BY m.output DESC, session_id), '[]') FROM most m JOIN xm.sessions s USING (session_id)) AS sessions
 			, (SELECT json_agg(p ORDER BY start DESC) FROM (SELECT left(to_char(date_trunc(coalesce(${f.per ?? null}::text, 'week'), day::timestamp), 'YYYY-MM-DD'), CASE ${f.per ?? null}::text WHEN 'month' THEN 7 ELSE 10 END) AS start, count(DISTINCT session_id)::int AS sessions,
 				sum(input) AS input, sum(output) AS output, sum(cache_read) AS cache_read, sum(cache_write) AS cache_write FROM e WHERE ${f.per ?? null}::text IS NOT NULL GROUP BY 1) p) AS periods
 			, (SELECT json_agg(t) FROM (SELECT GROUPING(model) AS all_models, tag, model, count(DISTINCT session_id)::int AS sessions, sum(input) AS input, sum(output) AS output, sum(cache_read) AS cache_read, sum(cache_write) AS cache_write

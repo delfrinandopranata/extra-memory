@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { startBrowse } from "./browse";
 
 const EVIL = `<script>alert(1)</script> & "x" '`;
-const session = { session_id: "s1", project: "shop", machine: "mac", client: "codex", first_ts: "2026-01-01T10:00:00Z", last_ts: "2026-01-01T10:20:00Z", events: 3, first_prompt: EVIL, last_reply: "done", tokens: { input: 1234, output: 56, cache_read: 0, cache_write: 0, models: [EVIL] } };
+const session = { session_id: "s1", project: "shop", machine: "mac", client: "codex", first_ts: "2026-01-01T10:00:00Z", last_ts: "2026-01-01T10:20:00Z", events: 3, first_prompt: EVIL, last_reply: "done", tokens: { input: 1234, output: 56, cache_read: 0, cache_write: 0, models: [EVIL], per_model: [{ model: EVIL, input: 1234, output: 56, cache_read: 0, cache_write: 0 }] } };
 const event = { uuid: "e:1", ts: session.first_ts, kind: "prompt", tool: null, text: EVIL };
 const dir = mkdtempSync(join(tmpdir(), "xm-browse-")), prices = join(dir, "prices.json");
 const asked: { path: string; body: any }[] = [];
@@ -336,6 +336,7 @@ test("saved prices show what the AI models cost, where it is asked for", async (
 		expect(text).toContain("AI models read 7.9M tokens and wrote 56, for 9.12.");
 		expect(text).toContain("cost=true&#38;as=html");
 		expect(await (await read(`${part}&cost=true&as=md`)).text()).toContain(", for 9.12");
+		expect(await (await read("/session?id=s1")).text()).toContain("Cost: 1.23 at your prices");
 		const numbers = await (await read("/stats")).text();
 		expect(numbers).toContain("At your prices they cost 9.12.");
 		expect(numbers).toContain("<caption>Cost per model</caption>");

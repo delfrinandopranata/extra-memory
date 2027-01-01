@@ -96,7 +96,8 @@ the text of one result in full.
 ## session
 
 `extra-memory session <id>` shows one session in order. The first characters of the id are enough, from 4 on, when only one
-session fits. Without an id it shows the newest session of the project. At the end it says how many [tokens](#tokens) the session took, if that is known.
+session fits. Without an id it shows the newest session of the project. At the end it says how many [tokens](#tokens) the session took, if that is known,
+and what it cost, if you [saved your prices](#tokens).
 
 | Flag | Meaning |
 |---|---|
@@ -624,7 +625,8 @@ fits counts. A model is named apart, without a cost, when a price that it needs 
 A session with two tags counts for each, so the tags can add up to more than the whole.
 
 `extra-memory tokens --prices prices.json --save` also keeps the prices on this machine, in `~/.extra-memory/prices.json`. From then on `tokens` shows
-the cost without `--prices`, and [`browse`](#browse) has it under "Numbers" and, if you tick it, under "Report". Save again after a change, or
+the cost without `--prices`, [`session`](#session) says what the session cost, and [`browse`](#browse) has it on the page of each session, under
+"Numbers" and, if you tick it, under "Report". Save again after a change, or
 delete that file to stop it.
 
 `extra-memory tokens --during 2026 --per month` shows all months of the year in place of the days, and `--per week` the weeks, each from its Monday
