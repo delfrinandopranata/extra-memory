@@ -6,8 +6,10 @@ import { existsSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import type { TokenCount } from "../server/event";
 import { projectOf } from "./common";
 import { clip, MACHINE, MAX_PROMPT, MAX_REPLY, MAX_TOOL, type XmEvent } from "./events";
+import { openhandsTokens } from "./tokens";
 
 /** The CLI looks for the user's hooks only here, whatever its other folders are. */
 export const openhandsHooks = () => join(homedir(), ".openhands", "hooks.json");
@@ -80,6 +82,13 @@ export async function openhandsNew(dir: string, from: number): Promise<{ events:
 		next = numberOf(name) + 1;
 	}
 	return { events, next };
+}
+
+/** What the conversation took so far. That of a subagent is part of the sums of the conversation that started it. */
+export async function openhandsCounts(dir: string): Promise<TokenCount[]> {
+	const { session_id, sub } = await openhandsMeta(dir), file = Bun.file(join(dir, "base_state.json"));
+	if (sub) return [];
+	try { return openhandsTokens(await file.text(), session_id, file.lastModified); } catch { return []; } // being written
 }
 
 /** True until the person's first prompt is saved, which happens after the hooks of that prompt. */

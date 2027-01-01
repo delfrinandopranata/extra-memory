@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isFromLettaChannel, isLettaFile, lettaCloudEvents, lettaEvents, lettaFile, lettaId, lettaMeta, lettaResume, lettaTyped } from "./letta";
 import { lettaCode } from "./letta-mod";
+import { lettaTokens } from "./tokens";
 
 const AGENT = "agent-local-764b7c29-56bf-45f4-aa44-d5a905543da1", AT = "2026-01-01T00:00:00.000Z";
 const META = { session: "s", agent: AGENT, cwd: "/home/me/shop/api", sub: false };
@@ -30,6 +31,12 @@ test("prompts, replies and tool calls become events, without Letta's reminders",
 	expect(line("user", "fix it", { ...META, sub: true })).toEqual([]);
 	expect(lettaTyped(["a", text("b")])).toBe("a\nb");
 	expect([isFromLettaChannel([text('<channel-notification source="slack">hi</channel-notification>')]), isFromLettaChannel([text("hi")])]).toEqual([true, false]);
+});
+test("the tokens of an answer count once, also in a fork", () => {
+	const answer = (id: string, role = "assistant") => JSON.stringify({ type: "message", id, timestamp: AT, message: { role, model: "m", content: [text("hello")], usage: { input: 40, output: 7, cacheRead: 60, cacheWrite: 0, reasoning: 2, totalTokens: 107 } } });
+	expect(lettaTokens(answer("a1"), META)).toEqual({ uuid: `letta:${AGENT}:${Date.parse(AT)}`, session_id: "s", ts: AT, model: "m", input: 40, output: 7, cache_read: 60, cache_write: 0 });
+	expect(lettaTokens(answer("b2"), META)!.uuid).toBe(lettaTokens(answer("a1"), META)!.uuid);
+	expect(lettaTokens(answer("a1", "user"), META)).toBeNull();
 });
 test("a session has an id that no other machine uses, and can be opened again", () => {
 	expect([lettaId("local-conv-3", AGENT), lettaId("default", AGENT), lettaId("conv-1f", "agent-2")]).toEqual(["local-conv-3-764b7c29", AGENT, "conv-1f"]);

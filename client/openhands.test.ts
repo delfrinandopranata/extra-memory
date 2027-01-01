@@ -4,12 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { XmEvent } from "./events";
 import { ingestOpenhands, parseIngestArgs } from "./ingest";
-import { isFirstPrompt, isOpenhandsDir, openhandsConversation, openhandsSessions } from "./openhands";
+import { isFirstPrompt, isOpenhandsDir, openhandsConversation, openhandsCounts, openhandsSessions } from "./openhands";
 
 const ID = "168e5cb6-3346-46f3-86f2-979b2b4e51ef", SUB = "21fb4c320033483abf125b8fc6928fed", before = process.env.OPENHANDS_PERSISTENCE_DIR;
-let home: string, dir: string, received: XmEvent[] = [];
+let home: string, dir: string, received: XmEvent[] = [], counts: unknown[] = [];
 const server = Bun.serve({ port: 0, async fetch(req) {
-	received.push(...((await req.json()) as { events: XmEvent[] }).events);
+	const body = (await req.json()) as { events?: XmEvent[]; counts?: unknown[] };
+	received.push(...body.events ?? []);
+	counts.push(...body.counts ?? []);
 	return Response.json({ inserted: 0 });
 } });
 const config = { url: `http://127.0.0.1:${server.port}`, token: "t" };
@@ -83,4 +85,16 @@ test("changed conversations are found, those of subagents included", async () =>
 	expect(parseIngestArgs(["--own", dir]).files).toEqual([dir]);
 	expect(isOpenhandsDir(join(dir, "events"))).toBe(false);
 	expect(await readdir(home)).toEqual(["conversations"]);
+});
+
+test("the sums of a conversation hold those of its subagents, so each counts once", async () => {
+	const sub = join(dir, "subagents", SUB), used = (prompt_tokens: number, more = {}) => ({ model_name: "openai/m", accumulated_token_usage: { prompt_tokens, completion_tokens: 14, cache_read_tokens: 120, cache_write_tokens: 10, reasoning_tokens: 4, ...more } });
+	const stats = { usage_to_metrics: { agent: used(200), "task:1": used(130), condenser: { model_name: "openai/m", accumulated_token_usage: { prompt_tokens: 0 } }, old: { model_name: "x", accumulated_token_usage: null } } };
+	for (const folder of [dir, sub]) { await Bun.write(join(folder, "base_state.json"), JSON.stringify({ ...JSON.parse(state()), stats })); await utimes(join(folder, "base_state.json"), 1_796_000_000, 1_796_000_000); }
+	counts = [];
+	for (const folder of [dir, sub]) await ingestOpenhands(config, folder, {});
+	const count = { session_id: ID, ts: new Date(1_796_000_000_000).toISOString(), model: "m", output: 14, cache_read: 120, cache_write: 10 };
+	expect(counts).toEqual([{ ...count, uuid: `openhands:${ID}:agent`, input: 70 }, { ...count, uuid: `openhands:${ID}:task:1`, input: 0 }]);
+	await Bun.write(join(dir, "base_state.json"), "{");
+	expect(await openhandsCounts(dir)).toEqual([]);
 });
