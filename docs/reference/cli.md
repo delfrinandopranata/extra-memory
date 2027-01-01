@@ -350,7 +350,8 @@ itself, such as `localhost`, and of `example.com` are left out. The newest 5,000
 ## browse
 
 `extra-memory browse` opens the memory in your browser, to search it and to read sessions and open to-do lists. It runs until
-you press Ctrl-C. Nothing can be changed there. Times are in the time zone of this machine.
+you press Ctrl-C. Nothing can be changed there. Times are in the time zone of this machine. A search can keep to a project, a
+kind of text, a time, a [tag](#tag) or the exact text, and show the newest, the oldest or the best matches first.
 
 "Days" shows what was done, as [`recap`](#recap) does, one week at a time, and how long, as [`hours`](#hours) does. "To-do lists" shows the open lists of every project.
 "Changed files" lists what [`files`](#files) lists, the latest 100. A file opens its history, as [`file`](#file) shows it.
