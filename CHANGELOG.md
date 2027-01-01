@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.122.0
+
+### Added
+
+- [`extra-memory standup`](docs/reference/cli.md#standup) sums up the last day with work and today, and names what is overdue, due today or in
+  progress, as short Markdown for a meeting or a message.
+
 ## 2.121.0
 
 ### Added
