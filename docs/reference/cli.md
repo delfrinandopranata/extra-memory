@@ -146,6 +146,7 @@ Beside the text, on standard error, it says which copy of the file this is, how 
 - Texts that were taken out of the memory, such as with [`redact`](#redact), are missing here too.
 
 `--json` has the same in fields: `complete` is true when nothing is known to be missing. The newest 100 sessions that changed the file are read.
+An AI tool gets the same from the tool [`file`](mcp-tools.md) with `recover`.
 
 | Flag | Meaning |
 |---|---|
