@@ -1,6 +1,7 @@
 /** `extra-memory tokens`: how many tokens the AI tools used. */
+import { readFile } from "node:fs/promises";
 import { api, type ClientConfig } from "../client/common";
-import { OldMemoryError } from "./usage";
+import { OldMemoryError, UsageError } from "./usage";
 
 export interface Sum { sessions: number; input: number; output: number; cache_read: number; cache_write: number }
 export interface Tokens { since: string; totals: Sum; days: (Sum & { day: string })[]; day_count: number; models: (Sum & { model: string })[]; projects: (Sum & { project: string })[]; clients: (Sum & { client: string })[]; machines: (Sum & { machine: string })[];
@@ -24,14 +25,50 @@ function table(title: string, rows: [string, Omit<Sum, "sessions">][]): string[]
 	return ["", line(COLUMNS.map(([head]) => head), title), ...rows.map(([name, sum]) => line(COLUMNS.map(([, key]) => short(sum[key])), name))];
 }
 
-export async function tokens(config: ClientConfig, filter: Record<string, string | undefined>, csv: boolean) {
+type Price = Partial<Record<(typeof COLUMNS)[number][1], number>>;
+export type Prices = Record<string, Price>;
+
+/** Reads the prices of models, for a million tokens: {"claude-opus": {"input": 5, "output": 25}}. */
+export async function readPrices(path: string): Promise<Prices> {
+	const wrong = (why: string) => new UsageError(`${path} ${why}. It must be JSON such as {"claude-opus": {"input": 5, "output": 25, "cache_read": 0.5, "cache_write": 6.25}}, with prices for a million tokens`);
+	const text = await readFile(path, "utf8").catch((error) => { throw wrong(`can't be read (${error.code ?? error.message})`); });
+	let given: unknown;
+	try { given = JSON.parse(text); } catch { throw wrong("is no JSON"); }
+	const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+	if (!isObject(given) || Object.keys(given).length === 0) throw wrong("names no model");
+	const keys: string[] = COLUMNS.map(([, key]) => key);
+	for (const [model, price] of Object.entries(given)) {
+		if (!isObject(price)) throw wrong(`has no prices for ${model}`);
+		for (const [key, value] of Object.entries(price)) if (!keys.includes(key) || typeof value !== "number" || !(value >= 0)) throw wrong(`has a wrong "${key}" for ${model}`);
+	}
+	return given as Prices;
+}
+
+/** What each model cost. The longest name that a model starts with gives its price, and a kind of token that was used and has no price leaves the model without a cost. */
+export function costs(models: Tokens["models"], prices: Prices) {
+	const names = Object.keys(prices).sort((a, b) => b.length - a.length), known: { model: string; cost: number }[] = [], unknown: string[] = [];
+	for (const m of models) {
+		const name = names.find((n) => m.model.toLowerCase().startsWith(n.toLowerCase())), price = name === undefined ? {} : prices[name];
+		if (COLUMNS.some(([, key]) => m[key] > 0 && price[key] === undefined)) unknown.push(m.model);
+		else known.push({ model: m.model, cost: COLUMNS.reduce((sum, [, key]) => sum + m[key] * (price[key] ?? 0), 0) / 1e6 });
+	}
+	known.sort((a, b) => b.cost - a.cost);
+	return { total: known.reduce((sum, m) => sum + m.cost, 0), models: known, without_price: unknown };
+}
+
+export async function tokens(config: ClientConfig, filter: Record<string, string | undefined>, csv: boolean, pricesPath?: string) {
+	if (csv && pricesPath !== undefined) throw new UsageError("--csv has no models, so it can't be used with --prices");
+	const prices = pricesPath === undefined ? undefined : await readPrices(pricesPath);
 	const query = new URLSearchParams(Object.entries({ ...filter, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }).filter((e): e is [string, string] => e[1] !== undefined));
-	const data = await api<Tokens>(config, `/x/tokens?${query}`, { timeoutMs: 120_000 }).catch((error) => { throw / 404: /.test(String(error)) ? new OldMemoryError() : error; });
+	const counted = await api<Tokens>(config, `/x/tokens?${query}`, { timeoutMs: 120_000 }).catch((error) => { throw / 404: /.test(String(error)) ? new OldMemoryError() : error; });
+	const cost = prices && costs(counted.models, prices), data = { ...counted, ...(cost && { cost }) };
 	if (csv) return { data, text: ["day,input,output,cache_read,cache_write", ...data.days.map((d) => [d.day, d.input, d.output, d.cache_read, d.cache_write].join(","))].join("\n") };
 	const since = `Since ${data.since.slice(0, 16).replace("T", " ")} UTC${filter.until === undefined ? "" : `, until ${filter.until}`}`;
 	if (data.totals.sessions === 0) return { data, text: `${since}: no tokens are stored. Only sessions of Claude Code, Cline, CodeBuddy Code, Codex CLI, Copilot CLI, Factory droid, Gemini CLI, Grok Build, Kilo Code, Kimi Code, Mistral Vibe, Oh My Pi, Open Interpreter, OpenClaw, opencode, Pi and Qwen Code have them.\nRead those of earlier sessions on each machine with: bun client/ingest.ts --all` };
 	const { totals } = data, older = data.day_count - data.days.length;
 	return { data, text: [`${since}: ${totals.sessions} session${totals.sessions === 1 ? "" : "s"}`, ...table("all", [["together", totals]]),
+		...(cost ? ["", `  ${"cost".padStart(10)}  at your prices`, ...[...cost.models, { model: "together", cost: cost.total }].map((m) => `  ${m.cost.toFixed(2).padStart(10)}  ${m.model}`),
+			...(cost.without_price.length > 0 ? [`  Not in it, as a price is missing: ${cost.without_price.join(", ")}`] : [])] : []),
 		...table("model", data.models.map((m) => [m.model, m])), ...table("day", data.days.map((d) => [d.day, d])),
 		...(older > 0 ? [`  ${older} earlier days are not shown. See them with --until`] : []),
 		...table("project", data.projects.map((p) => [p.project, p])), ...table("AI tool", data.clients.map((c) => [c.client, c])),
