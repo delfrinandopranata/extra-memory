@@ -28,6 +28,8 @@ test("counts the matches per month, week or day, by the time between the first a
 	expect(await get("query=redis&since=2026-04-01")).toMatchObject({ unit: "week", periods: [{ start: "2026-03-30" }, { start: "2026-06-08", sessions: 2 }] });
 	expect(await get("query=redis -now&project=shop&kind=prompt&since=2026-06-01")).toMatchObject({ unit: "day", project: "shop", periods: [{ start: "2026-06-10", sessions: 1 }] });
 	expect(await get("query=数据库")).toMatchObject({ matches: 2, unit: "day" });
+	// Both words, either word, a word with others around it, and without a word. A rough first check must not leave one of them out.
+	for (const [query, sessions] of [["数据库 连接", 1], ["数据库 看", 1], ["连接 OR 看", 2], ["看 OR redis", 5], ["数据库 -连接", 1], ["-连接 redis", 4]] as const) expect([query, (await get(`query=${encodeURIComponent(query)}`)).sessions]).toEqual([query, sessions]);
 	expect(await get("query=nothing")).toMatchObject({ matches: 0, periods: [], projects: [], first: null });
 	expect((await get("query=")).error).toContain("query");
 });

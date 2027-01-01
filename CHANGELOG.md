@@ -6,6 +6,13 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.157.0
+
+### Changed
+
+- `extra-memory when` is about 5 times as fast for Chinese, Japanese and Thai words: 0.8 instead of 4.4 seconds with 1,000,000 events on a Postgres server.
+- `extra-memory prompts <word>` takes 0.9 instead of 2.4 seconds there.
+
 ## 2.156.0
 
 ### Added
