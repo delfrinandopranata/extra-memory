@@ -6,6 +6,12 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.201.0
+
+### Added
+
+- [`extra-memory tokens --prices prices.json --save`](docs/reference/cli.md#tokens) keeps your prices on this machine. From then on `tokens` shows the cost by itself, [`browse`](docs/reference/cli.md#browse) shows it under "Numbers" and, if you tick it, under "Report", and `extra-memory report --prices saved` has it too.
+
 ## 2.200.0
 
 ### Added

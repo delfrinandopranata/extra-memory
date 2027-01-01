@@ -4,6 +4,7 @@
  * text cannot run anything. They only read.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
 import { api, dayStart, periodAt, type ClientConfig } from "../client/common";
 import { byDue, dueNote } from "../client/due";
 import { brief } from "./brief";
@@ -19,8 +20,8 @@ import { during, report, time, totals, usedLine } from "./report";
 import { resumeCommand } from "./resume";
 import { transcript, withoutTags } from "./transcript";
 import { size, type Space } from "./space";
-import { short as rounded, tokenLine, type Sum, type Tokens } from "./tokens";
-import { InputError } from "./usage";
+import { costs, projectCosts, readPrices, SAVED_PRICES, short as rounded, tokenLine, type Sum, type Tokens } from "./tokens";
+import { InputError, UsageError } from "./usage";
 import { periodsBetween, when as cameUp } from "./when";
 import { why } from "./why";
 
@@ -247,23 +248,24 @@ async function summary(config: ClientConfig, get: Get, q: URLSearchParams): Prom
 const PERIODS = [["this-week", "This week"], ["last-week", "Last week"], ["this-month", "This month"], ["last-month", "Last month"], ["this-year", "This year"], ["last-year", "Last year"]] as const;
 
 /** The work of a time for a client or a colleague, to read here or to save as a file. */
-async function sumUp(config: ClientConfig, get: Get, given: URLSearchParams): Promise<Response> {
-	const q = new URLSearchParams({ during: "this-week", ...Object.fromEntries(given) }), project = q.get("project") || undefined, tag = q.get("tag") || undefined, as = q.get("as"), rate = q.get("rate")?.trim() || undefined, tokens = q.get("tokens") === "true" || undefined;
+async function sumUp(config: ClientConfig, get: Get, given: URLSearchParams, prices?: string): Promise<Response> {
+	const q = new URLSearchParams({ during: "this-week", ...Object.fromEntries(given) }), project = q.get("project") || undefined, tag = q.get("tag") || undefined, as = q.get("as"), rate = q.get("rate")?.trim() || undefined, tokens = q.get("tokens") === "true" || undefined, cost = prices !== undefined && q.get("cost") === "true" || undefined;
 	const range = periodAt(q.get("during")!) ?? periodAt("this-week")!;
 	let price: number | undefined, wrong = false;
 	try { price = rate === undefined ? undefined : rateOf(rate); } catch { wrong = true; }
-	const filter = { project, tag, ...range, rate: price, tokens };
+	const filter = { project, tag, ...range, rate: price, tokens, prices: cost && prices };
 	if (!wrong && (as === "html" || as === "md")) {
 		const { data, text } = await report(config, filter, as === "html");
 		return download(text, as, `report-${data.from}-${data.to}`);
 	}
-	const [{ option, project: projects }, { tags }] = await Promise.all([choices(get, q), get<{ tags: { tag: string }[] }>("/x/tags")]), ticked = new Safe(tokens ? " checked" : "");
+	const [{ option, project: projects }, { tags }] = await Promise.all([choices(get, q), get<{ tags: { tag: string }[] }>("/x/tags")]), ticked = (on?: boolean) => new Safe(on ? " checked" : "");
 	const form = html`<form action="/report">${projects}<div><label for="during">Time</label><select id="during" name="during">${PERIODS.map(([v, t]) => option(v, t, "during"))}</select></div>
 ${tags.length > 0 && html`<div><label for="tag">Tag</label><select id="tag" name="tag"><option value="">Any or none</option>${tags.map((t) => option(t.tag, t.tag, "tag"))}</select></div>`}
 <div><label for="rate">Price of an hour, if any</label><input id="rate" name="rate" inputmode="decimal" size="8" value="${rate}"></div>
-<div><label><input type="checkbox" name="tokens" value="true"${ticked}> With tokens</label></div><button type="submit">Show</button></form>`;
+<div><label><input type="checkbox" name="tokens" value="true"${ticked(tokens)}> With tokens</label></div>${prices !== undefined && html`
+<div><label><input type="checkbox" name="cost" value="true"${ticked(cost)}> With what the AI models cost</label></div>`}<button type="submit">Show</button></form>`;
 	if (wrong) return page("Report", [form, html`<h2>That is no price</h2><p>Write an amount for an hour, such as 90 or 90.50.</p>`], 400);
-	const { data, ids } = await report(config, filter), save = (as: string) => link("/report", { project, tag, during: q.get("during")!, rate, tokens: tokens && "true", as });
+	const { data, ids } = await report(config, filter), save = (as: string) => link("/report", { project, tag, during: q.get("during")!, rate, tokens: tokens && "true", cost: cost && "true", as });
 	const part = (title: string, items: Part[]) => items.length > 0 && html`<h3>${title}</h3><ul>${items.map((i) => html`<li dir="auto">${i}</li>`)}</ul>`;
 	return page("Report", [form, html`<h2>Work from ${data.from} to ${data.to}</h2>`, data.projects.length === 0 ? html`<p>No work is stored in that time.</p>`
 		: [html`<p>${totals(data)}</p>${data.tokens && html`<p>${usedLine(data.tokens)}.</p>`}<p><a href="${save("html")}">Save as a web page</a>, to print or to send, or <a href="${save("md")}">save as Markdown</a>. Read it before you send it: it has your own words.</p>`,
@@ -293,18 +295,22 @@ const tokenRows = <T extends Omit<Sum, "sessions">>(caption: string, name: strin
 	table(caption, [name, "New input", "Output", "From cache", "To cache"], list.map((x) => [title(x), rounded(x.input), rounded(x.output), rounded(x.cache_read), rounded(x.cache_write)]), list.map((x) => x.output));
 
 /** How much was done, and what takes the disk space. */
-async function numbers(get: Get, q: URLSearchParams): Promise<Response> {
+async function numbers(get: Get, q: URLSearchParams, pricesPath?: string): Promise<Response> {
 	if (!q.has("since")) q = new URLSearchParams([...q, ["since", "30d"]]);
 	const project = q.get("project") || undefined, since = dayStart(q.get("since") || "1970-01-01"), timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const [data, { project: projects, since: times }, used] = await Promise.all([get<Stats>(link("/x/stats", { project, since, timezone })), choices(get, q),
 		get<Tokens>(link("/x/tokens", { project, since, timezone })).catch((error) => { if (/ 404: /.test(String(error))) return null; throw error; })]); // null: a memory from before 2.165.0
 	const form = html`<form action="/stats">${projects}${times}<button type="submit">Show</button></form>`, n = (x: number) => x.toLocaleString("en"), some = (x: number, word: string) => `${n(x)} ${word}${x === 1 ? "" : "s"}`;
 	const rows = (caption: string, name: string, list: Counted[], title: (x: any) => Part) => table(caption, [name, "Sessions", "Events"], list.map((x) => [title(x), n(x.sessions), n(x.events)]), list.map((x) => x.sessions));
+	const prices = pricesPath === undefined || used === null ? undefined : await readPrices(pricesPath), cost = prices && costs(used!.models, prices);
+	const money = (caption: string, name: string, list: { name: Part; cost: number; without_price?: string[] }[]) =>
+		table(caption, [name, "Cost"], list.map((x) => [(x.without_price?.length ?? 0) > 0 ? html`${x.name} <span class="soft">without ${x.without_price!.join(", ")}</span>` : x.name, x.cost.toFixed(2)]), list.map((x) => x.cost));
 	return page("Numbers", [form, html`<p>${some(data.totals.sessions, "session")}, ${some(data.totals.prompts, "prompt")} and ${some(data.totals.events, "event")}. <a href="/space">What takes the disk space</a></p>`,
 		table(data.day_count > data.days.length ? `The newest ${data.days.length} of ${data.day_count} days with work` : "Days with work", ["Day", "Sessions", "Prompts", "Events"], data.days.map((d) => [html`<a href="${link("/days", { project, to: d.day })}">${d.day}</a>`, n(d.sessions), n(d.prompts), n(d.events)]), data.days.map((d) => d.prompts)),
 		rows("Projects", "Project", data.projects, (p) => html`<a href="${link("/", { project: p.project })}">${label(p.project, "Unnamed project")}</a>`), rows("AI tools", "AI tool", data.clients, (c) => c.client), rows("Machines", "Machine", data.machines, (m) => m.machine),
 		table("Most used tool calls", ["Tool", "Calls"], data.tools.map((t) => [t.tool, n(t.calls)]), data.tools.map((t) => t.calls)),
-		used !== null && used.totals.sessions > 0 && [html`<h2 id="tokens">Tokens</h2><p>${some(used.totals.sessions, "session")} of AI tools that say how many tokens they used: ${n(used.totals.input)} new input, ${n(used.totals.output)} output, ${n(used.totals.cache_read)} read from the cache and ${n(used.totals.cache_write)} written to it.</p>`,
+		used !== null && used.totals.sessions > 0 && [html`<h2 id="tokens">Tokens</h2><p>${some(used.totals.sessions, "session")} of AI tools that say how many tokens they used: ${n(used.totals.input)} new input, ${n(used.totals.output)} output, ${n(used.totals.cache_read)} read from the cache and ${n(used.totals.cache_write)} written to it.${cost && ` At your prices they cost ${cost.total.toFixed(2)}${cost.without_price.length > 0 ? `, without ${cost.without_price.join(", ")}, as a price is missing` : ""}.`}</p>`,
+			cost && money("Cost per model", "Model", cost.models.map((m) => ({ name: m.model, cost: m.cost }))), prices && project === undefined && money("Cost per project", "Project", projectCosts(used.projects, prices).map((p) => ({ ...p, name: label(p.project, "Unnamed project") }))),
 			tokenRows("Tokens per model", "Model", used.models, (m) => m.model), tokenRows(used.day_count > used.days.length ? `Tokens on the newest ${used.days.length} of ${used.day_count} days` : "Tokens per day", "Day", used.days, (d) => d.day),
 			project === undefined && tokenRows("Tokens per project", "Project", used.projects, (p) => label(p.project, "Unnamed project")), tokenRows("Tokens per AI tool", "AI tool", used.clients, (c) => c.client),
 			tokenRows("Sessions with most output", "Session", used.sessions ?? [], (s) => html`<a href="${link("/session", { id: s.session_id })}">${label(s.first_prompt, s.session_id)}</a>`)]]);
@@ -420,8 +426,8 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 const secret = () => randomBytes(24).toString("hex");
 
 /** Starts the server. The key in `url` works once: it can be seen in the list of running programs. After that a cookie counts. */
-export function startBrowse(config: ClientConfig, port = 0): { url: string; stop: () => Promise<void> } {
-	const key = secret(), cookie = secret();
+export function startBrowse(config: ClientConfig, port = 0, prices = SAVED_PRICES): { url: string; stop: () => Promise<void> } {
+	const key = secret(), cookie = secret(), saved = () => (existsSync(prices) ? prices : undefined);
 	let opened = false;
 	const get: Get = (path, body) => api(config, path, { body, timeoutMs: TIMEOUT_MS });
 	const server = Bun.serve({ hostname: "127.0.0.1", port, async fetch(request, server): Promise<Response> {
@@ -442,7 +448,7 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 			if (url.pathname === "/session") return await session(get, url.searchParams);
 			if (url.pathname === "/changes") return await changes(config, url.searchParams);
 			if (url.pathname === "/days") return await days(get, url.searchParams);
-			if (url.pathname === "/report") return await sumUp(config, get, url.searchParams);
+			if (url.pathname === "/report") return await sumUp(config, get, url.searchParams, saved());
 			if (url.pathname === "/lists") return await lists(get);
 			if (url.pathname === "/files") return await files(get, url.searchParams);
 			if (url.pathname === "/file") return await file(get, url.searchParams);
@@ -450,7 +456,7 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 			if (url.pathname === "/related") return await related(get, url.searchParams);
 			if (url.pathname === "/code") return await code(get, url.searchParams);
 			if (url.pathname === "/links") return await links(get, url.searchParams);
-			if (url.pathname === "/stats") return await numbers(get, url.searchParams);
+			if (url.pathname === "/stats") return await numbers(get, url.searchParams, saved());
 			if (url.pathname === "/space") return await disk(get);
 			if (url.pathname === "/when") return await times(config, get, url.searchParams);
 			if (url.pathname === "/brief") return await summary(config, get, url.searchParams);
@@ -462,6 +468,7 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 			if (url.pathname === "/text") return await text(config, url.searchParams);
 			return page("Not found", "There is no such page.", 404);
 		} catch (error) {
+			if (error instanceof UsageError) return page("That does not work", `${error.message}.`, 400);
 			const answer = String((error as Error).message).match(/^\/\S* (400|404): (?:.*"error":"(.*?)")?/);
 			return answer ? page("Not found", `The memory answered: ${answer[2] ?? "not found"}.`, Number(answer[1])) : page("The memory does not answer", "Check it with: extra-memory doctor", 502);
 		}
