@@ -19,6 +19,8 @@ import { openhandsDir, openhandsHooks } from "../client/openhands";
 import { ompDir, ompExtension, piDir, piExtension } from "../client/pi";
 import { qwenDir } from "../client/qwen";
 import { vibeDir } from "../client/vibe";
+import { xumDir } from "../client/xum";
+
 
 const REPO = resolve(import.meta.dir, "..");
 const BUN = process.execPath;
@@ -557,6 +559,12 @@ export const CLIENTS: Record<string, Client> = {
 		found: () => existsSync(claudeDesktopDir()),
 		install: async (dryRun) => [...await editJson(join(claudeDesktopDir(), "claude_desktop_config.json"), dryRun, (s) => withServer(s, "mcpServers", STDIO)),
 			"Quit Claude Desktop completely and start it again"],
+	},
+	xum: {
+		label: "Xum",
+		found: () => has("xum") || has("mux") || existsSync(xumDir()),
+		// It takes one line for a shell. Without hooks, this server also stores the chats.
+		install: (dryRun) => editCommented(join(xumDir(), "mcp.jsonc"), dryRun, "servers", { command: [BUN, SERVER].map((part) => `'${part.replaceAll("'", "'\\''")}'`).join(" ") }),
 	},
 	zed: {
 		label: "Zed",

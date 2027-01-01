@@ -1,6 +1,6 @@
 /**
  * Ingests session files of Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions), Open Interpreter (~/.openinterpreter/sessions), Copilot CLI
- * (~/.copilot/session-state), Cline (~/.cline/data/sessions), CodeBuddy Code (~/.codebuddy/projects), droid (~/.factory/sessions), Crush (.crush/crush.db in each project), goose (~/.local/share/goose/sessions), Grok Build (~/.grok/sessions), OpenHands CLI (~/.openhands/conversations), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions), Oh My Pi (~/.omp/agent/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
+ * (~/.copilot/session-state), Cline (~/.cline/data/sessions), CodeBuddy Code (~/.codebuddy/projects), droid (~/.factory/sessions), Crush (.crush/crush.db in each project), goose (~/.local/share/goose/sessions), Grok Build (~/.grok/sessions), OpenHands CLI (~/.openhands/conversations), Qwen Code (~/.qwen/projects), Kimi Code (~/.kimi-code/sessions), Pi (~/.pi/agent/sessions), Oh My Pi (~/.omp/agent/sessions) Xum (~/.xum/sessions) and Mistral Vibe (~/.vibe/logs/session) and the threads of Zed and OpenClaw into extra-memory, and sends the outbox of Gemini CLI. No AI: prompts, replies and tool calls are stored as they are (compacted). Incremental per file by byte offset; idempotent by event id,
  * so overlapping runs, synced copies of the same transcript and re-runs never duplicate anything.
  *
  * Usage: bun client/ingest.ts --help
@@ -28,6 +28,7 @@ import { sendOutbox } from "./outbox";
 import { isPiFile, ompSessions, piEvents, piMeta, piSessions } from "./pi";
 import { isQwenFile, qwenEvents, qwenSessions } from "./qwen";
 import { isVibeSession, vibeChanged, vibeEvents, vibeSessions } from "./vibe";
+import { isXumFile, xumEvents, xumFiles } from "./xum";
 import { QUIET_MS, zedEvents, zedRows, zedThreads } from "./zed";
 
 const PROJECTS = join(homedir(), ".claude", "projects");
@@ -204,6 +205,16 @@ export async function ingestCline(config: ClientConfig, path: string, state: Sta
 	return sent;
 }
 
+/** Sends what is new in one chat of Xum. The state keeps the newest message that is stored and the time of the file. */
+export async function ingestXum(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
+	const { mtimeMs } = await stat(file), before = state[file];
+	if (before?.size === mtimeMs) return 0;
+	const { events, newest } = await xumEvents(file, (before?.offset ?? 0) - OVERLAP_MS, before?.size);
+	const sent = await sendEvents(config, events, own);
+	state[file] = { offset: Math.max(newest, before?.offset ?? 0), size: mtimeMs };
+	return sent;
+}
+
 /** Sends what is new in the database of one project of Crush. */
 export async function ingestCrush(config: ClientConfig, file: string, state: State, own = false): Promise<number> {
 	const before = state[file]?.offset ?? 0, { events, newest } = crushMessages(file, before - OVERLAP_MS);
@@ -276,7 +287,7 @@ async function recentSinceMs(): Promise<number> {
 	return lastOk > 0 ? Math.min(window, lastOk - 60_000) : window;
 }
 
-const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, droid, Crush, goose, Grok Build, OpenHands CLI, Qwen Code, Kimi Code, Letta Code, Pi, Oh My Pi, Open Interpreter, Mistral Vibe, OpenClaw and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
+const HELP = `Store Claude Code, Codex CLI, Copilot CLI, Cline, CodeBuddy Code, droid, Crush, goose, Grok Build, OpenHands CLI, Qwen Code, Kimi Code, Letta Code, Pi, Oh My Pi, Open Interpreter, Mistral Vibe, OpenClaw, Xum and Zed sessions in extra-memory. Safe to repeat: nothing is stored twice.
 
 Usage: bun client/ingest.ts [flags] [file.jsonl ...]
 
@@ -326,6 +337,7 @@ async function* targetsOf({ files, own }: IngestArgs, sinceMs: number | null): A
 	if (sinceMs === null) return;
 	for (const path of crushFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for (const path of gooseFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
+	for (const path of xumFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for (const path of openclawFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for await (const path of clineFiles(sinceMs)) if (!files.includes(path)) yield { path, own: false };
 	for await (const path of openhandsSessions(sinceMs)) if (!files.includes(path)) yield { path, own: false };
@@ -362,7 +374,7 @@ if (import.meta.main) {
 	for await (const { path, own } of targetsOf(args, sinceMs)) {
 		try {
 			if (own && isPiFile(path) && (await piMeta(path))?.client !== "pi") await Bun.sleep(SAVES_MS); // also when the file is not there yet
-			total += isVibeSession(path) ? await ingestVibe(config, path, state, own) : isClineFile(path) ? await ingestCline(config, path, state, own) : isCrushFile(path) ? await ingestCrush(config, path, state, own) : isGooseFile(path) ? await ingestGoose(config, path, state, own) : isOpenhandsDir(path) ? await ingestOpenhands(config, path, state, own) : isOpenclawFile(path) ? await ingestOpenclaw(config, path, state, own) : await ingestFile(config, path, state, own, own ? account : null);
+			total += isXumFile(path) ? await ingestXum(config, path, state, own) : isVibeSession(path) ? await ingestVibe(config, path, state, own) : isClineFile(path) ? await ingestCline(config, path, state, own) : isCrushFile(path) ? await ingestCrush(config, path, state, own) : isGooseFile(path) ? await ingestGoose(config, path, state, own) : isOpenhandsDir(path) ? await ingestOpenhands(config, path, state, own) : isOpenclawFile(path) ? await ingestOpenclaw(config, path, state, own) : await ingestFile(config, path, state, own, own ? account : null);
 			count++;
 			if (count % 200 === 0) { await saveState(state); console.log(`${count} files, ${total} events`); }
 		} catch (error) {

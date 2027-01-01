@@ -46,7 +46,7 @@ there. They wait in a small folder until the
 API has them.
 
 Zed has no hooks, but keeps its threads in a database on your disk. The MCP server that Zed starts reads them about 2
-minutes after a thread stops changing. An answer that is still being written waits for the next look.
+minutes after a thread stops changing. An answer that is still being written waits for the next look. Xum is read in the same way, from the files of its chats.
 
 Other tools offer neither files that can be read safely nor hooks. For them, the MCP server asks the AI to store its
 results with the `remember` tool. This depends on the AI doing so.

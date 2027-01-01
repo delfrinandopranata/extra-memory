@@ -26,7 +26,7 @@ test("each tool has its own command, in the folder of the session", () => {
 	expect(resumeCommand({ session_id: "ses_1", client: "kilo" })).toBe("kilo --session ses_1");
 });
 test("tools that cannot open a session by its id get none", () => {
-	for (const client of ["cursor", "zed", "note", "constructor"]) expect(resumeCommand({ session_id: "a", client })).toBeNull();
+	for (const client of ["cursor", "xum", "zed", "note", "constructor"]) expect(resumeCommand({ session_id: "a", client })).toBeNull();
 });
 test("a stored id or folder cannot add to the command", async () => {
 	for (const session_id of ["a; ls", "--help", "$(ls)", "a\nls", ""]) expect(resumeCommand({ session_id })).toBeNull();

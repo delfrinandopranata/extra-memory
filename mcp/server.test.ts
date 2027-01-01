@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { version } from "../package.json";
-import { handle, zedDue } from "./server";
+import { handle, passDue } from "./server";
 
 /** A stand-in API that echoes what the MCP server asked it. */
 let api: ReturnType<typeof Bun.serve>;
@@ -114,12 +114,13 @@ test("an unknown tool is a tool error, not a crash", async () => {
 
 test("Zed's threads are stored when they changed, once they are quiet or every 10 minutes", () => {
 	const min = 60_000, changed = 100 * min;
-	expect(zedDue(null, 0, 0, changed)).toBe(false);
-	expect(zedDue(changed, 0, 0, changed + min)).toBe(true); // at the start
-	expect(zedDue(changed, 0, changed - min, changed + min)).toBe(false); // still changing
-	expect(zedDue(changed, 0, changed - 9 * min, changed + min)).toBe(true); // changing for long
-	expect(zedDue(changed, changed + min, changed + min, changed + 3 * min)).toBe(true); // quiet, and its end is missing
-	expect(zedDue(changed, changed + 3 * min, changed + 3 * min, changed + 4 * min)).toBe(false); // stored
-	expect(zedDue(changed, 0, changed + 3 * min, changed + 5 * min)).toBe(false); // failed: not every minute
-	expect(zedDue(changed, 0, changed + 3 * min, changed + 13 * min)).toBe(true);
+	expect(passDue(null, 0, 0, changed)).toBe(false);
+	expect(passDue(changed, 0, 0, changed + min)).toBe(true); // at the start
+	expect(passDue(changed, 0, changed - min, changed + min)).toBe(false); // still changing
+	expect(passDue(changed, 0, changed - 9 * min, changed + min)).toBe(true); // changing for long
+	expect(passDue(changed, changed + min, changed + min, changed + 3 * min)).toBe(true); // quiet, and its end is missing
+	expect(passDue(changed, changed + 3 * min, changed + 3 * min, changed + 4 * min)).toBe(false); // stored
+	expect(passDue(changed, 0, changed + 3 * min, changed + 5 * min)).toBe(false); // failed: not every minute
+	expect(passDue(changed, 0, changed + 3 * min, changed + 13 * min)).toBe(true);
+	expect(passDue(changed, 0, changed - min, changed + 1, 0)).toBe(true); // a tool that writes only finished answers
 });

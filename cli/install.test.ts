@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const run = async (args: string[], env: Record<string, string> = {}) => {
 	const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "install", ...args], { stdout: "pipe", stderr: "pipe",
-		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
+		env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "", INTERPRETER_HOME: "", COPILOT_HOME: "", QWEN_HOME: "", CRUSH_GLOBAL_CONFIG: "", GOOSE_PATH_ROOT: "", OPENHANDS_PERSISTENCE_DIR: "", OPENHANDS_CONVERSATIONS_DIR: "", CRUSH_GLOBAL_DATA: "", FACTORY_HOME_OVERRIDE: "", CODEBUDDY_CONFIG_DIR: "", CLINE_DIR: "", CLINE_DATA_DIR: "", CLINE_MCP_SETTINGS_PATH: "", KIMI_CODE_HOME: "", VIBE_HOME: "", OPENCLAW_HOME: "", OPENCLAW_STATE_DIR: "", OPENCLAW_CONFIG_PATH: "", PI_CODING_AGENT_DIR: "", PI_CONFIG_DIR: "", LETTA_CONFIG_DIR: "", GROK_HOME: "", XUM_ROOT: "", MUX_ROOT: "", LETTA_MODS_DIR: "", XDG_CONFIG_HOME: "", PATH: `${dir}/bin:/usr/bin:/bin`, ...env } });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { out, err, code };
 };
@@ -89,6 +89,7 @@ test("without names, every tool that is found is connected, and other settings s
 	await Bun.write(file(".copilot/mcp-config.json"), '{"mcpServers":{"other":{"type":"local","command":"o","args":[],"tools":["*"]}}}');
 	const zed = '// my settings\n{\n  "theme": "One Dark", // dark\n  "vim_mode": true,\n}\n';
 	await Bun.write(file(".config/zed/settings.json"), zed);
+	await Bun.write(file(".xum/mcp.jsonc"), '// servers\n{ "servers": { "mine": "run it", }, }\n');
 	const desktop = process.platform === "darwin" ? "Library/Application Support/Claude" : ".config/Claude";
 	await Bun.write(file(`${desktop}/claude_desktop_config.json`), '{"preferences":{"a":1}}');
 	expect(await run([])).toMatchObject({ code: 0, err: expect.stringContaining("Connecting VS Code ...") });
@@ -97,6 +98,8 @@ test("without names, every tool that is found is connected, and other settings s
 	expect(copilot.hooks.Stop[0].hooks[0]).toMatchObject({ timeout: 5, command: expect.stringContaining("stop --client copilot") });
 	expect((await file(".copilot/mcp-config.json").json()).mcpServers).toMatchObject({ other: { command: "o" }, "extra-memory": { type: "local", tools: ["*"] } });
 	const zedAfter = await file(".config/zed/settings.json").text();
+	expect(await file(".xum/mcp.jsonc").text()).toStartWith("// servers\n");
+	expect(Bun.JSONC.parse(await file(".xum/mcp.jsonc").text())).toMatchObject({ servers: { mine: "run it", "extra-memory": { command: expect.stringMatching(/^'.*' '.*mcp\/server\.ts'$/) } } });
 	expect(zedAfter).toStartWith("// my settings\n");
 	expect(Bun.JSONC.parse(zedAfter)).toMatchObject({ theme: "One Dark", vim_mode: true, context_servers: { "extra-memory": { command: process.execPath } } });
 	expect(await file(`${desktop}/claude_desktop_config.json`).json()).toMatchObject({ preferences: { a: 1 }, mcpServers: { "extra-memory": { command: process.execPath } } });
