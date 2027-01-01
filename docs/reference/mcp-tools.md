@@ -25,6 +25,20 @@ The server speaks MCP 2026-07-28, in which every request names its version, and 
 
 In `search`, `sessions`, `file`, `files`, `commands`, `recap`, `stats` and `work_state_read`, `project: "*"` means every project.
 
+## Prompts
+
+The server also has prompts: texts that you choose in the AI tool, and that it then sends as if you had typed them. Claude Code
+shows them as commands, such as `/mcp__extra-memory__continue`. Other tools name them in their own way, and some do not show
+prompts of MCP servers.
+
+| Prompt | Argument | What the AI is asked |
+|---|---|---|
+| `continue` | `session`: an id or its first characters. Default: the newest session of the project before this one | To go on with that session, of any AI tool and machine. The text holds its first prompt, its last prompts and its last reply, as with [`resume --in`](cli.md#resume) |
+| `find` | `words` | To look for past work on this, and to say what came out of it |
+| `recap` | `since`. Default: `yesterday` | To sum up what was done in every project |
+| `open` | None | To list what is still open in the to-do lists of the project |
+| `remember` | `text` | To store this for later sessions |
+
 ## Times
 
 `since` and `until` take `today` or `yesterday`, from midnight on the machine of the MCP server, a time ago (`30m`, `12h`, `7d`, `2w`) or an ISO date or time (`2026-12-01`, `2026-12-01T09:00`).

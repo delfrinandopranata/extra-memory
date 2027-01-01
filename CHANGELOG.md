@@ -6,6 +6,14 @@
 Notable changes to extra-memory. Versions follow [Semantic Versioning](https://semver.org/). The public interface
 is the command line, the MCP tools, the HTTP API, the hooks and the configuration files.
 
+## 2.93.0
+
+### Added
+
+- The MCP server has [prompts](docs/reference/mcp-tools.md#prompts), which AI tools show as commands. In Claude Code,
+  `/mcp__extra-memory__continue` goes on with the last session of the project, also when it ran in another tool or on another
+  machine. `find`, `recap`, `open` and `remember` are the others.
+
 ## 2.92.0
 
 ### Added

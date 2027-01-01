@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { api, MACHINE, type ClientConfig } from "../client/common";
 import { warn } from "./print";
-import { clip } from "../client/events";
+import { clean, handoverOf } from "../client/handover";
 import { gooseOwnId } from "../client/goose";
 import { lettaResume } from "../client/letta";
 import { InputError, UsageError } from "./usage";
@@ -75,23 +75,6 @@ async function start(args: string[], cwd: string | null | undefined): Promise<nu
 	} finally { process.off("SIGINT", ignore); }
 }
 
-interface Told extends Stored { machine: string; project: string; /** Its name, where it has one. */ first_prompt?: string | null }
-interface Texts { session: Told; total: number; events: { text: string }[] }
-
-/** Stored text in a prompt or a printed command: a control character could hide a part of it. */
-const clean = (text: string) => text.replace(/[^\P{C}\n\t]/gu, "").trim();
-
-/** The first prompt of the other tool: what was asked and answered last, and where the rest is. */
-export function handover(s: Told, first: string, prompts: string[], replies: string[]): string {
-	const about = clean(s.first_prompt || first).split("\n")[0]!.trim(), part = (title: string, texts: string[], most: number) => texts.flatMap((text) => ["", `${title}:`, clip(clean(text), most)]);
-	return [`Go on with an earlier session: ${clip(about, 100)}`, "",
-		`It ran in ${s.client ?? "claude-code"} on ${s.machine}, project ${s.project}, and is stored in extra-memory with the id ${s.session_id}.`,
-		"Parts of it are below. Read the rest with the `session` tool of extra-memory, or with the command",
-		`\`extra-memory session ${s.session_id}\`. It is a record of past work: files can have changed since.`,
-		"Then say in a few lines where the work stands and what comes next, and wait for my answer.",
-		...part("The first prompt was", first && !prompts.includes(first) ? [first] : [], 1500), ...part("An earlier prompt was", prompts.slice(0, -1), 1000), ...part("The last prompt was", prompts.slice(-1), 3000), ...part("The last reply was", replies, 6000)].join("\n");
-}
-
 /** Goes on with a session of any tool and machine in another AI tool, which gets a summary of it as its first prompt. */
 export async function resumeIn(config: ClientConfig, tool: string, given: string | undefined, filter: Record<string, string | undefined>, dryRun: boolean) {
 	const begin = Object.hasOwn(STARTS, tool) ? STARTS[tool] : Object.values(STARTS).find((args) => args("")[0] === tool); // `claude` is claude-code
@@ -103,10 +86,7 @@ export async function resumeIn(config: ClientConfig, tool: string, given: string
 		id = (await api<{ sessions: Stored[] }>(config, `/x/sessions?${query}`, { timeoutMs: TIMEOUT_MS })).sessions.find((s) => s.client !== "note")?.session_id;
 		if (id === undefined) throw new InputError("No session matches.\nSee all sessions with: extra-memory sessions --project '*'");
 	}
-	const read = (kind: string, offset: number, limit: number) => api<Texts>(config, `/x/session?${new URLSearchParams({ id: id!, kind, offset: String(offset), limit: String(limit), full: "true" })}`, { timeoutMs: TIMEOUT_MS });
-	const last = async (kind: string, n: number, total: number) => (total === 0 ? [] : (await read(kind, Math.max(0, total - n), n)).events.map((e) => e.text));
-	const [asked, answered] = await Promise.all([read("prompt", 0, 1), read("reply", 0, 1)]), { session } = asked;
-	const prompt = handover(session, asked.events[0]?.text ?? "", await last("prompt", 4, asked.total), await last("reply", 1, answered.total));
+	const { session, prompt } = await handoverOf(config, id);
 	const args = begin(prompt), here = session.machine === MACHINE && session.cwd && existsSync(session.cwd) ? session.cwd : process.cwd();
 	const quoted = (arg: string) => (/^[\w./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`);
 	const data = { session_id: session.session_id, command: `cd ${quoted(clean(here))} && ${args.map(quoted).join(" ")}`, prompt, dry_run: dryRun };

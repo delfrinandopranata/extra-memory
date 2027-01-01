@@ -25,6 +25,7 @@
 | `client/zed.ts` | Reads the threads of Zed |
 | `client/opencode.ts` | Plugin of opencode and Kilo Code |
 | `client/pi-extension.ts` | Extension of Pi and Oh My Pi |
+| `client/handover.ts` | The text with which another AI tool goes on with a session |
 | `client/grok.ts` | Reads the sessions of Grok Build, and keeps what its hooks find until a tool call |
 | `client/letta.ts` | Reads the conversations of Letta Code |
 | `client/letta-mod.ts` | Mod of Letta Code |

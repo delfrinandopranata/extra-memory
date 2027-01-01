@@ -127,3 +127,36 @@ test("Zed's threads are stored when they changed, once they are quiet or every 1
 	expect(passDue(changed, 0, changed + 3 * min, changed + 13 * min)).toBe(true);
 	expect(passDue(changed, 0, changed - min, changed + 1, 0)).toBe(true); // a tool that writes only finished answers
 });
+
+test("prompts are listed, and filled in with what was given", async () => {
+	const { prompts } = await rpc("prompts/list");
+	expect(prompts.map((p: { name: string }) => p.name)).toEqual(["continue", "find", "recap", "open", "remember"]);
+	expect(Object.keys(prompts[1])).toEqual(["name", "description", "arguments"]);
+	const text = async (name: string, args?: object) => { const { messages: [m] } = await rpc("prompts/get", { name, arguments: args }); expect(m.role).toBe("user"); return m.content.text as string; };
+	expect(await text("find", { words: " tunnel timeout " })).toContain("for: tunnel timeout\n");
+	expect(await text("recap")).toContain('since "yesterday"');
+	expect(await text("recap", { since: "7d" })).toContain('since "7d"');
+	expect(await text("open")).toContain("`work_state_read`");
+	expect(rpc("prompts/get", { name: "find", arguments: {} })).rejects.toMatchObject({ code: -32602, message: "words is required" });
+	expect(rpc("prompts/get", { name: "nothing" })).rejects.toMatchObject({ code: -32602 });
+	await rpc("initialize", { clientInfo: { name: "claude-code" } });
+	expect(await text("remember", { text: "port" })).toContain("all the words that were typed");
+	expect(await text("remember", { text: "port 4430" })).not.toContain("all the words");
+	await rpc("initialize", {});
+});
+test("the prompt `continue` hands over the newest session that began before this one", async () => {
+	const asked: string[] = [], texts = ["dig", "pump"];
+	const memory = Bun.serve({ port: 0, fetch(req) {
+		const url = new URL(req.url); asked.push(url.searchParams.get("id") ?? url.pathname);
+		return Response.json(url.pathname === "/x/sessions" ? { sessions: [{ session_id: "this", first_ts: new Date(Date.now() + 1000) }, { session_id: "n", client: "note", first_ts: "2026-01-01" }, { session_id: "old", client: "codex", first_ts: "2026-01-01" }] }
+			: { session: { session_id: "old", client: "codex", machine: "mac", project: "p", first_prompt: "dig" }, total: 2, events: texts.map((text) => ({ text })) });
+	} });
+	const get = (args: object) => handle({ url: `http://127.0.0.1:${memory.port}`, token: "t" }, { jsonrpc: "2.0", id: 1, method: "prompts/get", params: { name: "continue", arguments: args as Record<string, unknown> } }) as Promise<any>;
+	try {
+		expect((await get({})).messages[0].content.text).toMatch(/^Go on with an earlier session: dig\n[\s\S]*ran in codex on mac/);
+		expect(new Set(asked)).toEqual(new Set(["/x/sessions", "old"]));
+		asked.length = 0;
+		await get({ session: "0b9c" });
+		expect(new Set(asked)).toEqual(new Set(["0b9c"]));
+	} finally { memory.stop(true); }
+});
