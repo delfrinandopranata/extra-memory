@@ -32,7 +32,7 @@ import { webPage } from "./page";
 import { name } from "./name";
 import { exportMarkdown } from "./folder";
 import { machines } from "./machines";
-import { recover } from "./recover";
+import { lostFiles, recover } from "./recover";
 import { changedFiles, codeGiven, fileHistory, ranCommands, relatedSessions, repeatedPrompts, webLinks } from "./history";
 import { FileError, exportName, exportProject, exportTo, importFrom } from "./files";
 import { CLIENTS, install } from "./install";
@@ -333,11 +333,15 @@ export const COMMANDS: Record<string, Command> = {
 	},
 	recover: {
 		summary: "Print a file as the AI tools left it, also when it is gone",
-		usage: "recover <path>",
-		examples: ["recover src/main.ts", "recover src/main.ts > src/main.ts.old", "recover src/main.ts --until yesterday", "recover notes.md --project '*' --machine laptop"],
+		usage: "recover [path]",
+		examples: ["recover   (lists the files that are gone)", "recover src/main.ts", "recover src/main.ts > src/main.ts.old", "recover src/main.ts --until yesterday", "recover notes.md --project '*' --machine laptop"],
 		flags: { project: `${PROJECT_HELP}; '*' looks in every project`, until: "As it was before this time: today, yesterday, 12h, 7d or 2w ago, or a UTC date such as 2026-12-01", machine: "Only the file on this machine", client: RANGE_FLAGS.client },
-		args: [1, 1],
+		args: [0, 1],
 		async run(config, [path], values) {
+			if (path === undefined) {
+				if (values.project !== undefined) throw new UsageError("without a path, recover compares the folder here with its own project, so --project does not apply");
+				return lostFiles(config, { ...projectFilter(values), until: values.until, machine: values.machine, client: values.client });
+			}
 			const { data, text, notes } = await recover(config, path, { ...projectFilter(values), until: values.until, machine: values.machine, client: values.client });
 			// Beside the text, so that the text alone goes into a file.
 			if (!values.json) warn(notes.join("\n"));

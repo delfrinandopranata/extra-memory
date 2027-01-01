@@ -137,6 +137,9 @@ count.
 It takes the last time that an AI wrote the whole file, and makes the later changes in it. `--until yesterday` gives the text
 as it was before today or another time. The file here is not touched: `extra-memory recover src/main.ts > old.ts` writes the text into another one.
 
+Without a path, `extra-memory recover` lists the files that an AI changed in this project and that are not in its folder now: deleted, renamed or on
+another branch. It looks at the latest 100 changed files, and at older ones with `--until`.
+
 Beside the text, on standard error, it says which copy of the file this is, how new it is, and what is missing:
 
 - Only what edit tools wrote is known, not what you typed yourself or what a shell command changed. A change that has no place in the
