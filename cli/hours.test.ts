@@ -140,3 +140,10 @@ test("shows the hours of each tag, AI tool or machine", async () => {
 	expect((await hoursBy(config, { since: "2030-01-01" }, "tag", false)).text).toBe("No work is stored in that time.");
 	expect((await get("by=mood")).error).toContain("by must be");
 });
+test("shows the sessions that took the most time", async () => {
+	await fetch(`${config.url}/x/session/name`, { method: "POST", body: JSON.stringify({ id: "c", name: "=write\nposts" }) });
+	const range = { since: "2026-01-05", until: "2026-01-06" }, { data, text } = await hoursBy(config, range, "session", false, 90);
+	expect(data.groups).toEqual([{ name: "c", seconds: 1200, sessions: 1, prompts: 1, amount: 30, project: 'blog, "new"', title: expect.stringMatching(/^=write\sposts$/) }, { name: "a", seconds: 1200, sessions: 1, prompts: 2, amount: 30, project: "shop", title: "text 0" }, { name: "b", seconds: 900, sessions: 1, prompts: 1, amount: 22.5, project: "shop", title: "text 2" }].sort((x, y) => y.seconds - x.seconds || x.name.localeCompare(y.name)));
+	expect(text).toContain("\n  0h 15m  22.50  shop  text 2  1 prompt\n    session b\n");
+	expect((await hoursBy(config, range, "session", true)).text).toContain(`\nc,"blog, ""new""",'=write posts,0.33,1,1`);
+});

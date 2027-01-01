@@ -566,6 +566,7 @@ it compares December with the whole of November: whole months are compared with 
 
 `extra-memory hours --by tag --during last-month` shows the hours of every [tag](#tag) at once, for example of all clients, and what has no tag.
 `--by client` shows those of each AI tool, and `--by machine` those of each machine. Work at the same time, or with two tags, counts for each.
+`--by session` shows the 100 sessions that took the most time, each with its project and its [name](#name) or first prompt.
 
 | Flag | Meaning |
 |---|---|
@@ -580,7 +581,7 @@ it compares December with the whole of November: whole months are compared with 
 | `--compare` | Also show how much more or less it is than in the time just before, which is as long |
 | `--pause <minutes>` | The longest pause that still counts as work, from 1 to 240. Default: 15 |
 | `--budget <hours>` | Also show how much of this many agreed hours is used, and what is left |
-| `--by <what>` | Show one line for each `tag`, `client` (AI tool) or `machine`, in place of the days. Not with `--per`, `--compare` or `--budget` |
+| `--by <what>` | Show one line for each `tag`, `client` (AI tool), `machine` or `session`, in place of the days. Not with `--per`, `--compare` or `--budget` |
 | `--csv` | Print comma-separated values |
 
 ## tokens
