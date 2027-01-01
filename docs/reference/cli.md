@@ -587,6 +587,7 @@ backup, and reports a problem when there is none or it is 2 days old or more.
 |---|---|
 | `--fix` | Repair what can be repaired from here, then check again. Missing hooks are added with `install`. Sessions that wait are stored, and so are all past sessions when none from this machine is stored yet. It does not update, restore or make a backup |
 | `--dry-run` | With `--fix`: say what would be done, and change nothing |
+| `--backups` | Also read the newest backup on this machine, and the newest of its [copies](#copies), from the first line to the last, as a restore would. It changes nothing. A dump of Postgres is not read |
 
 ## Scripts
 

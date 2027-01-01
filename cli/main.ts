@@ -75,6 +75,7 @@ const OPTIONS = {
 	on: { type: "boolean" },
 	off: { type: "boolean" },
 	fix: { type: "boolean" },
+	backups: { type: "boolean" },
 	"no-open": { type: "boolean" },
 	port: { type: "string" },
 	"password-file": { type: "string" },
@@ -648,10 +649,10 @@ export const COMMANDS: Record<string, Command> = {
 	doctor: {
 		summary: "Check that this machine can reach its memory",
 		usage: "doctor",
-		examples: ["doctor", "doctor --fix", "doctor --json"],
-		flags: { fix: "Repair what can be repaired from here: missing hooks, and sessions that wait to be stored", "dry-run": "With --fix: say what would be done, and change nothing" },
+		examples: ["doctor", "doctor --fix", "doctor --backups", "doctor --json"],
+		flags: { fix: "Repair what can be repaired from here: missing hooks, and sessions that wait to be stored", "dry-run": "With --fix: say what would be done, and change nothing", backups: "Also read the newest backup on this machine in full, as a restore would" },
 		args: [0, 0],
-		run: (config, _args, values) => doctor(config, values.fix === true, values["dry-run"] === true),
+		run: (config, _args, values) => doctor(config, values.fix === true, values["dry-run"] === true, values.backups === true),
 	},
 };
 

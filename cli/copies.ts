@@ -52,11 +52,13 @@ export async function copyIfDue(config: ClientConfig, now = Date.now()): Promise
 }
 
 /** For doctor. Null when this machine keeps no copies. */
-export async function checkCopies(now = Date.now()): Promise<{ ok?: string; problem?: string } | null> {
-	if (await setting() === null) return null;
+export async function checkCopies(now = Date.now()): Promise<{ file?: string; passwordFile?: string; ok?: string; problem?: string } | null> {
+	const on = await setting();
+	if (on === null) return null;
 	const newest = await newestBackup(COPIES), days = newest ? Math.floor((now - newest.time) / DAY) : Infinity;
-	if (newest && days < OLD_DAYS) return { ok: `the newest copy of the whole memory on this machine is from ${new Date(newest.time).toISOString().slice(0, 16).replace("T", " ")} UTC: ${newest.file}` };
-	return { problem: `${newest ? `The newest copy of the memory on this machine is ${days} days old` : `This machine has no copy of the memory in ${COPIES}`}. Make one now with: extra-memory copies on` };
+	const about = { file: newest?.file, passwordFile: on.password_file ?? undefined };
+	if (newest && days < OLD_DAYS) return { ...about, ok: `the newest copy of the whole memory on this machine is from ${new Date(newest.time).toISOString().slice(0, 16).replace("T", " ")} UTC: ${newest.file}` };
+	return { ...about, problem: `${newest ? `The newest copy of the memory on this machine is ${days} days old` : `This machine has no copy of the memory in ${COPIES}`}. Make one now with: extra-memory copies on` };
 }
 
 export async function copies(config: ClientConfig, action: string | undefined, passwordFile: string | undefined) {
