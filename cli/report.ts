@@ -20,16 +20,16 @@ const isOpen = (i: Record<string, unknown>) => !["done", "dropped"].includes(Str
 /** What the AI models read, from the cache too, and wrote. */
 interface Used { read: number; written: number }
 const used = (sum: Sum): Used => ({ read: sum.input + sum.cache_read + sum.cache_write, written: sum.output });
-const usedLine = (t: Used) => `AI models read ${short(t.read)} tokens and wrote ${short(t.written)}`;
+export const usedLine = (t: Used) => `AI models read ${short(t.read)} tokens and wrote ${short(t.written)}`;
 
-interface Report { tokens?: Used & { cost?: number; without_price?: string[] }; from: string; to: string; rate?: number; amount?: number; seconds: number; days: number; truncated: boolean; projects: { project: string; seconds: number; amount?: number; tokens?: Used; finished: Item[]; sessions: { title: string; days: string[] }[]; next: Open[] }[] }
+export interface Report { tokens?: Used & { cost?: number; without_price?: string[] }; from: string; to: string; rate?: number; amount?: number; seconds: number; days: number; truncated: boolean; projects: { project: string; seconds: number; amount?: number; tokens?: Used; finished: Item[]; sessions: { title: string; days: string[] }[]; next: Open[] }[] }
 
 const MORE = "There is more. Use --since, --until or --project to see less at once.";
 /** The time of a part, and what it costs when the report has a rate. */
-const time = (seconds: number, rate?: number) => `${length(seconds)}${rate === undefined ? "" : `, ${amount(seconds, rate)}`}`;
-const during = (days: string[]) => `${days[0]}${days.length > 1 ? ` to ${days.at(-1)}` : ""}`;
+export const time = (seconds: number, rate?: number) => `${length(seconds)}${rate === undefined ? "" : `, ${amount(seconds, rate)}`}`;
+export const during = (days: string[]) => `${days[0]}${days.length > 1 ? ` to ${days.at(-1)}` : ""}`;
 
-function totals(r: Report): string {
+export function totals(r: Report): string {
 	const sessions = r.projects.reduce((n, p) => n + p.sessions.length, 0), finished = r.projects.reduce((n, p) => n + p.finished.length, 0);
 	return `${length(r.seconds)} on ${count(r.days, "day")}${r.rate === undefined ? "" : `, ${amount(r.seconds, r.rate)} at ${r.rate} an hour`}, ${count(sessions, "session")}${finished > 0 ? `, ${count(finished, "to-do item")} finished` : ""}`;
 }
@@ -91,10 +91,12 @@ export async function report(config: ClientConfig, filter: { project?: string; t
 		.map((p) => ({ project: p.project, seconds: p.seconds, ...cost(p.seconds), ...taken.get(p.project), finished: p.finished.sort((a, b) => a.day.localeCompare(b.day)), sessions: [...p.sessions.values()], next: p.next }));
 	const data: Report = { from: first, to: last, ...(rate === undefined ? {} : { rate }), seconds: hours.seconds, ...cost(hours.seconds), days: hours.days.length, truncated: recap.truncated,
 		...(counted && { tokens: { ...used(counted.totals), ...(spent && { cost: spent.total, without_price: spent.without_price }) } }), projects: parts };
-	if (parts.length === 0) return { data, text: `No work ${filter.tag === undefined ? "" : `with the tag #${recap.tag ?? filter.tag} `}is stored from ${first} to ${last}.` };
-	if (html) return { data, text: webReport(data) };
+	// Apart from the data, which is made to be sent.
+	const ids = new Map([...projects.values()].map((p) => [p.project, [...p.sessions.keys()]]));
+	if (parts.length === 0) return { data, ids, text: `No work ${filter.tag === undefined ? "" : `with the tag #${recap.tag ?? filter.tag} `}is stored from ${first} to ${last}.` };
+	if (html) return { data, ids, text: webReport(data) };
 	const list = (title: string, items: string[]) => (items.length === 0 ? [] : [title, "", ...items.map((i) => `- ${i}`), ""]);
-	return { data, text: [`# Work from ${first} to ${last}`, "", totals(data), "", ...(data.tokens ? [tokenTotals(data.tokens), ""] : []),
+	return { data, ids, text: [`# Work from ${first} to ${last}`, "", totals(data), "", ...(data.tokens ? [tokenTotals(data.tokens), ""] : []),
 		...parts.flatMap((p) => [`## ${line(p.project, 100)}${p.seconds > 0 ? `, ${time(p.seconds, rate)}` : ""}`, "", ...(p.tokens ? [`${usedLine(p.tokens)}.`, ""] : []), ...list("Finished:", p.finished.map((i) => `${line(i.task, 160)} (${i.day})`)),
 			...list("Worked on:", p.sessions.map((s) => `${line(s.title, 160)} (${during(s.days)})`)), ...list("Open:", p.next.map((i) => `${line(i.task, 160)}${i.note}`))]),
 		...(recap.truncated ? [MORE] : [])].join("\n").trimEnd() };

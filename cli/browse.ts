@@ -4,17 +4,18 @@
  * text cannot run anything. They only read.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { api, dayStart, type ClientConfig } from "../client/common";
+import { api, dayStart, periodAt, type ClientConfig } from "../client/common";
 import { byDue, dueNote } from "../client/due";
 import { brief } from "./brief";
 import { isFile, sessionChanges } from "./changes";
-import { length } from "./hours";
+import { length, rateOf } from "./hours";
 import type { List } from "./lists";
 import { ago, overview } from "./overview";
 import { webPage } from "./page";
 import { plain, warn } from "./print";
 import type { Entry } from "./recap";
 import { recover } from "./recover";
+import { during, report, time, totals, usedLine } from "./report";
 import { resumeCommand } from "./resume";
 import { transcript, withoutTags } from "./transcript";
 import { size, type Space } from "./space";
@@ -60,7 +61,7 @@ const html = (strings: TemplateStringsArray, ...parts: Part[]) => new Safe(strin
 const STYLE = `:root{color-scheme:light dark;--bg:#fff;--text:#1f2328;--soft:#57606a;--line:#8c959f;--link:#0b5fa5;--box:#f6f8fa;--add:#dafbe1;--del:#ffebe9}
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--text:#e6edf3;--soft:#a3adb8;--line:#6e7681;--link:#7cc0ff;--box:#1b2027;--add:#12381f;--del:#4c1a1d}}
 *{box-sizing:border-box}body{margin:0 auto;max-width:60rem;padding:1rem;background:var(--bg);color:var(--text);font:1rem/1.5 system-ui,sans-serif}
-a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:2px}h1{font-size:1.5rem}h2{font-size:1.15rem;margin:1.5rem 0 .25rem}
+a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:2px}h1{font-size:1.5rem}h2{font-size:1.15rem;margin:1.5rem 0 .25rem}h3{font-size:1rem;margin:.75rem 0 .25rem}
 .skip{position:absolute;left:-99rem}.skip:focus{left:1rem;background:var(--bg);padding:.5rem}.soft{color:var(--soft);margin:0}
 form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}label{display:block}input,select,button,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .6rem;min-height:2.75rem;max-width:100%}
 input[type=checkbox]{min-height:0;width:1.25rem;height:1.25rem;vertical-align:middle}.words{flex:1 1 16rem}.words input,textarea{width:100%}ol,ul{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}li p{margin:.25rem 0}
@@ -72,7 +73,7 @@ const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "
 
 const page = (title: string, body: Part, status = 200) => new Response(html`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} - extra-memory</title><style>${new Safe(STYLE)}</style></head>
-<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/projects">Projects</a> <a href="/days">Days</a> <a href="/lists">To-do lists</a> <a href="/files">Changed files</a> <a href="/commands">Commands</a> <a href="/code">Code</a> <a href="/links">Web addresses</a> <a href="/notes">Notes and pins</a> <a href="/prompts">Repeated prompts</a> <a href="/brief">Text for an AI chat</a> <a href="/stats">Numbers</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
+<body><a class="skip" href="#main">Skip to the content</a><header><nav aria-label="Main"><a href="/">extra-memory</a> <a href="/projects">Projects</a> <a href="/days">Days</a> <a href="/report">Report</a> <a href="/lists">To-do lists</a> <a href="/files">Changed files</a> <a href="/commands">Commands</a> <a href="/code">Code</a> <a href="/links">Web addresses</a> <a href="/notes">Notes and pins</a> <a href="/prompts">Repeated prompts</a> <a href="/brief">Text for an AI chat</a> <a href="/stats">Numbers</a></nav></header><main id="main"><h1>${title}</h1>${body}</main></body></html>`.text, { status, headers: HEADERS });
 
 const clock = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
 const when = (ts: string) => html`<time datetime="${new Date(ts).toISOString()}">${clock.format(new Date(ts))}</time>`;
@@ -243,11 +244,42 @@ async function summary(config: ClientConfig, get: Get, q: URLSearchParams): Prom
 	}
 }
 
+const PERIODS = [["this-week", "This week"], ["last-week", "Last week"], ["this-month", "This month"], ["last-month", "Last month"], ["this-year", "This year"], ["last-year", "Last year"]] as const;
+
+/** The work of a time for a client or a colleague, to read here or to save as a file. */
+async function sumUp(config: ClientConfig, get: Get, given: URLSearchParams): Promise<Response> {
+	const q = new URLSearchParams({ during: "this-week", ...Object.fromEntries(given) }), project = q.get("project") || undefined, tag = q.get("tag") || undefined, as = q.get("as"), rate = q.get("rate")?.trim() || undefined, tokens = q.get("tokens") === "true" || undefined;
+	const range = periodAt(q.get("during")!) ?? periodAt("this-week")!;
+	let price: number | undefined, wrong = false;
+	try { price = rate === undefined ? undefined : rateOf(rate); } catch { wrong = true; }
+	const filter = { project, tag, ...range, rate: price, tokens };
+	if (!wrong && (as === "html" || as === "md")) {
+		const { data, text } = await report(config, filter, as === "html");
+		return download(text, as, `report-${data.from}-${data.to}`);
+	}
+	const [{ option, project: projects }, { tags }] = await Promise.all([choices(get, q), get<{ tags: { tag: string }[] }>("/x/tags")]), ticked = new Safe(tokens ? " checked" : "");
+	const form = html`<form action="/report">${projects}<div><label for="during">Time</label><select id="during" name="during">${PERIODS.map(([v, t]) => option(v, t, "during"))}</select></div>
+${tags.length > 0 && html`<div><label for="tag">Tag</label><select id="tag" name="tag"><option value="">Any or none</option>${tags.map((t) => option(t.tag, t.tag, "tag"))}</select></div>`}
+<div><label for="rate">Price of an hour, if any</label><input id="rate" name="rate" inputmode="decimal" size="8" value="${rate}"></div>
+<div><label><input type="checkbox" name="tokens" value="true"${ticked}> With tokens</label></div><button type="submit">Show</button></form>`;
+	if (wrong) return page("Report", [form, html`<h2>That is no price</h2><p>Write an amount for an hour, such as 90 or 90.50.</p>`], 400);
+	const { data, ids } = await report(config, filter), save = (as: string) => link("/report", { project, tag, during: q.get("during")!, rate, tokens: tokens && "true", as });
+	const part = (title: string, items: Part[]) => items.length > 0 && html`<h3>${title}</h3><ul>${items.map((i) => html`<li dir="auto">${i}</li>`)}</ul>`;
+	return page("Report", [form, html`<h2>Work from ${data.from} to ${data.to}</h2>`, data.projects.length === 0 ? html`<p>No work is stored in that time.</p>`
+		: [html`<p>${totals(data)}</p>${data.tokens && html`<p>${usedLine(data.tokens)}.</p>`}<p><a href="${save("html")}">Save as a web page</a>, to print or to send, or <a href="${save("md")}">save as Markdown</a>. Read it before you send it: it has your own words.</p>`,
+			data.projects.map((p) => html`<h2 dir="auto">${p.project || "Unnamed project"}${p.seconds > 0 && `, ${time(p.seconds, data.rate)}`}</h2>${p.tokens && html`<p class="soft">${usedLine(p.tokens)}</p>`}${part("Finished", p.finished.map((i) => `${short(i.task, 160)} (${i.day})`))}${
+				part("Worked on", p.sessions.map((s, i) => html`<a href="${link("/session", { id: ids.get(p.project)![i] })}">${label(s.title, "Session")}</a> (${during(s.days)})`))}${part("Open", p.next.map((i) => `${short(i.task, 160)}${i.note}`))}`),
+			data.truncated && html`<p>There is more. Choose a shorter time or one project to see less at once.</p>`]]);
+}
+
+const download = (text: string, as: "html" | "md", name: string) =>
+	new Response(text, { headers: { ...HEADERS, "Content-Type": `text/${as === "html" ? "html" : "markdown"}; charset=utf-8`, "Content-Disposition": `attachment; filename="${name}.${as}"` } });
+
 /** A whole session as a file to keep: a web page or Markdown. */
 async function save(config: ClientConfig, q: URLSearchParams): Promise<Response> {
 	const asPage = q.get("as") === "html", { data, text } = await transcript(config, q.get("id") ?? "", undefined, asPage ? webPage : undefined);
-	const { session_id, first_ts } = (data as { session: Session }).session, name = `session-${new Date(first_ts).toISOString().slice(0, 10)}-${session_id.replace(/[^\w-]/g, "").slice(0, 8)}.${asPage ? "html" : "md"}`;
-	return new Response(text, { headers: { ...HEADERS, "Content-Type": `text/${asPage ? "html" : "markdown"}; charset=utf-8`, "Content-Disposition": `attachment; filename="${name}"` } });
+	const { session_id, first_ts } = (data as { session: Session }).session, name = `session-${new Date(first_ts).toISOString().slice(0, 10)}-${session_id.replace(/[^\w-]/g, "").slice(0, 8)}`;
+	return download(text, asPage ? "html" : "md", name);
 }
 
 /** The first cell names the row. With `share`, a bar beside the numbers compares the rows. */
@@ -410,6 +442,7 @@ export function startBrowse(config: ClientConfig, port = 0): { url: string; stop
 			if (url.pathname === "/session") return await session(get, url.searchParams);
 			if (url.pathname === "/changes") return await changes(config, url.searchParams);
 			if (url.pathname === "/days") return await days(get, url.searchParams);
+			if (url.pathname === "/report") return await sumUp(config, get, url.searchParams);
 			if (url.pathname === "/lists") return await lists(get);
 			if (url.pathname === "/files") return await files(get, url.searchParams);
 			if (url.pathname === "/file") return await file(get, url.searchParams);

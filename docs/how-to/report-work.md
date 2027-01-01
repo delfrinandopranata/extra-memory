@@ -49,6 +49,8 @@ The memory knows when you worked with an AI tool, on which project and on what. 
    Add `--rate 90` to have the costs in it, and `--prices prices.json` to have those of the AI models. [`tokens`](../reference/cli.md#tokens) shows
    what that file looks like.
 
+   "Report" in [`extra-memory browse`](../reference/cli.md#browse) makes the same report without any flags, and saves it.
+
 5. Read it before you send it. The first prompts of your sessions are in it, in your own words. Give a session a better title with
    `extra-memory name <id> <words>`, and write the report again.
 
