@@ -21,6 +21,7 @@ beforeAll(() => {
 		if (pathname === "/x/work-state") return Response.json({ lists: [{ project: EVIL, list: EVIL, state: {}, items: [{ task: EVIL }] }, { project: "shop", list: "release", state: {}, items: [{ task: "tag it", status: "doing" }, { task: "pay", due: "2020-01-31" }] }] });
 		if (pathname === "/x/recap") return Response.json({ truncated: false, entries: [{ ...session, day: "2026-01-01", prompts: 1, files_changed: 2, files: ["a", "b"] }, { ...session, session_id: "s2", day: "2025-12-31", prompts: 2 }] });
 		if (pathname === "/x/files") return Response.json({ total: 140, truncated: true, files: [{ path: "src/a.ts", project: "shop", changes: 1, sessions: 2, last_ts: session.last_ts, event: "e:1" }, { path: EVIL, project: EVIL, changes: 3, sessions: 1, last_ts: session.last_ts, event: "e:2" }] });
+		if (pathname === "/x/commands") return Response.json(search.includes("query=none") ? { total: 0, truncated: false, commands: [] } : { total: 140, truncated: true, commands: [{ command: `cat <<E\n${EVIL}\nE`, project: EVIL, runs: 3, sessions: 1, last_ts: session.last_ts, machine: "mac", session_id: "s1", event: "e:2" }] });
 		if (pathname === "/x/file") return Response.json({ truncated: false, sessions: [{ ...session, calls: 4, changes: 2, event: "e:1" }, { ...session, calls: 1, changes: 0, event: "e:2" }] });
 		if (search.includes("id=diff")) {
 			const edit = (uuid: string, file_path: string, old_string: string, new_string: string) => { const text = JSON.stringify({ file_path, old_string, new_string }); return { ...event, uuid, kind: "tool", tool: "Edit", text, length: text.length }; };
@@ -54,7 +55,7 @@ test("only the browser that opened the address gets in, and only once", async ()
 	expect((await read("/")).status).toBe(200);
 });
 test("stored text never becomes markup, and no page holds a script or the token", async () => {
-	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
+	for (const path of ["/", "/?project=shop", "/?q=tunnel&kind=tool&since=7d", `/?q=${encodeURIComponent(EVIL)}`, "/session?id=s1", "/session?around=e:1", "/changes?id=diff", `/changes?id=diff&path=${encodeURIComponent(EVIL)}`, "/days", "/lists", "/files", "/files?session=s1", "/commands", `/commands?q=${encodeURIComponent(EVIL)}&sort=often`, `/commands?session=${encodeURIComponent(EVIL)}`, `/file?path=${encodeURIComponent(EVIL)}`, `/text?path=src/a.ts`, `/why?path=src/a.ts&line=${encodeURIComponent(EVIL)}`, "/why?path=src/a.ts&line=", `/why?path=${encodeURIComponent(EVIL)}&line=x`, `/text?path=${encodeURIComponent(EVIL)}`, "/nothing"]) {
 		const page = await read(path), text = await page.text();
 		expect(page.headers.get("content-security-policy")).toStartWith("default-src 'none'; style-src 'sha256-");
 		expect(text).not.toContain("<script");
@@ -171,4 +172,17 @@ test("a line of a file leads to the session that wrote it", async () => {
 		expect((await open("}")).status).toBe(400);
 	} finally { await other.stop(); await own.stop(true); }
 	expect(await (await read("/file?path=src/a.ts&project=shop")).text()).toMatch(/<form action="\/why"><input type="hidden" name="path" value="src\/a\.ts"><input type="hidden" name="project" value="shop">/);
+});
+test("the commands that ran are shown in full, and lead to their last run", async () => {
+	const all = await (await read("/commands?q=cat&project=shop&since=7d&sort=often")).text();
+	expect(asked.map((a) => a.path)).toContain("/x/commands?query=cat&project=shop&since=7d&sort=often&limit=100");
+	expect(all).toContain("The most often run 1 of 140 commands");
+	expect(all).toContain('<option value="often" selected>');
+	expect(all).toMatch(/<pre>\ncat &#60;&#60;E\n&#60;script&#62;[^<]*\nE<\/pre><p class="soft">3 runs in 1 session, [^<]*<a href="\/session\?around=e%3A2#hit">Last run on </);
+	const one = await (await read("/commands?session=s1&project=shop")).text();
+	expect(asked.map((a) => a.path)).toContain("/x/commands?session=s1&limit=100");
+	expect(one).toContain('<input type="hidden" name="session" value="s1">');
+	expect(one).not.toContain('id="project"');
+	expect(await (await read("/commands?q=none")).text()).toContain("No command was run");
+	expect(await (await read("/session?id=s1")).text()).toContain('href="/commands?session=s1"');
 });
